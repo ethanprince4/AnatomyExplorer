@@ -1182,9 +1182,17 @@ class Viewport(QOpenGLWidget):
             entries=[(self.ds.structures[sid]['name'],[sid],None) for sid,*_ in self.section_anchors]
             scope=getattr(self,'_lesson_label_scope',None) if self.lesson_label_mode_active else None
             if scope:entries=[entry for entry in entries if entry[1][0] in scope]
+        # Authored groups often share fallback members. Reuse each member's
+        # eligibility while placing labels from this fixed sampled image.
+        member_eligible={}
+        def has_pixels(member):
+            member=int(member)
+            if member not in member_eligible:
+                member_eligible[member]=np.count_nonzero(ids==member+1)>=3
+            return member_eligible[member]
         for index,(text,members,pin) in enumerate(entries):
             # Respect an authored preferred anatomical member before its fallbacks.
-            sid=next((int(s) for s in members if np.count_nonzero(ids==int(s)+1)>=3),None)
+            sid=next((int(s) for s in members if has_pixels(s)),None)
             if sid is None:continue
             at=self.project(pin) if pin is not None else None
             if at is not None:
@@ -1198,9 +1206,12 @@ class Viewport(QOpenGLWidget):
                 # an unrelated end of the first fallback vessel.
                 nearest=[]
                 for member in members:
-                    my,mx=np.nonzero(ids==int(member)+1)
+                    member=int(member)
+                    if not member_eligible.get(member,True):continue
+                    my,mx=np.nonzero(ids==member+1)
+                    member_eligible[member]=len(mx)>=3
                     if len(mx)>=3:
-                        nearest.append((float(np.min((mx-px)**2+(my-py)**2)),int(member)))
+                        nearest.append((float(np.min((mx-px)**2+(my-py)**2)),member))
                 if nearest:sid=min(nearest)[1]
             mask=ids==sid+1
             if 0<=py<mask.shape[0] and 0<=px<mask.shape[1] and mask[py,px]:

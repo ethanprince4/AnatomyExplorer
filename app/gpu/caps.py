@@ -31,7 +31,7 @@ import wgpu
 
 from app.gpu import cutclass
 from app.gpu.geometry import geom_prelude
-from app.gpu.shading_uniforms import SIZE as SHADE_SIZE, pack_shading_uniforms
+from app.gpu.shading_uniforms import IGNORED as SHADE_IGNORED, SIZE as SHADE_SIZE, pack_shading_uniforms
 
 WGSL = Path(__file__).with_name("wgsl")
 TU, BU, SS = wgpu.TextureUsage, wgpu.BufferUsage, wgpu.ShaderStage
@@ -76,6 +76,27 @@ def look_uniforms(part, fs):
     fake = types.SimpleNamespace(_texture=lambda i: _Null())
     Renderer._set_look(fake, lambda name, value: d.__setitem__(name, value), part, None, fs)
     return d
+
+
+def _pack_shade(values, previous=None):
+    """Reuse a ShadeU only for identical current inputs, including in-place array edits.
+
+    Snapshot the complete uniform dict after resolving the look, clips and overrides; a look/part identity is not
+    an invalidation key. Keep dtype, shape and exact bytes (including signed zero/NaN payloads), not numeric equality.
+    Unusual non-numeric inputs still go through the packer's validation/conversion without being cached.
+    """
+    key = []
+    for name, value in values.items():
+        if name in SHADE_IGNORED:                 # the packer never inspects these values
+            continue
+        a = np.asarray(value)
+        if a.dtype.kind not in "biuf":
+            return None, pack_shading_uniforms(values)
+        key.append((name, a.dtype.str, a.shape, a.tobytes()))
+    key = tuple(key)
+    if previous is not None and previous[0] == key:
+        return previous
+    return key, pack_shading_uniforms(values)
 
 
 @dataclass
@@ -147,6 +168,8 @@ class CapPasses:
         self._cull_bgs = None
         self._bg_pg = None
         self._dsel_buf = None
+        self._shade_records = {}        # part index -> (input snapshot, ShadeU); only the previous plan's drawn parts
+        self._uploads = {}              # fixed CPU-owned input slots -> (actual destination buffer, immutable bytes)
         self._layouts()
 
     # ------------------------------------------------------------------ layouts, modules, pipelines
@@ -303,8 +326,26 @@ class CapPasses:
             tex.destroy()
         self.t, self.v, self.size = {}, {}, None
         self._pages.clear()
+        self._shade_records.clear()
+        self._uploads.clear()
+        self._index_of = (None, None)
 
     # ------------------------------------------------------------------ CPU planning
+    def _write_if_changed(self, name, buffer, data):
+        """Upload CPU-owned, GPU-read-only input bytes when their contents or destination changed.
+
+        Only the five input slots below use this: draw/shade records and mask table/chunk/page records. Never use it
+        for compute outputs (info/tot/args/out), or the frame/cull uniforms also used by diagnostic tools. Comparing
+        buffer objects, not ids, forces the first write after growth/recreation. Remember only successful writes.
+        """
+        data = bytes(data)
+        hit = self._uploads.get(name)
+        if hit is not None and hit[0] is buffer and hit[1] == data:
+            return
+        self._uploads.pop(name, None)            # a failed write must not leave an optimistic cache entry
+        self.device.queue.write_buffer(buffer, 0, data)
+        self._uploads[name] = (buffer, data)
+
     def _page_group(self, geom, page):
         key = (id(geom), page)
         pg = geom.pages[page]
@@ -365,6 +406,9 @@ class CapPasses:
         clip          (planes (3, 4) float32, clip_on (3 ints), clip_mode)  -- the GL renderer's `clip` tuple
         camera        anything with near_far() and ortho
         look          optional callable part -> {GLSL uniform name: value}; default look_uniforms(part, fs)
+
+        The plan, bounds, transforms, classification, scissors and mask decisions are always rebuilt. Only exact
+        shading inputs and redundant uploads are reused; no geometry decisions or GPU-generated cluster lists are reused.
         """
         from app.viewer.renderer import Renderer as GLRenderer
         if int(geom.stage) != self._cmp:          # the gather module is built for one of the two page layouts
@@ -388,6 +432,7 @@ class CapPasses:
                         cut.append((it, ps, box))
                         break
         if not cut:
+            self._shade_records.clear()
             return None
         if self._index_of[0] is not model:
             self._index_of = (model, {p.id: i for i, p in enumerate(model.parts)})
@@ -400,6 +445,7 @@ class CapPasses:
         mats = {p.id: model.part_matrix(p) for _it, ps, _b in cut for p in ps}
         cls = self._classes(model, [p for _it, ps, _b in cut for p in ps], mats, planes, on, int(_mode), V, VP, camera, h)
         items, recs, shade, ordinals, part_idx = [], [], [], [], []
+        shade_records = {}
         cands = []                       # draws of straddling parts that may get cluster masks: (draw, part index)
         ordinal = 0
         for it, ps, box in cut:
@@ -429,7 +475,9 @@ class CapPasses:
                 u = dict(base)
                 u.update(look(p))
                 u.update({"u_noclip": 0, "u_batched": 0, "u_flip": flip, "u_weight": 0.0})
-                shade.append(pack_shading_uniforms(u))
+                packed = _pack_shade(u, self._shade_records.get(pi))
+                shade_records[pi] = packed
+                shade.append(packed[1])
                 sb = int(geom.stream_base[pi, COL_STREAM])
                 has = sb >= 0 and "col" in geom.pages[page].counts
                 rec = np.zeros(28, np.float32)
@@ -449,17 +497,18 @@ class CapPasses:
                     cands.append((ci.draws[-1], pi, ci.rect))
             if ci.draws:
                 items.append(ci)
+        self._shade_records = shade_records
         if not items:
             return None
         self.ensure_targets(w, h)
         n = len(recs)
         self._grow(n)
         q = self.device.queue
-        q.write_buffer(self._draw_buf, 0, np.ascontiguousarray(np.stack(recs), dtype=np.float32))
+        self._write_if_changed("draw", self._draw_buf, np.ascontiguousarray(np.stack(recs), dtype=np.float32).tobytes())
         blob = bytearray(n * self.shade_stride)
         for i, b in enumerate(shade):
             blob[i * self.shade_stride:i * self.shade_stride + SHADE_SIZE] = b
-        q.write_buffer(self._shade_buf, 0, bytes(blob))
+        self._write_if_changed("shade", self._shade_buf, blob)
         diag = model_diag if model_diag is not None else max(
             float(np.linalg.norm(np.asarray(model.bounds_max) - np.asarray(model.bounds_min))), 1e-3)
         near, far = camera.near_far()
@@ -563,8 +612,8 @@ class CapPasses:
         if self._bg_pg is None:
             self._bg_pg = dev.create_bind_group(layout=self.bgl_pg, entries=[
                 {"binding": 0, "resource": {"buffer": self._pg_buf, "offset": 0, "size": 16}}])
-        q.write_buffer(tab_b, 0, tab.tobytes())
-        q.write_buffer(chk_b, 0, chk.tobytes())
+        self._write_if_changed("tab", tab_b, tab.tobytes())
+        self._write_if_changed("chk", chk_b, chk.tobytes())
         pgb = bytearray(max(len(pages), 1) * self.ubo_align)
         for i, (_pg, t0, t1, s0, ns) in enumerate(pages):
             pgb[i * self.ubo_align:i * self.ubo_align + 16] = np.array([t0, t1, s0, ns], np.uint32).tobytes()
@@ -572,7 +621,7 @@ class CapPasses:
             self._pg_buf = dev.create_buffer(size=len(pgb), usage=BU.UNIFORM | BU.COPY_DST, label="cap_cull_pg")
             self._bg_pg = dev.create_bind_group(layout=self.bgl_pg, entries=[
                 {"binding": 0, "resource": {"buffer": self._pg_buf, "offset": 0, "size": 16}}])
-        q.write_buffer(self._pg_buf, 0, bytes(pgb))
+        self._write_if_changed("pg", self._pg_buf, pgb)
         Pm = np.asarray(VP, np.float64) @ np.linalg.inv(np.asarray(V, np.float64))
         u = np.zeros(CAPCULL_BYTES // 4, np.float32)
         for i in range(3):

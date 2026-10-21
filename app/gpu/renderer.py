@@ -48,7 +48,7 @@ from .clusters import ClusterError
 from .cull import ClipState, ClusterCuller, FrameParts
 from .cull_policy import CullGovernor
 from .oit import OitPass
-from .post import PostPasses, depth_mip_levels
+from .post import PostPasses, depth_mip_levels, pack_backdrop
 from .shade_split import ShadeSplit
 from .shading_uniforms import FIELD_BY_NAME, SIZE as SHADE_SIZE, pack_shading_uniforms
 
@@ -416,7 +416,10 @@ class WgpuRenderer:
         self._rec_key = None
         self._draws = None
         self._draws_on_gpu = None            # the table whose rows are in the table buffer now
+        self.render_bundles = os.environ.get("ANATOMY_RENDER_BUNDLES", "1") != "0"
+        self._vis_bundle = None              # one repeated visibility command list; buffer contents remain live
         self._final_bg = None
+        self._backdrop_cache = None          # owned background texture and its exact packed uniform bytes
         self._fs = None
         self._ids_cache = None
         self.t = {}
@@ -757,6 +760,7 @@ class WgpuRenderer:
         self._groups = [(0, n, d.create_bind_group(layout=self._bgl_pages(n), entries=ents))] if n else []
 
     def release_model(self):
+        self._vis_bundle = None              # drop recorded references before releasing their buffers
         self.oit.set_geometry(None)
         self.caps.release()
         self._bg_vis_cap = self._cap_col_v = None
@@ -803,6 +807,7 @@ class WgpuRenderer:
                 tex.destroy()
         self.post.forget()                   # with its scratch textures of every size
         self._final_bg = None
+        self._backdrop_cache = None
         self.t = {}
         self.size = self.samples = None
 
@@ -1423,6 +1428,38 @@ class WgpuRenderer:
             else:
                 rp.draw_indexed(count, 1, first, 0, slot)
 
+    def _draw_plain_visibility(self, rp, entries, samples, clip):
+        """Replay unchanged visibility commands without encoding each part through Python again.
+
+        Bundles retain bindings, not their buffer contents: the current camera, draw table and animation uploads
+        are still read on every execution. A changed draw list or resource invalidates the sole cached bundle.
+        Wait for a repeated list before recording it, so changing LOD/frustum lists keep the ordinary path.
+        Classified cut draws use their existing per-class pipeline path instead.
+        """
+        pipe = self._vis_pipe(samples, clip)
+        key = (entries, pipe, self._bg0_vis, self.geom, self._vis_page_bg)
+        kept = self._vis_bundle
+        if self.render_bundles and len(entries) >= 16:
+            if kept is not None and all(a is b for a, b in zip(kept[0], key)):
+                bundle = kept[1]
+                if bundle is None:
+                    be = self.device.create_render_bundle_encoder(
+                        color_formats=[self.id_format], depth_stencil_format="depth32float", sample_count=samples,
+                        label="model visibility")
+                    be.set_pipeline(pipe)
+                    be.set_bind_group(0, self._bg0_vis)
+                    self._draw_slots(be, entries)
+                    bundle = be.finish(label="model visibility")
+                    self._vis_bundle = (key, bundle)
+                rp.execute_bundles([bundle])
+                return
+            self._vis_bundle = (key, None)
+        else:
+            self._vis_bundle = None
+        rp.set_pipeline(pipe)
+        rp.set_bind_group(0, self._bg0_vis)
+        self._draw_slots(rp, entries)
+
     def _cut_classes(self, entries, planes, on, mode, V, Pm, height, ortho):
         """{part index: cutclass class} of the parts the frame draws (plain path of a cut view). The signed distances of the part's
         world box to the planes depend on the box, its matrix of this frame (explode and node offsets included) and the planes,
@@ -1573,9 +1610,16 @@ class WgpuRenderer:
         background_spot = getattr(s, "background_spot", None)
         spot = None if background_spot is None else np.array(backdrop_linear(background_spot, s.tonemap)) * k
         spot_strength = float(getattr(s, "background_spot_strength", 0.0))
-        post.pending_ts = self._ts(qs, 12, 13)
-        post.run_backdrop(T["bg"], np.array(backdrop_linear(bottom, s.tonemap)) * k, np.array(backdrop_linear(top, s.tonemap)) * k,
-                          encoder=enc, spot=spot, spot_strength=spot_strength)
+        bg_bottom = np.array(backdrop_linear(bottom, s.tonemap)) * k
+        bg_top = np.array(backdrop_linear(top, s.tonemap)) * k
+        backdrop_key = (T["bg"], pack_backdrop(bg_bottom, bg_top, spot, spot_strength))
+        # Only this pass writes the owned background texture. Camera / scene changes merely sample it, so retain
+        # its exact pixels until the target or packed shader inputs change. Commit the key only after submission.
+        if self._backdrop_cache != backdrop_key:
+            post.pending_ts = self._ts(qs, 12, 13)
+            post.run_backdrop(T["bg"], bg_bottom, bg_top, encoder=enc, spot=spot, spot_strength=spot_strength)
+        elif qs:
+            enc.begin_compute_pass(timestamp_writes=self._ts(qs, 12, 13)).end()
         # ---- 1. visibility pass
         cut_cls = self._cut_classes(entries, clip_planes, clip_on, fs.clip_mode, V, Pm, h, bool(camera.ortho)) if (any_clip and entries and self.classify_cut) else None
         fd = self._frame_draws(entries)
@@ -1607,8 +1651,7 @@ class WgpuRenderer:
                 rp_.set_bind_group(0, self._bg0_vis)
                 if cut_cls is not None:
                     return self._draw_cut(rp_, some, cut_cls, samples)
-                rp_.set_pipeline(self._vis_pipe(samples, any_clip))
-                self._draw_slots(rp_, some)
+                self._draw_plain_visibility(rp_, some, samples, any_clip)
 
             self.culler.encode(enc, V, Pm, (w, h), V_["vis_id"], V_["vis_depth"], samples, fp,
                                clip=ClipState(planes=clip_planes, on=clip_on, mode=int(fs.clip_mode)), ortho=bool(camera.ortho),
@@ -1625,8 +1668,7 @@ class WgpuRenderer:
                 if cut_cls is not None:
                     self._draw_cut(rp, entries, cut_cls, samples)
                 else:
-                    rp.set_pipeline(self._vis_pipe(samples, any_clip))
-                    self._draw_slots(rp, entries)
+                    self._draw_plain_visibility(rp, entries, samples, any_clip)
             rp.end()
         groups = self._groups if have else []
         # ---- 2. geometry resolve (GL's pre-pass: ids, normals, depth), one pass per group of pages
@@ -1743,6 +1785,7 @@ class WgpuRenderer:
                 enc.begin_compute_pass(timestamp_writes=self._ts(qs, 16, 17)).end()
             enc.resolve_query_set(qs, 0, 18, self._qbuf, 0)
         self.queue.submit([enc.finish()])
+        self._backdrop_cache = backdrop_key
         if use_cull and self.culler.stats_wanted:
             self.culler.stats_arm(self.gov.tag)
         if qs:

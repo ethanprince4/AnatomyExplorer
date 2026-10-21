@@ -1,0 +1,49 @@
+{
+  "baseline": "d5f522fa",
+  "random_exact_cases": 150,
+  "size": [
+    1280,
+    800
+  ],
+  "rounds": 9,
+  "iterations_per_round": 3,
+  "viewport_sha256": "d1d616de0b65eecfbd0bf47de644cdbb18938272e0e3e4f74b1e207d5d52fd24",
+  "cases": [
+    {
+      "case": "one-unpinned",
+      "before_ms": 2.9820333196160695,
+      "after_ms": 3.005533323933681,
+      "speedup": 0.9921810867540626
+    },
+    {
+      "case": "eight-unpinned",
+      "before_ms": 6.1953333400500314,
+      "after_ms": 6.205266652007897,
+      "speedup": 0.9983992127147909
+    },
+    {
+      "case": "32-unpinned",
+      "before_ms": 9.463333350140601,
+      "after_ms": 9.561699989717454,
+      "speedup": 0.989712431922918
+    },
+    {
+      "case": "128-fallbacks-unpinned",
+      "before_ms": 19.604766663784783,
+      "after_ms": 19.552966657405097,
+      "speedup": 1.0026492146837507
+    },
+    {
+      "case": "128-fallbacks-pinned",
+      "before_ms": 277.74170000338927,
+      "after_ms": 41.095633331375815,
+      "speedup": 6.7584236447656405
+    },
+    {
+      "case": "eight-shared-fallback-groups",
+      "before_ms": 321.55679998686537,
+      "after_ms": 57.35570000251755,
+      "speedup": 5.606361703767037
+    }
+  ]
+}

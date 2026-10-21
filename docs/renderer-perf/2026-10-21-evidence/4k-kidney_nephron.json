@@ -1,0 +1,494 @@
+{
+  "baseline": "d5f522fa",
+  "gpu": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+  "source_sha256": {
+    "app\\gpu\\renderer.py": "7fd5471cb18947dd1d957d2dca1f4437fea4202613ddf28533bdf68b4f618c1c",
+    "app\\gpu\\post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+    "app\\gpu\\caps.py": "d695357882f4af698b855407c7bb5218847107be9b491ea9cb52d6f4dac2dc4d"
+  },
+  "timing_order": [
+    "baseline",
+    "optimized"
+  ],
+  "synchronization": "app.gpu.device.wait_idle (included in completed)",
+  "parity_channels": [
+    "rgb",
+    "item_id",
+    "flags"
+  ],
+  "environment": {},
+  "models": [
+    {
+      "model": "kidney_nephron",
+      "triangles": 7845955,
+      "parts": 267,
+      "size": [
+        3840,
+        2160
+      ],
+      "settings": {
+        "ao": true,
+        "shadows": true,
+        "stripes": true,
+        "tonemap": true,
+        "exposure": 0.0,
+        "studio": 0.3,
+        "env_diffuse": 1.0,
+        "env_spec": 1.0,
+        "light_scale": 1.0,
+        "tissue": 1.0,
+        "ao_radius": 0.0,
+        "ao_strength": 1.0,
+        "ao_direct": 0.35,
+        "ao_large": 3.5,
+        "ao_large_mix": 0.8,
+        "bounce": 0.6,
+        "msaa": 4,
+        "shadow_soft": 2.0,
+        "outline": [
+          1.0,
+          0.86,
+          0.35
+        ],
+        "hover_outline": [
+          0.75,
+          0.85,
+          1.0
+        ],
+        "highlight": [
+          1.0,
+          0.85,
+          0.45
+        ],
+        "hover_highlight": [
+          0.75,
+          0.85,
+          1.0
+        ],
+        "hover_outline_on": true,
+        "ghost_alpha": 0.1,
+        "background": null,
+        "background_spot": null,
+        "background_spot_strength": 0.0,
+        "selected": 0,
+        "hovered": 0,
+        "extra": {}
+      },
+      "parity": [
+        {
+          "state": "normal",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "normal",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "normal",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "normal",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "selected",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "selected",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "selected",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "selected",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "hidden",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "hidden",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "hidden",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "hidden",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "ghost",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "ghost",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "ghost",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "ghost",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "alpha",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "alpha",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "alpha",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "alpha",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut_selected",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut_selected",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut_selected",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "cut_selected",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "restored",
+          "frame": 0,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "restored",
+          "frame": 1,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "restored",
+          "frame": 2,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "state": "restored",
+          "frame": 3,
+          "differences": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "timing": {
+        "orbit": [
+          {
+            "encode": {
+              "median_ms": 1.2994499993510544,
+              "p95_ms": 1.43472500203643
+            },
+            "completed": {
+              "median_ms": 3.183799999533221,
+              "p95_ms": 6.021174998022608
+            },
+            "bundle_replays": 0,
+            "backdrop_passes": 108,
+            "frame_states": [
+              {
+                "culled": false,
+                "draw_slots": 5,
+                "lod_histogram": [
+                  [
+                    0,
+                    264
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "frames": 108
+              }
+            ]
+          },
+          {
+            "encode": {
+              "median_ms": 1.2587500095833093,
+              "p95_ms": 1.4655300299637015
+            },
+            "completed": {
+              "median_ms": 2.8846500208601356,
+              "p95_ms": 3.7610550178214894
+            },
+            "bundle_replays": 0,
+            "backdrop_passes": 0,
+            "frame_states": [
+              {
+                "culled": false,
+                "draw_slots": 5,
+                "lod_histogram": [
+                  [
+                    0,
+                    264
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "frames": 108
+              }
+            ]
+          }
+        ],
+        "cut_orbit": [
+          {
+            "encode": {
+              "median_ms": 2.2565500112250447,
+              "p95_ms": 2.407544982270337
+            },
+            "completed": {
+              "median_ms": 6.928899994818494,
+              "p95_ms": 10.509645010461098
+            },
+            "bundle_replays": 0,
+            "backdrop_passes": 108,
+            "frame_states": [
+              {
+                "culled": false,
+                "draw_slots": 5,
+                "lod_histogram": [
+                  [
+                    0,
+                    264
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "frames": 108
+              }
+            ]
+          },
+          {
+            "encode": {
+              "median_ms": 2.207399986218661,
+              "p95_ms": 2.457564990618266
+            },
+            "completed": {
+              "median_ms": 5.6005000078585,
+              "p95_ms": 11.96081998932641
+            },
+            "bundle_replays": 0,
+            "backdrop_passes": 0,
+            "frame_states": [
+              {
+                "culled": false,
+                "draw_slots": 5,
+                "lod_histogram": [
+                  [
+                    0,
+                    264
+                  ],
+                  [
+                    1,
+                    3
+                  ]
+                ],
+                "frames": 108
+              }
+            ]
+          }
+        ]
+      },
+      "samples": 4,
+      "draw_slots": 5,
+      "culled_frame": false
+    }
+  ]
+}

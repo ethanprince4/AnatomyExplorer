@@ -4,8 +4,8 @@ Ports of app/viewer/shaders.py (see wgsl/post_common.wgsl for the list of GLSL -
 keeps GL's row order (row 0 = bottom); see the first difference listed there.
 
 Each ``run_*`` takes wgpu textures (not views) and records into ``encoder`` (a GPUCommandEncoder) when given, else it
-makes and submits its own. Uniform buffers and bind groups are created per call (a few dozen bytes); the pipelines
-are cached per (pass, target format).
+makes and submits its own. Pipelines, texture views and immutable uniform buffers / bind groups are cached;
+bounded view and bind-group caches evict the least recently used entry when full.
 
 Texture formats (same precision as GL):
   nd rgba32float, id rg32float, ao / ao_tmp rgba16float, opaque / accum / prev rgba16float, weight r16float,
@@ -19,6 +19,7 @@ texture is rgba32float and needs the ``float32-filterable`` device feature for t
 from __future__ import annotations
 
 import struct
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -60,7 +61,7 @@ UNIFORM_SIZES = {"backdrop": 48, "ssao": 48, "blur": 16, "prefilter": 16, "compo
 # from the pixel it shades reads level k, up to DEPTH_MIP_MAX.
 DEPTH_MIP_MAX = 5
 DEPTH_MIP_OFF = 3
-VIEW_KEEP, GROUP_KEEP = 64, 96        # kept texture views / bind groups of PostPasses before it starts again
+VIEW_KEEP, GROUP_KEEP = 64, 96        # maximum kept texture views / bind groups of PostPasses
 
 
 def depth_mip_levels(w, h):
@@ -168,8 +169,10 @@ class PostPasses:
         self._depth = {}                # (w, h) -> r32float copy of nd.w, the only channel the hot SSAO taps need
         # A pass that runs again with the same textures and the same uniform bytes (every frame of a still or orbiting
         # view) takes its texture views, uniform buffer and bind group from here instead of making them again.
-        self._views = {}                # id(texture) -> (texture, its default view); holding the texture keeps the id its own
-        self._groups = {}               # (pass, uniform bytes, ids of the resources) -> (resources, bind group)
+        # Holding resources keeps their ids their own. Eviction only drops references: commands already encoded
+        # may still need these resources. Only forget() destroys scratch textures, after the owner has submitted.
+        self._views = OrderedDict()    # (id(texture), view descriptor) -> (texture, view)
+        self._groups = OrderedDict()   # (pass, uniform bytes, ids of the resources) -> (resources, bind group)
 
     # ------------------------------------------------------------------ plumbing
     def _drop_kept(self):
@@ -191,15 +194,18 @@ class PostPasses:
                 for tex in (gone.values() if isinstance(gone, dict) else (gone,)):
                     tex.destroy()
 
-    def _tview(self, t):
-        """The default view of texture ``t``, made once (anything that is not a texture is returned as it is)."""
+    def _tview(self, t, **desc):
+        """A view of texture ``t`` with this descriptor, made once while kept (views pass through unchanged)."""
         if not hasattr(t, "create_view"):
             return t
-        hit = self._views.get(id(t))
+        key = (id(t), tuple(sorted(desc.items())))
+        hit = self._views.get(key)
         if hit is None:
-            if len(self._views) >= VIEW_KEEP:           # textures the caller no longer uses would pile up: start again
-                self._drop_kept()
-            hit = self._views[id(t)] = (t, t.create_view())
+            if len(self._views) >= VIEW_KEEP:
+                self._views.popitem(last=False)
+            hit = self._views[key] = (t, t.create_view(**desc))
+        else:
+            self._views.move_to_end(key)
         return hit[1]
 
     def _group(self, name, bgl, uniform, resources):
@@ -208,9 +214,12 @@ class PostPasses:
         key = (name, bytes(uniform), tuple(id(r) for r in resources))
         hit = self._groups.get(key)
         if hit is not None:
+            self._groups.move_to_end(key)
             return hit[1]
         if len(self._groups) >= GROUP_KEEP:
-            self._groups.clear()
+            # Zoom / hover can supply new bytes every frame. Keep the hot blur / blit / backdrop groups instead
+            # of rebuilding all of them (including their mapped uniform buffers) at each capacity boundary.
+            self._groups.popitem(last=False)
         dev = self.device
         entries = []
         res = list(resources)
@@ -347,7 +356,7 @@ class PostPasses:
                 usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.RENDER_ATTACHMENT
                 | wgpu.TextureUsage.COPY_SRC, label="ssao_depth")
         # a pending timestamp (the renderer's begin index of ssao_ms) lands on this first pass of the chain
-        self._run("pack", t.create_view(base_mip_level=0, mip_level_count=1), "r32float", key, b"", [nd], encoder)
+        self._run("pack", self._tview(t, base_mip_level=0, mip_level_count=1), "r32float", key, b"", [nd], encoder)
         return t
 
     def build_depth_mips(self, depth, encoder=None):
@@ -362,7 +371,7 @@ class PostPasses:
             if len(self._dmip) >= 4:                # sizes come and go with the window; never more than a few alive
                 self._dmip.clear()
             pipe, bgl = self._pipeline("dmip", "r32float")
-            views = [depth.create_view(base_mip_level=i, mip_level_count=1) for i in range(n)]
+            views = [self._tview(depth, base_mip_level=i, mip_level_count=1) for i in range(n)]
             bgs = [dev.create_bind_group(layout=bgl, entries=[{"binding": 0, "resource": views[i]}]) for i in range(n - 1)]
             st = self._dmip[id(depth)] = (depth, pipe, views, bgs)      # holds the texture, so its id stays its own
         _t, pipe, views, bgs = st
@@ -428,9 +437,9 @@ class PostPasses:
         w, h = target.size[0], target.size[1]
         fmt = fmt or target.format
         if layer is not None:
-            view = target.create_view(dimension="2d", base_array_layer=layer, array_layer_count=1)
+            view = self._tview(target, dimension="2d", base_array_layer=layer, array_layer_count=1)
         else:
-            view = target.create_view()
+            view = self._tview(target)
         self._run("prefilter", view, fmt, (w, h), pack_prefilter(rough, src_w), [src, self.s_env], encoder)
 
     def build_env_spec(self, env_rgb: np.ndarray):
