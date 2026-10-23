@@ -1,0 +1,31 @@
+{
+  "published_at_verified_utc": "2026-10-23T11:18:24.088269+00:00",
+  "origin": "https://downloads.layeredhuman.com/updates/channels/stable.json",
+  "channel": {
+    "channel": "stable",
+    "platforms": {
+      "macos-arm64": {
+        "sha256": "4511d529810067b2404cfc0e5c2e69981ab25e8dfcc010c1dc6de2ac87c6c22b",
+        "size": 8791
+      },
+      "windows-x64": {
+        "sha256": "18e41ad6d3e88696689d3cc1fabdba5bbe6bff6cdcd39af75fb1ff92dc15d618",
+        "size": 8918
+      }
+    },
+    "release_tag": "v4.0.14",
+    "schema": 1,
+    "version": "4.0.14"
+  },
+  "channel_sha256": "0ae45279094c3bbb5ea7fb0b0ab30782c22161312204d5ec919a08334b9f8009",
+  "cache_control": "no-store",
+  "windows_local_state": {
+    "current": "4.0.14-8f680a3dd0afc199",
+    "previous": "4.0.13-a3d5130e2e3a5248",
+    "trial": false
+  },
+  "local_source_branch": "release/viewer-v4.0.14",
+  "source_commit": "6a3c6f238417b5663caf149b54d9ca86e3f101a3",
+  "renderer_tests_rerun": false,
+  "previous_release_retained": "v4.0.13"
+}
