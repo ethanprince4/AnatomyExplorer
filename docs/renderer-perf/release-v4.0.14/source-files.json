@@ -1,0 +1,78 @@
+{
+  "app/gpu/caps.py": {
+    "size": 49481,
+    "sha256": "d695357882f4af698b855407c7bb5218847107be9b491ea9cb52d6f4dac2dc4d"
+  },
+  "app/gpu/device.py": {
+    "size": 9363,
+    "sha256": "aefe5530a5bc20733a5619ffe454fbd65605022c53a5b507e6aaf1cc71fd32ef"
+  },
+  "app/gpu/gpu_facts.py": {
+    "size": 3962,
+    "sha256": "e0d5d155782a69e4255bbbe7e59b6764aa11ca81e8b6afb0fc5b6975a67a5286"
+  },
+  "app/gpu/oit.py": {
+    "size": 36328,
+    "sha256": "5e5e9e969f59415061c6edb0d26f8b2d65269f6e1a53f7aaf47ada166f61e459"
+  },
+  "app/gpu/page_cache.py": {
+    "size": 27259,
+    "sha256": "cf503ce2f817d8fb2da277ea02c761fc1a131fb125e087d742092427f523a92d"
+  },
+  "app/gpu/post.py": {
+    "size": 28134,
+    "sha256": "9850a9d0be070ffb8ebfeae7c7436ff1332fbe36bcd7aef11587169d485c640d"
+  },
+  "app/gpu/prep.py": {
+    "size": 11357,
+    "sha256": "06dfc523605c2f733fac63668fcaf9d20928bc481afd82671f7593d0aa925017"
+  },
+  "app/gpu/program_cache.py": {
+    "size": 7635,
+    "sha256": "ee9e0257d734a4be4d58754c68c9cbdeed9812b3c85cad31853f7d829be20682"
+  },
+  "app/gpu/renderer.py": {
+    "size": 123801,
+    "sha256": "a6f8caa731bc22338f1f62c2cc42293974ae67b2b17eded9af327a81400c497d"
+  },
+  "app/gpu/wgsl/cull_hzb.wgsl": {
+    "size": 1929,
+    "sha256": "0ade8e2d28865410ebe8be5b7b80f9e2ccf0fbc3efbf1a1de3db12b40b3e75ad"
+  },
+  "app/gpu/wgsl/cull_hzbn.wgsl": {
+    "size": 1131,
+    "sha256": "74a740fc9a31fa930ffe3562d787fb0e7f1428c2a997a681090b5ba8bbe2bd33"
+  },
+  "app/gpu/wgsl/oit.wgsl": {
+    "size": 13190,
+    "sha256": "d8890337a822e2c6cd100d77ebb352b3f5ace5f273005bbae8c5d990b84d39de"
+  },
+  "app/gpu/wgsl/post_composite.wgsl": {
+    "size": 4909,
+    "sha256": "ed24d35c3b4a09e8ad31c9fa7fa5bb4f54d28cc5cee999c4707ccb861883e6bf"
+  },
+  "app/gpu/wgsl/shading.wgsl": {
+    "size": 25236,
+    "sha256": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648"
+  },
+  "app/renderer.py": {
+    "size": 67204,
+    "sha256": "730b4c057a3bc610b7bafd1c40adf988e92020c98d33be20bb9315b4a8dffc34"
+  },
+  "app/shaders.py": {
+    "size": 28823,
+    "sha256": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f"
+  },
+  "app/ui/model_view.py": {
+    "size": 100931,
+    "sha256": "6e686cec8bbe545c8f2c4bcd5111c8590598fc643e78bf1636811cdfc6617590"
+  },
+  "app/viewer/model_loading.py": {
+    "size": 11288,
+    "sha256": "bb6e792d451b620539ade9f5e687d15a17fac5ea608521b5ff0a48e8a831c42f"
+  },
+  "app/viewport.py": {
+    "size": 82868,
+    "sha256": "d1d616de0b65eecfbd0bf47de644cdbb18938272e0e3e4f74b1e207d5d52fd24"
+  }
+}

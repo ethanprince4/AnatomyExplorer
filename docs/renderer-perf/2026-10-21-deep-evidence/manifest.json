@@ -1,0 +1,358 @@
+{
+  "reference_revision": "594d09796f74228e54dcbcb313c616bc210c4df1",
+  "records": [
+    {
+      "source": "logs/deep-research/lod-expanded/combined-visual-review/REVIEW.md",
+      "retained": "combined-visual-review.md",
+      "source_sha256": "b556e12f0a9e707b43a199454c460b5781a4aeb9393b8ba4c071f16f3960c666",
+      "source_bytes": 15111,
+      "retention": "byte-identical copy",
+      "sha256": "b556e12f0a9e707b43a199454c460b5781a4aeb9393b8ba4c071f16f3960c666",
+      "bytes": 15111
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/combined-visual-review/summary.json",
+      "retained": "combined-visual-summary.json",
+      "source_sha256": "1c12f5b8a2cd0a30a134019132841288d1835f9bbf7f199f4cfd8e8df2d71176",
+      "source_bytes": 60612,
+      "retention": "byte-identical copy",
+      "sha256": "1c12f5b8a2cd0a30a134019132841288d1835f9bbf7f199f4cfd8e8df2d71176",
+      "bytes": 60612
+    },
+    {
+      "source": "logs/deep-research/current-atlas-profile.json",
+      "retained": "current-atlas-profile.json",
+      "sha256": "ff2bf9436a7d0255931b6f7bd49a89c5ebefe4eab11961576a583d0808489f92",
+      "bytes": 34522,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs/final-cpu-addendum.log",
+      "retained": "final-cpu-addendum.log",
+      "source_sha256": "9545c44226dd785da845bf53e695ff23bdcc00cfc5f083a9013477ad1f52087c",
+      "source_bytes": 166,
+      "retention": "byte-identical copy",
+      "sha256": "9545c44226dd785da845bf53e695ff23bdcc00cfc5f083a9013477ad1f52087c",
+      "bytes": 166
+    },
+    {
+      "source": "logs/final-cpu-suite.log",
+      "retained": "final-cpu-suite.log",
+      "source_sha256": "c128639ae9c51daf14dda81b0edc9e098e1330c0ad190ca400ab834ca7c68038",
+      "source_bytes": 321,
+      "retention": "byte-identical copy",
+      "sha256": "c128639ae9c51daf14dda81b0edc9e098e1330c0ad190ca400ab834ca7c68038",
+      "bytes": 321
+    },
+    {
+      "source": "logs\\deep-research\\gpu-submit\\root-coalesced-fixed.json",
+      "retained": "gpu-submission-prototype.json",
+      "sha256": "94f22e1ad5c0f4a028812d706613189ba5db5223a435e81c27b55ca40a434392",
+      "bytes": 70416
+    },
+    {
+      "source": "logs\\deep-research\\index-reuse\\root-diff-fetch-cache\\comparison.json",
+      "retained": "index-52-frame-comparison.json",
+      "sha256": "2b0b2cfcdab18d409f4211340ffc1c6e17f6fefc67cdc18cc7d23a934f906e85",
+      "bytes": 25883
+    },
+    {
+      "source": "logs/deep-research/intel-oit-first/stage0/results.json",
+      "retained": "intel-oit-synthetic-stage0.json",
+      "sha256": "e159dc524f067ba860a1dbdbbc34bc197047ef0f610f924353bf2c9644d5ab78",
+      "bytes": 39396,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs\\deep-research\\oit-lighting-reuse\\geometry_probe.json",
+      "retained": "lighting-reuse-rejection.json",
+      "sha256": "f7acdfea710827db77395f9ac3f8df06d586c32c0e35798287a9b04cf73ccc39",
+      "bytes": 15933
+    },
+    {
+      "source": "logs/deep-research/liver-loading.json",
+      "retained": "liver-loading.json",
+      "sha256": "896a32f3936163263c4e3531b8b12c436bf2f9bd80a85a4b8e13206f402a1fbc",
+      "bytes": 2273,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs\\deep-research\\liver-oit-ab\\results.json",
+      "retained": "liver-oit-prototype.json",
+      "sha256": "23dfe0999c0b22201fb7d5bff4d02ee2e10a77f244838f32e4a91c218f4149f8",
+      "bytes": 17898
+    },
+    {
+      "source": "logs/deep-research/liver-profile.json",
+      "retained": "liver-profile.json",
+      "sha256": "21d15cb2d0f95e418b8ebd9a4d0c68ce3fca44755c956b3d0256c0db47a5a54c",
+      "bytes": 10994,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs\\deep-research\\lod-expanded\\visual-review\\REVIEW.md",
+      "retained": "lod-visual-review.md",
+      "sha256": "226545bb506844e31b09e87f70bfef56b826d53ad1184c52f09ab672036c5364",
+      "bytes": 10139
+    },
+    {
+      "source": "logs\\deep-research\\lod-expanded\\visual-review\\summary.json",
+      "retained": "lod-visual-summary.json",
+      "sha256": "43a0cf32da7144867edfcdbe98a346000a801e0bce6f3f6031531b2f6c28d474",
+      "bytes": 27197
+    },
+    {
+      "source": "logs/mac-test/retrieved/logs/m5-artery/results.json",
+      "retained": "m5-artery.json",
+      "source_sha256": "7eefa2cd5e7d78b57b5fe4ab0a4b3531c91db0141606219aa0ecff7f04145e3d",
+      "source_bytes": 216825,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "47c2c1d3dcf31b081d2a681373493351beb55ba562c4cbf7c6890c6586ae9913",
+      "bytes": 57476
+    },
+    {
+      "source": "logs/mac-test/retrieved/logs/m5-atlas/results.json",
+      "retained": "m5-atlas.json",
+      "source_sha256": "8b4f46dee30af7b68cc6cce32e284efc5b98d6502298ae6af73276a51044f00b",
+      "source_bytes": 14995,
+      "retention": "byte-identical copy",
+      "sha256": "8b4f46dee30af7b68cc6cce32e284efc5b98d6502298ae6af73276a51044f00b",
+      "bytes": 14995
+    },
+    {
+      "source": "logs/mac-test/m5-composite-results.json",
+      "retained": "m5-composite.json",
+      "source_sha256": "bd85f92016bff090362d983971de882fafadea3479b2283ac5ae37098db4f177",
+      "source_bytes": 1048986,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "f8abbfe0bf35ca3e9cdc5001747b58a81bce3e7866e0a5ff06e22c02f7019216",
+      "bytes": 111841
+    },
+    {
+      "source": "logs/mac-test/m5-final-artery-results.json",
+      "retained": "m5-final-artery.json",
+      "source_sha256": "942ff81103a258b5847ed95a228db29ff21cd74b55b0c3d8b66d307dd741edcb",
+      "source_bytes": 208349,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "9b2a65e516bc194f527ee0012955cc30a840af2c57b57e6cb8066a40b9430b8b",
+      "bytes": 57169
+    },
+    {
+      "source": "logs/mac-test/m5-native-integrated-results.json",
+      "retained": "m5-native-integrated.json",
+      "source_sha256": "4d1d30ef9ac69ed348b4e8563e73f31062942e9b83d8f8c111155e7b3e44e099",
+      "source_bytes": 327800,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "aa1f123e4063f69760119b7988a6a1882e531f4afad093f8688b2d48173b2449",
+      "bytes": 107177
+    },
+    {
+      "source": "logs/mac-test/retrieved/logs/m5-oesophagus/results.json",
+      "retained": "m5-oesophagus.json",
+      "source_sha256": "9a20f7e4d9a489c8cdf35603f50bb9789302040e5be1e3b695e5e33a66e1771a",
+      "source_bytes": 224230,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "6e81241fc1c4e78b566ad21579ed78853cdb6d6fc6cf2c3bad22d65027645045",
+      "bytes": 57500
+    },
+    {
+      "source": "logs/deep-research/male-atlas-counters.json",
+      "retained": "male-atlas-counters.json",
+      "sha256": "fcb8e3ff2e0ec48b5665ad914de1a2864b9b593a0e9c8395eca84084fba860ac",
+      "bytes": 2903,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs/deep-research/male-atlas-profile.json",
+      "retained": "male-atlas-profile.json",
+      "sha256": "bd4dc72a514b13ee4efe7c206a031fa71ec6ffb9e6ea456b9ba3b391e747d95f",
+      "bytes": 36014,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs\\deep-research\\nerv-oit-feature-ab\\results.json",
+      "retained": "nerv-oit-prototype.json",
+      "sha256": "8323715090aadbf27e1813ac47b52cba248821546149e869e95dfa6022b8475e",
+      "bytes": 12459
+    },
+    {
+      "source": "logs/deep-research/nerv-profile.json",
+      "retained": "nerv-profile.json",
+      "sha256": "da9761be72451e79f8d1d27b87dfebbe308973fad2d3d5755354cb74ea227868",
+      "bytes": 11166,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs/deep-research/oit-integrated-liver-perf/stage0/results.json",
+      "retained": "oit-integrated-liver-timing.json",
+      "sha256": "7c706a27b9700964b0fa15310b7224d0d851a2e584b43c8a847c420b4558b0cd",
+      "bytes": 4888,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs/deep-research/oit-integrated-nerv-perf/stage0/results.json",
+      "retained": "oit-integrated-nerv-timing.json",
+      "sha256": "2eaccedd51315b0b7326eae8be4244ffe9eb58d2a7842ed507d87f6552aa4451",
+      "bytes": 4939,
+      "retention": "byte-identical copy"
+    },
+    {
+      "source": "logs\\deep-research\\oit-integrated-4k\\stage0\\results.json",
+      "retained": "oit-integrated-stage0.json",
+      "sha256": "833c72250d8a9be946de79b1cf7f87cefe058572d2bda8baf9d38bf4d0e35f16",
+      "bytes": 61730,
+      "source_sha256": "565702a7b445343d7b29a7c1baf5217efd9ed2a3d29b738c69bfcfd0c6774f27",
+      "source_bytes": 115857,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted"
+    },
+    {
+      "source": "logs\\deep-research\\oit-integrated-4k\\stage1\\results.json",
+      "retained": "oit-integrated-stage1.json",
+      "sha256": "9398d18d195b4eacb1a9dc0eec8c1253fe35ec5005c2c0cded79df8e4e146796",
+      "bytes": 61731,
+      "source_sha256": "8f2ad58b6c72248adcf2554cd3d08be2f0b36f5dd42504799a7f93f389cbb3d9",
+      "source_bytes": 115858,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted"
+    },
+    {
+      "source": "logs\\deep-research\\oit-integrated-4k\\stage2\\results.json",
+      "retained": "oit-integrated-stage2.json",
+      "sha256": "76623d01400a2a811f0ec0edad77b2734756192df1bb108a29d45bfabfeeb6bd",
+      "bytes": 61732,
+      "source_sha256": "63edfb14fa4651d9a92cafbfbb099a1944a4ae83c728fcef4210a6ec24ecdca3",
+      "source_bytes": 115859,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted"
+    },
+    {
+      "source": "logs/deep-research/oit-ordinary-4k/stage0/results.json",
+      "retained": "oit-ordinary-stage0.json",
+      "sha256": "ecbd3f058780a197d462ad42f1e5a155c4338a52de150c974cbbb59f3616b7c2",
+      "bytes": 79328,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted",
+      "source_sha256": "3aed2adf2537d5a99b65b1bd750df3cce5ebdd4bc3400806e9ea69f5d78dccf2",
+      "source_bytes": 126462
+    },
+    {
+      "source": "logs/deep-research/oit-ordinary-4k/stage1/results.json",
+      "retained": "oit-ordinary-stage1.json",
+      "sha256": "a28b0faa67789bc8ca85fef242556090abbe32e08c0365c961d2e667cc3e8d3e",
+      "bytes": 79336,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted",
+      "source_sha256": "72be052d1ee75b4f2d218b3ec8878cdd45e2154fa1f15ed7232a6c5fbcd78b66",
+      "source_bytes": 126470
+    },
+    {
+      "source": "logs/deep-research/oit-ordinary-4k/stage2/results.json",
+      "retained": "oit-ordinary-stage2.json",
+      "sha256": "d31b39483b6556ed4c297228c2484e83ca35e970d1a85f1f6d81c3a4f61bfca7",
+      "bytes": 79343,
+      "retention": "lossless JSON reserialization; all fields retained, formatting compacted",
+      "source_sha256": "3f568d73e6fd7e3197f61d67992799bc768e19eb308db9e6bbe82d8f51f99da5",
+      "source_bytes": 126477
+    },
+    {
+      "source": "logs\\deep-research\\page-worker-final\\results.json",
+      "retained": "page-worker-final.json",
+      "sha256": "f5d5706a9ca2665bbba7e283d6df7e9e297aec11b780ad23f06f64c05b874c4c",
+      "bytes": 1724
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/production-combined-timing/results.json",
+      "source_sha256": "7c047acc334387a7424b7c1ce2ace4b41f536ffed373ee9e90c8aed98e2d9df1",
+      "source_bytes": 1355685,
+      "retained": "production-combined-timing.json",
+      "sha256": "8da0c1aecbf38a0c354246ed1d143e5d5c922859a794cd291ce397db6fdc055a",
+      "bytes": 68236,
+      "retention": "compact extraction; selection documented in source_evidence"
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/production-combined-visual/results.json",
+      "source_sha256": "b98978a5f8e129f0493dfbcbc4488dd8c776f68f3a0ddb69f0768fa306c57224",
+      "source_bytes": 1390465,
+      "retained": "production-combined-visual.json",
+      "sha256": "6669ea639977bebdb387e304a486f076238e239c7e54feea43ad5ff9950cb9e6",
+      "bytes": 151739,
+      "retention": "compact extraction; selection documented in source_evidence"
+    },
+    {
+      "source": "logs/deep-research/rtx-muscular_artery/results.json",
+      "retained": "rtx-artery.json",
+      "source_sha256": "117ee69a6145013fdb51ea6145ea5fa76ac93cc1f27bb9ce165ee58c9cf837ed",
+      "source_bytes": 226132,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "5f5d86b0550a691e05e3d5ceeb2ff522b6c05b3ec4a922df13837c0b9dc4ad19",
+      "bytes": 58824
+    },
+    {
+      "source": "logs/deep-research/composite-probe/rtx-all/results.json",
+      "retained": "rtx-composite.json",
+      "source_sha256": "0e07fff993cfe1a0a0214856bc7e315adff5cd6ce6b6fdb27d27780361992dff",
+      "source_bytes": 1080186,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "d3a1c531c12600e25051134127de98f5f56a8d4b9cc55b3bda894b1ea319cd58",
+      "bytes": 110858
+    },
+    {
+      "source": "logs/deep-research/rtx-oesophagus_wall/results.json",
+      "retained": "rtx-oesophagus.json",
+      "source_sha256": "8b7952283901bfaead9e683a0719898622c25d00f3cc666cb7b6c3ee272c34f9",
+      "source_bytes": 233825,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "2cad0235fac1f21c395d49dfe5dfc4f7132b13d3a5e337879e88389a13744e77",
+      "bytes": 58872
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/source-final-review/REVIEW.md",
+      "retained": "source-gallery-review.md",
+      "source_sha256": "9cc005dda68d289215c969317bb4c4e66b31625ca93a9abee079b297e27279bc",
+      "source_bytes": 4295,
+      "retention": "byte-identical copy",
+      "sha256": "9cc005dda68d289215c969317bb4c4e66b31625ca93a9abee079b297e27279bc",
+      "bytes": 4295
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/production-source-gallery-final2/results.json",
+      "retained": "source-gallery-timing.json",
+      "source_sha256": "aeebbdb6a4c74b56a836dc335dddc745e16af1aa04faae29ac5b0e408024b504",
+      "source_bytes": 905996,
+      "retention": "compact extraction; selection documented in source_evidence",
+      "sha256": "b11a89065a86bbe5be7406bae458727045948e06a45e6d6c64e78f8d8ecf8a90",
+      "bytes": 75675
+    },
+    {
+      "source": "logs/deep-research/lod-expanded/production-source-gallery-visual-final/results.json",
+      "retained": "source-gallery-visual.json",
+      "source_sha256": "256d5610da4661720d2086e3ca724797b4cae3458ec8d860721f25b3c0532028",
+      "source_bytes": 1044075,
+      "sha256": "dba7c854b06b8a2e33682cf3ed321e131529689cb61e2165746f11fd2ed4e8b6",
+      "bytes": 112437,
+      "retention": "compact extraction; selection documented in source_evidence"
+    },
+    {
+      "source": "logs\\deep-research\\static-integrated\\current-fallback-comparison\\comparison.json",
+      "retained": "static-current-fallback-comparison.json",
+      "sha256": "cc45e52e2bdb2b15e8781b4155b7b7d9267cbb0f17ac909a6a8ecfebecb01816",
+      "bytes": 11824
+    },
+    {
+      "source": "logs\\deep-research\\static-integrated\\current-ranges-comparison\\comparison.json",
+      "retained": "static-current-ranges-comparison.json",
+      "sha256": "4d13fcfae2760df083f8433b4c4ee009bf8d365e731aab359d7afeb2bb0fb104",
+      "bytes": 33456
+    },
+    {
+      "source": "logs\\deep-research\\static-integrated\\heavy-fallback-comparison\\comparison.json",
+      "retained": "static-heavy-fallback-comparison.json",
+      "sha256": "1c0b1cc70e5e9fc9d7d8a404c2fa0a9a69b94eeb05dffa0e95f928c5a1dd5ce4",
+      "bytes": 11781
+    },
+    {
+      "source": "logs\\deep-research\\static-integrated\\heavy-ranges-comparison\\comparison.json",
+      "retained": "static-heavy-ranges-comparison.json",
+      "sha256": "4ff7eeb46d0e6fa85abc79b3ef041469cad43ab48182c9b8be6188084337d6f2",
+      "bytes": 33232
+    }
+  ],
+  "schema": "renderer-deep-evidence-v3",
+  "scope": "Accepted local implementation and workload-specific evidence; cache-fetch unsafe research only after dense opacity FAIL; final Mac combined smoke diagnostics passed; source-gallery 96-pair visual review PASS within captured conditions."
+}

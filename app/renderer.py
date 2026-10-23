@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import threading
 
@@ -204,6 +205,10 @@ class Renderer:
         if self.albedo is None:                 # the sampler still needs something bound
             self.albedo = ctx.texture_array((1, 1, 1), 4, bytes([255, 255, 255, 255]))
 
+        # Choose only after the uploaded geometry's auxiliary/animation buffers
+        # and detail mode are known. The generic program/VAO remain available.
+        self._init_static_transparent()
+
         rng = np.random.default_rng(7)
         noise = np.zeros((4, 4, 4), dtype=np.float32)
         noise[..., :2] = rng.uniform(0, 1, (4, 4, 2))
@@ -258,6 +263,45 @@ class Renderer:
     def _format_for(prog, fmt=VERTEX_FORMAT, attrs=VERTEX_ATTRS):
         """The buffer's layout for one program: attributes the program does not use become padding."""
         return " ".join(f if a in prog else f"{FORMAT_SIZE[f]}x" for f, a in zip(fmt.split(), attrs))
+
+    def _can_static_transparent(self):
+        """Feature contract of the actual geometry, independent of draw ranges.
+
+        Material/color/alpha remain smooth per-vertex values, so mixed triangles
+        and whole-buffer fallback need no homogeneity scan or cached proof.
+        """
+        return (not self.textured and self.aux is None
+                and not self.animated and self.anim is None and not self.detail
+                and not bool(getattr(self.ds, "textured", False))
+                and not hasattr(self.ds, "anim_bytes")
+                and not bool(getattr(self.ds, "detail_shading", False)))
+
+    def _init_static_transparent(self):
+        self.p_transparent_static = self.vao_transparent_static = None
+        # Diagnostic A/B switch, sampled once per renderer; no user-facing setting.
+        if os.environ.get("ANATOMY_STATIC_TRANSPARENT", "1") == "0" or not self._can_static_transparent():
+            return
+        prog = None
+        try:
+            prog = self.ctx.program(vertex_shader=shaders.STATIC_TRANSPARENT_VS,
+                                    fragment_shader=shaders.STATIC_TRANSPARENT_FS)
+            vao = self._geo_vao(prog)  # same VBO/IBO/stride, bound to this program
+        except Exception:  # a driver can reject the specialization; keep the generic pair
+            if prog is not None:
+                try:
+                    prog.release()
+                except Exception:  # the context may already be lost
+                    pass
+            log.warning("Static transparent shader unavailable; using generic program", exc_info=True)
+            return
+        # Publish only the complete pair; GL objects belong to this renderer/context.
+        self.p_transparent_static, self.vao_transparent_static = prog, vao
+
+    def _transparent_pair(self):
+        # Recheck feature mode before every draw, including detail/animation changes.
+        if self.p_transparent_static is not None and self._can_static_transparent():
+            return self.p_transparent_static, self.vao_transparent_static
+        return self.p_transparent, self.vao_transparent
 
     # ------------------------------------------------------------------ draw lists
     def _start_ranges(self, vertices, indices):
@@ -627,6 +671,7 @@ class Renderer:
             return
         self._released = True
         objs = [self.vao_opaque, self.vao_transparent, self.vao_mask, self.vao_cap, self.vao_parity, self.p_cap,
+                self.vao_transparent_static, self.p_transparent_static,
                 self.p_parity, self.p_capmix, getattr(self, "capmix_vao", None), *self.fs.values(),
                 self.p_opaque, self.p_transparent, self.p_mask, self.p_ssao, self.p_blur, self.p_composite,
                 self.p_final, self.p_fxaa, self.p_gather, self.gather_vao, self.gather_fbo, self.gather_tex, self.vbo, self.ibo, self.aux, self.anim, self.state_tex, self.mats_tex,
@@ -1043,10 +1088,11 @@ class Renderer:
         self.state_tex.use(0)
         self.mats_tex.use(1)
         self.albedo.use(ALBEDO_UNIT)
-        self._set_geometry_uniforms(self.p_transparent, vp, view, eye, key, fill, settings, clip)
-        self._set(self.p_transparent, "u_pass", 1)
+        p_transparent, vao_transparent = self._transparent_pair()
+        self._set_geometry_uniforms(p_transparent, vp, view, eye, key, fill, settings, clip)
+        self._set(p_transparent, "u_pass", 1)
         if not slice_only:
-            self._draw_pass(self.vao_transparent, "transparent", lists)
+            self._draw_pass(vao_transparent, "transparent", lists)
         self.hdr_fbo.depth_mask = True
         ctx.disable(moderngl.DEPTH_TEST | moderngl.BLEND | moderngl.CULL_FACE)
 

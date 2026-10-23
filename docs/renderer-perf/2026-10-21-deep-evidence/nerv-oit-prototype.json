@@ -1,0 +1,484 @@
+{
+  "model": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\nerv.glb",
+  "triangles": 40325768,
+  "parts": 577,
+  "prepare_s": 12.51410400000168,
+  "set_model_s": 2.1766884999815375,
+  "gpu": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+  "stage": 0,
+  "geometry_stats": {
+    "pages": 1,
+    "vertices": 20160841,
+    "indices": 153230832,
+    "bytes_per_vertex_before": 76,
+    "bytes_per_vertex_after": 16.0,
+    "vertex_bytes": 322573456,
+    "index_bytes": 612923328,
+    "gpu_bytes": 935497216,
+    "padding_bytes": 432,
+    "page_buffer_bytes": [
+      935497216
+    ],
+    "variable_parts": {
+      "dpos": 0,
+      "dnrm": 0,
+      "fib": 0,
+      "col": 0,
+      "uv": 0
+    },
+    "cluster_ordered": true,
+    "compressed": false,
+    "stage": 0,
+    "wide_clusters": 0,
+    "clusters": 0
+  },
+  "timestamp_period_ns": 1.004945595944403,
+  "timestamp_queries": true,
+  "settings": {
+    "msaa": 4
+  },
+  "animation": {
+    "requested": false,
+    "procedural_available": false,
+    "clip_available": false
+  },
+  "rows": [
+    {
+      "run": 0,
+      "variant": "baseline",
+      "size": [
+        3840,
+        2160
+      ],
+      "framing": "close",
+      "state": "xray",
+      "motion": "orbit",
+      "wall_ms": 123.28440000419505,
+      "wall_p95_ms": 124.19931499462109,
+      "submit_ms": 2.8011999966111034,
+      "wall_samples_ms": [
+        124.46479999925941,
+        122.78049997985363,
+        122.94539995491505,
+        123.85299999732524,
+        122.56930000148714,
+        123.28960001468658,
+        123.27919999370351,
+        123.9820999908261,
+        123.15459997626022,
+        123.03740001516417,
+        123.69180005043745,
+        123.47550003323704
+      ],
+      "gpu_ms": {
+        "backdrop_ms": 0.0002572660725617671,
+        "vis_ms": 1.2045197517341935,
+        "geom_ms": 0.6925602673362771,
+        "ssao_ms": 1.458184099280096,
+        "shade_ms": 1.2940483449856885,
+        "composite_ms": 0.31540820496072647,
+        "final_ms": 0.0586566645440829,
+        "caps_ms": 0.0,
+        "oit_ms": 116.01619355030937,
+        "resolve_ms": 1.9866086123219657,
+        "total_ms": 121.01525923929336
+      },
+      "actual_samples": 4,
+      "oit_draws": 566,
+      "pipeline_count": 1,
+      "feature_masks": {
+        "0": 566
+      },
+      "lod_histogram": [
+        [
+          0
+        ],
+        [
+          577
+        ]
+      ]
+    },
+    {
+      "run": 1,
+      "variant": "features",
+      "size": [
+        3840,
+        2160
+      ],
+      "framing": "close",
+      "state": "xray",
+      "motion": "orbit",
+      "wall_ms": 99.4621999852825,
+      "wall_p95_ms": 100.88007501908578,
+      "submit_ms": 3.0497999978251755,
+      "wall_samples_ms": [
+        101.43530002096668,
+        98.95860002143309,
+        99.06200005207211,
+        99.09490001155064,
+        100.15559999737889,
+        99.01569999055937,
+        99.96760002104566,
+        98.86189998360351,
+        99.52639997936785,
+        100.42580001754686,
+        99.39799999119714,
+        99.7563999844715
+      ],
+      "gpu_ms": {
+        "backdrop_ms": 0.0,
+        "vis_ms": 1.2243292393214495,
+        "geom_ms": 0.684842285159424,
+        "ssao_ms": 1.4844252386813963,
+        "shade_ms": 1.3125715022101359,
+        "composite_ms": 0.3200389942668383,
+        "final_ms": 0.058142132398959365,
+        "caps_ms": 0.0,
+        "oit_ms": 91.23889810188558,
+        "resolve_ms": 2.000500980240301,
+        "total_ms": 96.34936000028881
+      },
+      "actual_samples": 4,
+      "oit_draws": 566,
+      "pipeline_count": 2,
+      "feature_masks": {
+        "0": 566
+      },
+      "lod_histogram": [
+        [
+          0
+        ],
+        [
+          577
+        ]
+      ]
+    },
+    {
+      "run": 2,
+      "variant": "baseline",
+      "size": [
+        3840,
+        2160
+      ],
+      "framing": "close",
+      "state": "xray",
+      "motion": "orbit",
+      "wall_ms": 124.1753000067547,
+      "wall_p95_ms": 127.5021149776876,
+      "submit_ms": 2.9731999966315925,
+      "wall_samples_ms": [
+        126.43539998680353,
+        124.16649999795482,
+        124.46909997379407,
+        127.52779998118058,
+        125.42220001341775,
+        123.27909999294207,
+        123.62560001201928,
+        122.88089998764917,
+        127.4810999748297,
+        123.8829999929294,
+        122.71829997189343,
+        124.18410001555458
+      ],
+      "gpu_ms": {
+        "backdrop_ms": 0.0,
+        "vis_ms": 1.2055488160244408,
+        "geom_ms": 0.6869004137399182,
+        "ssao_ms": 1.4550969064093549,
+        "shade_ms": 1.2955919414210593,
+        "composite_ms": 0.31592273710585,
+        "final_ms": 0.0586566645440829,
+        "caps_ms": 0.0,
+        "oit_ms": 115.81295335298557,
+        "resolve_ms": 1.9794051622902362,
+        "total_ms": 120.83607341975407
+      },
+      "actual_samples": 4,
+      "oit_draws": 566,
+      "pipeline_count": 1,
+      "feature_masks": {
+        "0": 566
+      },
+      "lod_histogram": [
+        [
+          0
+        ],
+        [
+          577
+        ]
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "run": 1,
+      "variant": "features",
+      "case": "3840x2160-close-xray-frame0",
+      "metrics": {
+        "color": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "changed_pixels": 0,
+          "pixels_over_1": 0,
+          "pixels_over_2": 0
+        },
+        "ids": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "flags": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "depth": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "accum": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "weight": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "picks": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "pick_pixels": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        }
+      }
+    },
+    {
+      "run": 1,
+      "variant": "features",
+      "case": "3840x2160-close-xray-frame11",
+      "metrics": {
+        "color": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "changed_pixels": 0,
+          "pixels_over_1": 0,
+          "pixels_over_2": 0
+        },
+        "ids": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "flags": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "depth": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "accum": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "weight": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "picks": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "pick_pixels": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        }
+      }
+    },
+    {
+      "run": 2,
+      "variant": "baseline",
+      "case": "3840x2160-close-xray-frame0",
+      "metrics": {
+        "color": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "changed_pixels": 0,
+          "pixels_over_1": 0,
+          "pixels_over_2": 0
+        },
+        "ids": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "flags": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "depth": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "accum": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "weight": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "picks": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "pick_pixels": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        }
+      }
+    },
+    {
+      "run": 2,
+      "variant": "baseline",
+      "case": "3840x2160-close-xray-frame11",
+      "metrics": {
+        "color": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "changed_pixels": 0,
+          "pixels_over_1": 0,
+          "pixels_over_2": 0
+        },
+        "ids": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "flags": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "depth": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "accum": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "weight": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "picks": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        },
+        "pick_pixels": {
+          "equal": true,
+          "nonfinite_values": 0,
+          "different_values": 0,
+          "max_abs": 0.0,
+          "mean_abs": 0.0
+        }
+      }
+    }
+  ],
+  "source_sha256": {
+    "app\\gpu\\oit.py": "c4fc711de7e246767dfaefcf2f27d57ca308c33e3ee5edd5d0acaf8319a9e06c",
+    "app\\gpu\\wgsl\\oit.wgsl": "e3a2ee26608676f02ec261d53e867676b9a20e4856a24f58cd2e4e8b31802342",
+    "app\\gpu\\wgsl\\shading.wgsl": "5b15eef4f1ee03e5e1aa5a25873cb83d642807bfe63eff63c997e743f88c9107",
+    "logs\\deep-research\\oit-shader-run1\\prototype.py": "0b1b576dc053a21cac62d5c1f6f6a977d0d26c8c9dd8eb65b7e65208cdd574ca"
+  }
+}

@@ -199,10 +199,16 @@ fn fs_oit(i: OVOut, @builtin(front_facing) ff: bool) -> OitOut {
     si.item = i.item;
     si.front_facing = ff;
     si.pixel = i.pos.xy;
-    si.uv_dx = dpdxCoarse(i.uv);
-    si.uv_dy = dpdyCoarse(i.uv);
-    si.fib_dx = dpdxFine(i.fib);
-    si.fib_dy = dpdyFine(i.fib);
+    // Pipeline overrides are uniform across the quad. Keep required derivatives
+    // before surface(), clipping and alpha-test discard; enabled feature math is unchanged.
+    if (FEAT_TEX) {
+        si.uv_dx = dpdxCoarse(i.uv);
+        si.uv_dy = dpdyCoarse(i.uv);
+    }
+    if (FEAT_STRIPE) {
+        si.fib_dx = dpdxFine(i.fib);
+        si.fib_dy = dpdyFine(i.fib);
+    }
     let s = surface(si);
     var kill = clipped(i.wpos);
     if (su.u_has_tex == 1 && su.u_alpha_cut > 0.0 && s.alpha < su.u_alpha_cut) { kill = true; }

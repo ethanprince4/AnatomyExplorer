@@ -1,9 +1,13 @@
+# ATLAS_STATIC_IO is used only by the untextured, nonanimated, no-detail
+# transparent pass. Keep its equations and smooth material/alpha varyings in
+# these shared sources: it removes dormant feature I/O, not per-vertex state.
 GEOMETRY_VS = """
 #version 410 core
 in vec3 in_pos;
 in vec3 in_nrm;
 in uint in_obj;
 in uint in_mat;
+#ifndef ATLAS_STATIC_IO
 in vec2 in_uv;               // imported models only (u_textured == 1)
 in vec4 in_tint;
 in float in_layer;
@@ -12,6 +16,7 @@ in vec4 in_m1;
 in vec4 in_m2;
 in vec4 in_m3;
 in float in_phase;
+#endif
 
 uniform mat4 u_viewproj;
 uniform sampler2D u_state;
@@ -21,10 +26,12 @@ uniform int u_cap_owner_plus_one; // zero preserves the source part; stomach sec
 uniform int u_cap_material_plus_one; // zero preserves the source material
 uniform int u_pass;          // 0 opaque, 1 transparent, 2 selection mask
 uniform float u_ghost_alpha;
+#ifndef ATLAS_STATIC_IO
 uniform int u_textured;
 uniform int u_anim;
 uniform float u_anim_t;      // cycle phase 0..1
 uniform sampler2D u_anim_tex;  // per part: row 0 morph weights, row 1 (mode, glow, decay, rate) - see micro/anim.py
+#endif
 
 out vec3 v_wpos;
 out vec3 v_nrm;
@@ -34,14 +41,18 @@ out float v_alpha;
 flat out uint v_obj;
 flat out int v_flags;
 flat out int v_mat;
+#ifndef ATLAS_STATIC_IO
 out vec2 v_uv;
 out vec3 v_tint;
 flat out float v_layer;
+#endif
 flat out vec3 v_capcol;
+#ifndef ATLAS_STATIC_IO
 out float v_cut;
 flat out float v_own;
 out vec3 v_tpos;             // where the tissue texture is looked up: the rest position, so it rides with the motion
 out float v_glow;
+#endif
 
 void main() {
     int obj = u_cap_owner_plus_one > 0 ? u_cap_owner_plus_one - 1 : int(in_obj);
@@ -67,12 +78,17 @@ void main() {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         v_wpos = vec3(0.0); v_nrm = vec3(0.0, 1.0, 0.0); v_color = vec3(0.0); v_surface = vec3(0.0);
         v_alpha = 0.0; v_obj = 0u; v_flags = 0; v_mat = 0;
+#ifdef ATLAS_STATIC_IO
+        v_capcol = vec3(0.0);
+#else
         v_uv = vec2(0.0); v_tint = vec3(1.0); v_layer = -1.0; v_capcol = vec3(0.0); v_cut = 0.0; v_own = 0.0;
         v_tpos = vec3(0.0); v_glow = 0.0;
+#endif
         return;
     }
     v_mat = mat;
     v_color = ((flags & 32) != 0) ? st.rgb : mc.rgb;
+#ifndef ATLAS_STATIC_IO
     // an imported model paints itself (vertex colours, textures) unless a flat colour is asked for
     bool own = u_textured == 1 && u_color_row == 0 && (flags & 32) == 0;
     // texture coordinates and the alpha test apply in every colour mode, so holes stay holes
@@ -82,9 +98,13 @@ void main() {
     v_capcol = own ? texelFetch(u_mats, ivec2(mat, 1), 0).rgb : v_color;
     v_cut = u_textured == 1 ? in_tint.a : 0.0;
     v_own = own ? 1.0 : 0.0;
+#else
+    v_capcol = v_color;
+#endif
     v_alpha = alpha;
     v_surface = ms.rgb;
     vec3 pos = in_pos;
+#ifndef ATLAS_STATIC_IO
     v_glow = 0.0;
     if (u_anim == 1) {
         vec4 w = texelFetch(u_anim_tex, ivec2(obj, 0), 0);
@@ -103,6 +123,7 @@ void main() {
         }
     }
     v_tpos = in_pos;
+#endif
     v_wpos = pos;
     v_nrm = in_nrm;
     v_obj = uint(obj);
@@ -186,7 +207,11 @@ vec3 albedo(vec3 base, vec3 tint, vec4 t, float layer, float own) {
 }
 
 // ---- tissue texturing (microanatomy views only): mottled stain, fibres, nuclei on cut faces
+#ifdef ATLAS_STATIC_IO
+const int u_detail = 0;
+#else
 uniform int u_detail;
+#endif
 uniform sampler2D u_mats;
 
 float hash13(vec3 p) {
@@ -484,19 +509,36 @@ in float v_alpha;
 flat in uint v_obj;
 flat in int v_flags;
 flat in int v_mat;
+#ifdef ATLAS_STATIC_IO
+const vec2 v_uv = vec2(0.0);
+const vec3 v_tint = vec3(1.0);
+const float v_layer = -1.0;
+#else
 in vec2 v_uv;
 in vec3 v_tint;
 flat in float v_layer;
+#endif
 flat in vec3 v_capcol;
+#ifdef ATLAS_STATIC_IO
+const float v_cut = 0.0;
+const float v_own = 0.0;
+#define v_tpos v_wpos
+const float v_glow = 0.0;
+#else
 in float v_cut;
 flat in float v_own;
 in vec3 v_tpos;
 in float v_glow;
+#endif
 """ + SHADING_COMMON + """
 out vec4 o_color;
 
 void main() {
+#ifdef ATLAS_STATIC_IO
+    vec4 tx = vec4(1.0);
+#else
     vec4 tx = texel(v_uv, v_layer, v_cut);
+#endif
     if ((v_flags & 64) == 0 && clipped(v_wpos)) discard;
     vec3 V = normalize(u_eye - v_wpos);
     vec3 N = normalize(v_nrm);
@@ -515,6 +557,13 @@ void main() {
     o_color = vec4(to_display(lit), a);
 }
 """
+
+# Both programs are assembled from the same definitions, with only a feature
+# define after #version. No source rewriting of equations or copied shader body.
+STATIC_TRANSPARENT_VS = GEOMETRY_VS.replace(
+    "#version 410 core", "#version 410 core\n#define ATLAS_STATIC_IO 1", 1)
+STATIC_TRANSPARENT_FS = TRANSPARENT_FS.replace(
+    "#version 410 core", "#version 410 core\n#define ATLAS_STATIC_IO 1", 1)
 
 MASK_FS = """
 #version 410 core

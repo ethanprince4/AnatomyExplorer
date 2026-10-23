@@ -62,7 +62,7 @@ const PI: f32 = 3.14159265;
 override FEAT_STRIPE: bool = true;    // some look has u_stripe == 1 (the stripe pattern and its fib derivatives)
 override FEAT_MOTTLE: bool = true;    // some look has u_mottle == 1
 override FEAT_TEX: bool = true;       // some look has u_has_tex == 1
-override FEAT_DETAIL: bool = true;    // some look has u_detail_on == 1
+override FEAT_DETAIL: bool = true;    // some look has u_detail_on != 0
 
 struct ShadeU {
     // per-draw state shared with the pre-pass: cutting planes

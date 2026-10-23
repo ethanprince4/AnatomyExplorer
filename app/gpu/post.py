@@ -4,8 +4,8 @@ Ports of app/viewer/shaders.py (see wgsl/post_common.wgsl for the list of GLSL -
 keeps GL's row order (row 0 = bottom); see the first difference listed there.
 
 Each ``run_*`` takes wgpu textures (not views) and records into ``encoder`` (a GPUCommandEncoder) when given, else it
-makes and submits its own. Pipelines, texture views and immutable uniform buffers / bind groups are cached;
-bounded view and bind-group caches evict the least recently used entry when full.
+makes and submits its own. Immutable programs share a bounded exact-device library. Texture views and uniform
+buffers / bind groups stay instance-local; bounded view and bind-group caches evict the least recently used entry.
 
 Texture formats (same precision as GL):
   nd rgba32float, id rg32float, ao / ao_tmp rgba16float, opaque / accum / prev rgba16float, weight r16float,
@@ -24,6 +24,8 @@ from pathlib import Path
 
 import numpy as np
 import wgpu
+
+from .program_cache import program_cache
 
 WGSL_DIR = Path(__file__).with_name("wgsl")
 ROUGH_LAYERS = 6
@@ -148,6 +150,7 @@ class PostPasses:
 
     def __init__(self, device, ao_scale=1, gi_scale=None, far_mips=False):
         self.device = device
+        self._programs = program_cache(device)
         self.far_mips = bool(far_mips)
         self._dmip = {}                 # id(depth texture) -> (texture, pipeline, one view per level, bind groups)
         self.ao_scale = int(ao_scale)
@@ -211,7 +214,7 @@ class PostPasses:
     def _group(self, name, bgl, uniform, resources):
         """The bind group of pass ``name`` for these uniform bytes and resources (textures, views, samplers, in layout
         order). A uniform buffer is never rewritten: other bytes give another buffer and group."""
-        key = (name, bytes(uniform), tuple(id(r) for r in resources))
+        key = (name, id(bgl), bytes(uniform), tuple(id(r) for r in resources))
         hit = self._groups.get(key)
         if hit is not None:
             self._groups.move_to_end(key)
@@ -234,21 +237,22 @@ class PostPasses:
                 r = self._tview(r)
             entries.append({"binding": i, "resource": r})
         bg = dev.create_bind_group(layout=bgl, entries=entries)
-        self._groups[key] = (list(resources), bg)       # the resources are held so that their ids stay their own
+        self._groups[key] = ([bgl, *resources], bg)     # keep layout/resource identities alive with the group
         return bg
 
     def _pipeline(self, name, fmt, consts=None):
         key = (name, fmt, tuple(sorted((consts or {}).items())))
         if key in self._pipes:
             return self._pipes[key]
-        dev = self.device
+        programs = self._programs
         if name not in self._mods:
-            self._mods[name] = dev.create_shader_module(code=_wgsl(name))
-            bgl = dev.create_bind_group_layout(entries=[_layout_entry(i, k) for i, k in enumerate(_LAYOUTS[name])])
-            self._layouts[name] = (bgl, dev.create_pipeline_layout(bind_group_layouts=[bgl]))
+            self._mods[name] = programs.create("shader_module", code=_wgsl(name))
+        if name not in self._layouts:
+            bgl = programs.create("bind_group_layout", entries=[_layout_entry(i, k) for i, k in enumerate(_LAYOUTS[name])])
+            self._layouts[name] = (bgl, programs.create("pipeline_layout", bind_group_layouts=[bgl]))
         mod = self._mods[name]
         bgl, pl = self._layouts[name]
-        pipe = dev.create_render_pipeline(
+        pipe = programs.create("render_pipeline",
             layout=pl,
             vertex={"module": mod, "entry_point": "vs_fsq"},
             primitive={"topology": "triangle-list", "cull_mode": "none"},
@@ -256,7 +260,7 @@ class PostPasses:
                       **({"constants": dict(consts)} if consts else {}),
                       "targets": [{"format": f} for f in (fmt if isinstance(fmt, tuple) else (fmt,))]},
         )
-        self._pipes[key] = (pipe, bgl)
+        self._pipes[key] = (pipe.value, bgl.value)
         return self._pipes[key]
 
     def _run(self, name, target_view, fmt, size, uniform, resources, encoder=None, consts=None):

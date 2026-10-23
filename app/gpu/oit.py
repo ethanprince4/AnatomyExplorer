@@ -15,6 +15,7 @@ Nothing here touches renderer.py: the renderer owns the depth texture and the dr
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +23,7 @@ import numpy as np
 import wgpu
 
 from app.gpu.geometry import geom_prelude
-from app.gpu.shading_uniforms import SIZE as SHADE_SIZE, pack_shading_uniforms
+from app.gpu.shading_uniforms import FIELD_BY_NAME, SIZE as SHADE_SIZE, pack_shading_uniforms
 
 WGSL = Path(__file__).with_name("wgsl")
 BU, TU, SS = wgpu.BufferUsage, wgpu.TextureUsage, wgpu.ShaderStage
@@ -30,6 +31,47 @@ ACCUM_FORMAT, WEIGHT_FORMAT = "rgba16float", "r16float"
 RESOLVE_MARK = "// ---- resolve:"
 DRAW_FLOATS = 60                                  # OitDraw record, 240 bytes (oit.wgsl)
 FRAME_BYTES = 80
+FEATURE_FIELDS = (("FEAT_STRIPE", "u_stripe"), ("FEAT_MOTTLE", "u_mottle"),
+                  ("FEAT_TEX", "u_has_tex"), ("FEAT_DETAIL", "u_detail_on"))
+FEATURE_ALL = (1 << len(FEATURE_FIELDS)) - 1
+
+
+def _native_resolve_enabled(device, override):
+    """Constructor override > diagnostic env > Metal backend; inspect no other adapters."""
+    if override is not None:
+        if not isinstance(override, bool):
+            raise TypeError("native_resolve must be bool or None")
+        return override
+    value = os.environ.get("ANATOMY_OIT_NATIVE_RESOLVE", "auto").strip().lower()
+    if value in ("0", "1"):
+        return value == "1"
+    if value not in ("", "auto"):
+        raise ValueError("ANATOMY_OIT_NATIVE_RESOLVE must be auto, 0 or 1")
+    try:
+        return str(device.adapter.info.get("backend_type", "")).strip().lower() == "metal"
+    except Exception:
+        # Missing/unavailable adapter metadata must retain the shader resolve.
+        return False
+
+
+def feature_masks(blocks):
+    """Four pipeline bits from the effective packed ShadeU (after look/global merging).
+
+    Match surface()/tissue_color() predicates exactly: detail accepts any nonzero
+    integer, the other features require 1. Stripe mode 2 keeps its flat-colour path.
+    Do not infer these bits from authored materials, textures, selection or animation.
+    Row padding is allowed, as in encode_parts' aligned uniform blocks.
+    """
+    b = np.asarray(blocks, dtype=np.uint8)
+    if b.ndim == 1:
+        b = b[None, :]
+    words = b.view(np.int32)
+    masks = np.zeros(len(b), np.uint8)
+    for bit, (_, name) in enumerate(FEATURE_FIELDS):
+        value = words[:, FIELD_BY_NAME[name].offset // 4]
+        on = value != 0 if name == "u_detail_on" else value == 1
+        masks |= on.astype(np.uint8) << bit
+    return masks
 
 
 @dataclass
@@ -105,14 +147,23 @@ def pack_draws(draws, geom):
 
 
 class OitPass:
-    def __init__(self, device, *, flip_y, depth_format="depth32float", aniso=8):
+    def __init__(self, device, *, flip_y, depth_format="depth32float", aniso=8, native_resolve=None):
         """flip_y=True (default, the post_common.wgsl contract): rasterise bottom-up (clip y negated, front face cw), the
         rows are in GL order and the MSAA sample positions are GL's (measured: tools/perf/gpu/oit_parity.py), so the
         depth_view must be bottom-up too (the visibility pass must negate clip y as well).  flip_y=False: top-first like
         today's visibility pass (depth_view top-first), flipped by the resolve; at 4x/8x the silhouette pixels then differ
-        from GL because the hardware sample pattern is mirrored."""
+        from GL because the hardware sample pattern is mirrored.
+
+        native_resolve=None enables attachment resolve only on Metal. Explicit bool overrides
+        ANATOMY_OIT_NATIVE_RESOLVE=auto|0|1 (read once at construction). Use 0 for feature-only
+        shader parity diagnostics; 1 is a diagnostic opt-in on other backends. Native resolve
+        still requires flip_y=True, samples>1 and resolve=True. It may round final RGB by 1/255.
+        last_resolve_mode and native_resolve_passes report successfully encoded work."""
         self.device = device
         self.flip_y = bool(flip_y)
+        self.native_resolve_enabled = _native_resolve_enabled(device, native_resolve)
+        self.native_resolve_passes = 0
+        self.last_resolve_mode = "none"
         self.depth_format = depth_format
         lim = getattr(device, "limits", {}) or {}
         self.ub_align = int(lim.get("min_uniform_buffer_offset_alignment",
@@ -232,8 +283,11 @@ class OitPass:
             self._bg1.clear()
 
     # ------------------------------------------------------------------ pipelines
-    def pipeline(self, samples):
-        key = (samples, self.depth_format)
+    def pipeline(self, samples, features=FEATURE_ALL):
+        # At most 16 variants per sample/depth configuration. Geometry-stage changes
+        # clear this cache in set_geometry; camera/animation/uniform values are not keys.
+        features = int(features) & FEATURE_ALL
+        key = (samples, self.depth_format, features)
         if key not in self._pipes:
             one = {"src_factor": "one", "dst_factor": "one", "operation": "add"}
             alpha = {"src_factor": "zero", "dst_factor": "one-minus-src-alpha", "operation": "add"}
@@ -244,9 +298,11 @@ class OitPass:
                 primitive={"topology": "triangle-list", "cull_mode": "none", "front_face": "cw" if self.flip_y else "ccw"},
                 depth_stencil={"format": self.depth_format, "depth_write_enabled": False, "depth_compare": "less"},
                 multisample={"count": samples},
-                fragment={"module": self.module, "entry_point": "fs_oit", "targets": [
+                fragment={"module": self.module, "entry_point": "fs_oit",
+                          "constants": {name: bool(features & (1 << bit))
+                                        for bit, (name, _) in enumerate(FEATURE_FIELDS)}, "targets": [
                     {"format": ACCUM_FORMAT, "blend": blend}, {"format": WEIGHT_FORMAT, "blend": blend}]},
-                label=f"oit x{samples}")
+                label=f"oit features={features:04b} x{samples}")
         return self._pipes[key]
 
     def _resolve_pipeline(self, samples):
@@ -270,6 +326,21 @@ class OitPass:
         return self._res_pipes[samples], self._res_bgl[samples]
 
     # ------------------------------------------------------------------ frame
+    def _use_native_resolve(self, samples, resolve=True):
+        return self.native_resolve_enabled and self.flip_y and samples > 1 and bool(resolve)
+
+    @staticmethod
+    def _color_attachments(targets, native):
+        # Reuse exactly the existing textures; native resolve consumes the MSAA
+        # attachments before discarding them. Raw-MSAA callers must keep store.
+        return [dict(view=targets[src], load_op="clear", store_op="discard" if native else "store",
+                     clear_value=(0, 0, 0, 1), **({"resolve_target": targets[dst]} if native else {}))
+                for src, dst in (("acc_ms_v", "accum_v"), ("wgt_ms_v", "weight_v"))]
+
+    def _resolved(self, native, resolve):
+        self.last_resolve_mode = "native" if native else "custom" if resolve else "raw"
+        self.native_resolve_passes += int(native)
+
     def _group1(self, items, spec, tex):
         """Bind group 1 for (items view, spec view, albedo view); the cache keeps the resources alive and checks them by identity."""
         key = (id(items), id(spec), id(tex))
@@ -305,6 +376,7 @@ class OitPass:
         for k, dr in enumerate(draws):
             b = pack_shading_uniforms(dr.uniforms)
             su[k * self.su_stride:k * self.su_stride + len(b)] = np.frombuffer(b, np.uint8)
+        masks = feature_masks(su.reshape(n, self.su_stride))
         q.write_buffer(self._su_buf, 0, su)
         q.write_buffer(self._draw_buf, 0, rec)
         if self._kept is not None:            # encode_parts' records and blocks are no longer what the buffers hold
@@ -314,16 +386,19 @@ class OitPass:
         self._group0(anim_tab)
         if targets["samples"] != samples:
             raise ValueError("targets were made for another sample count")
+        native = self._use_native_resolve(samples, resolve)
         rp = enc.begin_render_pass(
-            color_attachments=[
-                {"view": targets["acc_ms_v"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 1)},
-                {"view": targets["wgt_ms_v"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 1)}],
+            color_attachments=self._color_attachments(targets, native),
             depth_stencil_attachment={"view": depth_view.create_view() if hasattr(depth_view, "create_view") else depth_view,
                                       "depth_read_only": True})
-        rp.set_pipeline(self.pipeline(samples))
         rp.set_bind_group(0, self._bg0)
         page = -1
+        last_mask = -1
         for k, dr in enumerate(draws):
+            mask = int(masks[k])
+            if mask != last_mask:
+                rp.set_pipeline(self.pipeline(samples, mask))
+                last_mask = mask
             pg = int(self.geom.page_of[dr.part])
             if pg != page:
                 rp.set_bind_group(2, self._page_bg[pg])
@@ -338,8 +413,9 @@ class OitPass:
                 rp.draw_indexed(dr.count, 1, dr.first, 0, k)
         rp.end()
         self.last_draws = n
-        if resolve:
+        if resolve and not native:
             self._resolve(enc, samples, targets)
+        self._resolved(native, resolve)
 
     def _group0(self, anim_tab):
         """Bind group 0 (frame uniform, draw records, animation table), made again when a buffer of it is another one.
@@ -451,7 +527,7 @@ class OitPass:
 
         What is kept, and what it is checked against every frame: a part's record (the bytes of ``rows``, compared), its
         ShadeU block (the look index it was made from; ``glob``, compared), the frame uniform (compared), and one render
-        bundle per (part, level, texture), valid while the pipeline, the three bind groups' resources and the slots are
+        bundle per (part, level, texture, features), valid while the pipeline configuration, the three bind groups' resources and the slots are
         the same objects. The draws run in list order, as encode() runs them."""
         n = len(part)
         if not n:
@@ -503,11 +579,15 @@ class OitPass:
             self._frame_on = fb
         self._group0(anim_tab)
         # ---- the bundles
-        pipe = self.pipeline(samples)
-        epoch = (pipe, self._bg0, items, spec, self._su_buf, self._draw_buf)
-        if k.epoch is None or any(a is not b for a, b in zip(k.epoch, epoch)):
+        # Read the merged blocks: frame-global overwrites must participate too. Include
+        # the mask in each bundle key so transitions (also hidden/reappearing parts) use
+        # the correct pipeline on their first draw, and returning to a mask reuses it.
+        masks = feature_masks(k.blocks[slot])
+        epoch = ((samples, self.depth_format), self.module, self._bg0, items, spec, self._su_buf, self._draw_buf)
+        if (k.epoch is None or k.epoch[0] != epoch[0]
+                or any(a is not b for a, b in zip(k.epoch[1:], epoch[1:]))):
             k.epoch, k.bundles, k.bg1, k.codes = epoch, {}, {}, None
-        codes = (part * 64 + level) * (1 << 20) + (tex + 1)
+        codes = ((part * 64 + level) * (1 << 20) + (tex + 1)) * (FEATURE_ALL + 1) + masks
         if k.codes is None or len(codes) != len(k.codes) or not np.array_equal(codes, k.codes):
             if len(k.bundles) > 8 * k.n_slots + 4096:
                 k.bundles = {}
@@ -516,26 +596,28 @@ class OitPass:
             if None in run:
                 todo = [i for i, b in enumerate(run) if b is None]
                 cl = codes[todo].tolist()
-                args = zip(todo, cl, part[todo].tolist(), first[todo].tolist(), count[todo].tolist(), tex[todo].tolist(),
+                args = zip(todo, cl, masks[todo].tolist(), part[todo].tolist(), first[todo].tolist(), count[todo].tolist(), tex[todo].tolist(),
                            slot[todo].tolist())
-                for i, c, pi, f0, cnt, tx, sl in args:
+                for i, c, mask, pi, f0, cnt, tx, sl in args:
+                    pipe = self.pipeline(samples, mask)
                     run[i] = k.bundles[c] = self._bundle(k, pipe, samples, items, spec, pi, f0, cnt, tx, sl, texture)
             k.codes, k.run = codes, run
+        native = self._use_native_resolve(samples, resolve)
+        custom = resolve and not native
         tw = {}
         if timestamps:                       # (query set, begin index, end index) around the pass and its resolve
             tw = {"timestamp_writes": {"query_set": timestamps[0], "beginning_of_pass_write_index": timestamps[1],
-                                       **({} if resolve else {"end_of_pass_write_index": timestamps[2]})}}
+                                       **({} if custom else {"end_of_pass_write_index": timestamps[2]})}}
         rp = enc.begin_render_pass(
-            color_attachments=[
-                {"view": targets["acc_ms_v"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 1)},
-                {"view": targets["wgt_ms_v"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 1)}],
+            color_attachments=self._color_attachments(targets, native),
             depth_stencil_attachment={"view": depth_view, "depth_read_only": True}, **tw)
         rp.execute_bundles(k.run)
         rp.end()
         self.last_draws = n
-        if resolve:
+        if custom:
             self._resolve(enc, samples, targets,
                           {"query_set": timestamps[0], "end_of_pass_write_index": timestamps[2]} if timestamps else None)
+        self._resolved(native, resolve)
 
     def clear_resolved(self, enc, targets):
         """Clear the resolved textures (a frame without ghost parts does not need it: the composite gets oit_on = 0)."""

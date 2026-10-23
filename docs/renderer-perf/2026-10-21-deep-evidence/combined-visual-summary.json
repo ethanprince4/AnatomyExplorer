@@ -1,0 +1,1879 @@
+{
+  "schema": "combined-native-visual-review-v1",
+  "verdicts": {
+    "gallery": "PASS_BOUNDED_CAPTURED_PROFILE",
+    "combined": "PASS_BOUNDED_CAPTURED_PROFILE",
+    "dense": "FAIL_VISIBLE_HIGH_OPACITY_SHADING"
+  },
+  "image_pairs": 286,
+  "gpu_work_performed": false,
+  "production_modified_by_reviewer": false,
+  "profiles": {
+    "combined": {
+      "source": "C:\\Users\\Ethan\\.t3\\worktrees\\AnatomyExplorer\\codex-viewer-pure-optimizations\\logs\\deep-research\\lod-expanded\\production-combined-visual",
+      "source_results_sha256": "b98978a5f8e129f0493dfbcbc4488dd8c776f68f3a0ddb69f0768fa306c57224",
+      "manifest_sha256": "0fb4c6648c548a6660b7f3b012713cedee505d788884cdece2432834871fd8f7",
+      "layout": {
+        "kind": "cache-fetch",
+        "reason": "validated prebuilt layout",
+        "cache_key": "83da997ce5abb17f589c12ea00f45310b4a1773b675b74d11ec9f4a392b70545",
+        "layout_id": "0108cbe6e0c46ab921efd7a5e8cebeb060a6fdd58fe6b5f72ec1b699b4168742",
+        "source_content_id": "076073654be0a78988259cca336bf23aad85423c84a2de0b15dccc6aef9c26a7",
+        "vertex_identity": "60951def222ac5f8de33c20ea230c6b7d049ddb3a6b41cffc324b634fd137b0e",
+        "index_identity": "449b74eda5179b28103acdc0fe5f3facde6dab9e5defb527a13e1561e88ad20b",
+        "vertex_bytes": 1280008464,
+        "index_bytes": 1094244528
+      },
+      "settings": {
+        "color_mode": 0,
+        "ssao": true,
+        "ssao_strength": 1.0,
+        "fxaa": true,
+        "render_scale": 1.0,
+        "fast_renderer": true,
+        "dark_background": true,
+        "custom_background": false,
+        "bg_top": "#1d2127",
+        "bg_bottom": "#090a0d",
+        "selection_color": "#4dc7ff",
+        "hover_color": "#ffd966",
+        "ui_scale": 1.0,
+        "details_scale": 1.0,
+        "label_size": 8.6,
+        "max_landmarks": 60,
+        "show_gizmo": false,
+        "show_hover_tooltip": true,
+        "hover_outline": true,
+        "show_perf": true,
+        "show_status_bar": false,
+        "ghost_alpha": 0.1,
+        "xray_on_search": true,
+        "show_landmarks": true,
+        "show_structure_labels": false,
+        "section_labels": true,
+        "max_section_labels": 22,
+        "fov": 32.0,
+        "orbit_sensitivity": 0.35,
+        "pan_sensitivity": 1.0,
+        "zoom_sensitivity": 1.0,
+        "invert_orbit_x": false,
+        "invert_orbit_y": false,
+        "invert_zoom": false,
+        "zoom_to_cursor": true,
+        "orbit_around_cursor": false,
+        "orbit_button": "Left",
+        "pan_button": "Right",
+        "key_orbit_step": 15.0,
+        "camera_duration": 0.55,
+        "auto_rotate_speed": 20.0,
+        "trackpad_mode": "Auto",
+        "trackpad_swipe": "Orbit",
+        "trackpad_swipe_sensitivity": 1.0,
+        "trackpad_pinch_sensitivity": 1.0,
+        "trackpad_invert": false,
+        "click_action": "Select",
+        "double_click_action": "Focus",
+        "select_both_sides": false,
+        "restore_session": true,
+        "review_shot_folder": ""
+      },
+      "runtime_source_sha256": {
+        "renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+        "shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+        "draw_ranges.py": "99766e068fb2a94126e3ebba3e031795cf69eb69f6df2d9802aba702df66ecb6",
+        "camera.py": "56bfe4b41b8d25aeabf1217e472b08b3a17de29c53c6ced2efae1cdf3a050229",
+        "config.py": "18acc9b2567714c6afaff8a77dad6cd4d3e633b937489f4d16babab852a41ee2",
+        "state.py": "e00b0fe98d63859c2e426ed751bb03df5320681348eb49133d8724d86d654309",
+        "data.py": "8f104000293df0f1fbf9701f328e76acd0edd2d1c9b8128cc4ef4fdef3583bf5",
+        "atlas_layout.py": "8f029ac9070ad7de0a9cbc1f8393c4e8afdfb952b191b902c3a3407f35b5a0d9",
+        "atlas_lod.py": "6a209264024ae241321df834c6ecae282771c783bb9d385697569d516bd96e5d",
+        "viewport.py": "f371f948d2e79470fb745f0b1f1c548413913f518fa7d2a95ccf20c5688ac096"
+      },
+      "harness_source_sha256": {
+        "tools\\perf\\atlas_lod_compare.py": "e98bf956e868b1a407ee5d04806399f651f470dbc026b5cba158f3b640b3a718",
+        "logs\\deep-research\\lod-proto\\challenge_protocol.py": "fd6c9a8cb6d3e5ee8f2b4e15086bf90bcd636b3e4ca6aeb79d73a2dcc17da5cd",
+        "logs\\deep-research\\lod-proto\\cpu_prepare.py": "004c83e96d764e77cfc39c877ff009904c1779b83663c84865355215ebd4d5c9",
+        "logs\\deep-research\\lod-proto\\root_gpu_harness_v1.py": "857938163f3d60596d877ca2c845659304f773603a2862a61d5cebee7453d93a"
+      },
+      "exact_depth_rows": 128,
+      "exact_id_rows": 128,
+      "fallback_failure_count": 0,
+      "repeat_max": 0,
+      "first_selection_cut_passes": 8,
+      "scenarios": {
+        "fit": {
+          "mae": 0.008572691615226337,
+          "max": 32,
+          "pixels_gt8": 418,
+          "pixels_gt32": 0,
+          "cluster_gt8": 6,
+          "signed8_max": 1.796875,
+          "abs8_max": 2.5625,
+          "temporal_mae": 0,
+          "temporal_cluster_gt8": 0
+        },
+        "orbit": {
+          "mae": 0.009752363040123457,
+          "max": 61,
+          "pixels_gt8": 753,
+          "pixels_gt32": 4,
+          "cluster_gt8": 19,
+          "signed8_max": 3.53125,
+          "abs8_max": 4.9375,
+          "temporal_mae": 0.016597503536522635,
+          "temporal_cluster_gt8": 20
+        },
+        "zoom": {
+          "mae": 0.021473765432098765,
+          "max": 44,
+          "pixels_gt8": 1400,
+          "pixels_gt32": 5,
+          "cluster_gt8": 11,
+          "signed8_max": 2.78125,
+          "abs8_max": 3.9375,
+          "temporal_mae": 0.03371407214506173,
+          "temporal_cluster_gt8": 15
+        },
+        "selected": {
+          "mae": 0.008777448238168725,
+          "max": 80,
+          "pixels_gt8": 546,
+          "pixels_gt32": 4,
+          "cluster_gt8": 9,
+          "signed8_max": 2.3125,
+          "abs8_max": 3.46875,
+          "temporal_mae": 0.015158902391975308,
+          "temporal_cluster_gt8": 14
+        },
+        "cut": {
+          "mae": 0.008777448238168725,
+          "max": 54,
+          "pixels_gt8": 546,
+          "pixels_gt32": 3,
+          "cluster_gt8": 9,
+          "signed8_max": 2.3125,
+          "abs8_max": 3.46875,
+          "temporal_mae": 0.015158902391975308,
+          "temporal_cluster_gt8": 14
+        },
+        "posterior": {
+          "mae": 0.043909866898148145,
+          "max": 76,
+          "pixels_gt8": 1095,
+          "pixels_gt32": 20,
+          "cluster_gt8": 12,
+          "signed8_max": 2.859375,
+          "abs8_max": 3.671875,
+          "temporal_mae": 0.07333566422325102,
+          "temporal_cluster_gt8": 12
+        },
+        "head-close": {
+          "mae": 0.0469188850308642,
+          "max": 69,
+          "pixels_gt8": 1176,
+          "pixels_gt32": 6,
+          "cluster_gt8": 43,
+          "signed8_max": 6.640625,
+          "abs8_max": 7.265625,
+          "temporal_mae": 0.08000128600823045,
+          "temporal_cluster_gt8": 43
+        },
+        "thin-artery": {
+          "mae": 0.00027600951646090537,
+          "max": 68,
+          "pixels_gt8": 90,
+          "pixels_gt32": 1,
+          "cluster_gt8": 6,
+          "signed8_max": 1.796875,
+          "abs8_max": 2.625,
+          "temporal_mae": 0.00036418145576131686,
+          "temporal_cluster_gt8": 6
+        }
+      }
+    },
+    "gallery": {
+      "source": "C:\\Users\\Ethan\\.t3\\worktrees\\AnatomyExplorer\\codex-viewer-pure-optimizations\\logs\\deep-research\\lod-expanded\\production-gallery-visual",
+      "source_results_sha256": "437530e11fd78b4b43c39bbe630f36f404ef73ec7940d6b633facaf5ff8fe534",
+      "manifest_sha256": "0fb4c6648c548a6660b7f3b012713cedee505d788884cdece2432834871fd8f7",
+      "layout": {
+        "kind": "cache-fetch",
+        "reason": "validated prebuilt layout",
+        "cache_key": "83da997ce5abb17f589c12ea00f45310b4a1773b675b74d11ec9f4a392b70545",
+        "layout_id": "0108cbe6e0c46ab921efd7a5e8cebeb060a6fdd58fe6b5f72ec1b699b4168742",
+        "source_content_id": "076073654be0a78988259cca336bf23aad85423c84a2de0b15dccc6aef9c26a7",
+        "vertex_identity": "60951def222ac5f8de33c20ea230c6b7d049ddb3a6b41cffc324b634fd137b0e",
+        "index_identity": "449b74eda5179b28103acdc0fe5f3facde6dab9e5defb527a13e1561e88ad20b",
+        "vertex_bytes": 1280008464,
+        "index_bytes": 1094244528
+      },
+      "settings": {
+        "color_mode": 0,
+        "ssao": true,
+        "ssao_strength": 1.0,
+        "fxaa": true,
+        "render_scale": 1.0,
+        "fast_renderer": true,
+        "dark_background": true,
+        "custom_background": true,
+        "bg_top": "#2a3138",
+        "bg_bottom": "#1d2227",
+        "selection_color": "#ffffff",
+        "hover_color": "#ffd966",
+        "ui_scale": 1.0,
+        "details_scale": 1.0,
+        "label_size": 8.6,
+        "max_landmarks": 60,
+        "show_gizmo": false,
+        "show_hover_tooltip": true,
+        "hover_outline": true,
+        "show_perf": true,
+        "show_status_bar": false,
+        "ghost_alpha": 0.1,
+        "xray_on_search": true,
+        "show_landmarks": true,
+        "show_structure_labels": false,
+        "section_labels": true,
+        "max_section_labels": 22,
+        "fov": 32.0,
+        "orbit_sensitivity": 0.35,
+        "pan_sensitivity": 1.0,
+        "zoom_sensitivity": 1.0,
+        "invert_orbit_x": false,
+        "invert_orbit_y": false,
+        "invert_zoom": false,
+        "zoom_to_cursor": true,
+        "orbit_around_cursor": false,
+        "orbit_button": "Left",
+        "pan_button": "Right",
+        "key_orbit_step": 15.0,
+        "camera_duration": 0.55,
+        "auto_rotate_speed": 20.0,
+        "trackpad_mode": "Auto",
+        "trackpad_swipe": "Orbit",
+        "trackpad_swipe_sensitivity": 1.0,
+        "trackpad_pinch_sensitivity": 1.0,
+        "trackpad_invert": false,
+        "click_action": "Select",
+        "double_click_action": "Focus",
+        "select_both_sides": false,
+        "restore_session": true,
+        "review_shot_folder": "",
+        "bg_spot": "#3d4750",
+        "bg_spot_strength": 1.0
+      },
+      "runtime_source_sha256": {
+        "renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+        "shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+        "draw_ranges.py": "99766e068fb2a94126e3ebba3e031795cf69eb69f6df2d9802aba702df66ecb6",
+        "camera.py": "56bfe4b41b8d25aeabf1217e472b08b3a17de29c53c6ced2efae1cdf3a050229",
+        "config.py": "18acc9b2567714c6afaff8a77dad6cd4d3e633b937489f4d16babab852a41ee2",
+        "state.py": "e00b0fe98d63859c2e426ed751bb03df5320681348eb49133d8724d86d654309",
+        "data.py": "8f104000293df0f1fbf9701f328e76acd0edd2d1c9b8128cc4ef4fdef3583bf5",
+        "atlas_layout.py": "8f029ac9070ad7de0a9cbc1f8393c4e8afdfb952b191b902c3a3407f35b5a0d9",
+        "atlas_lod.py": "78e0ab5646f3449c92983ebec20d271ca492f95ac26bd554f1233d5eb52d4d45",
+        "viewport.py": "f371f948d2e79470fb745f0b1f1c548413913f518fa7d2a95ccf20c5688ac096"
+      },
+      "harness_source_sha256": {
+        "tools\\perf\\atlas_lod_compare.py": "e98bf956e868b1a407ee5d04806399f651f470dbc026b5cba158f3b640b3a718",
+        "logs\\deep-research\\lod-proto\\challenge_protocol.py": "fd6c9a8cb6d3e5ee8f2b4e15086bf90bcd636b3e4ca6aeb79d73a2dcc17da5cd",
+        "logs\\deep-research\\lod-proto\\cpu_prepare.py": "004c83e96d764e77cfc39c877ff009904c1779b83663c84865355215ebd4d5c9",
+        "logs\\deep-research\\lod-proto\\root_gpu_harness_v1.py": "857938163f3d60596d877ca2c845659304f773603a2862a61d5cebee7453d93a"
+      },
+      "exact_depth_rows": 128,
+      "exact_id_rows": 128,
+      "fallback_failure_count": 0,
+      "repeat_max": 0,
+      "first_selection_cut_passes": 8,
+      "scenarios": {
+        "fit": {
+          "mae": 0.006968597286522634,
+          "max": 30,
+          "pixels_gt8": 356,
+          "pixels_gt32": 0,
+          "cluster_gt8": 6,
+          "signed8_max": 1.4375,
+          "abs8_max": 2.53125,
+          "temporal_mae": 0,
+          "temporal_cluster_gt8": 0
+        },
+        "orbit": {
+          "mae": 0.00783910429526749,
+          "max": 41,
+          "pixels_gt8": 635,
+          "pixels_gt32": 2,
+          "cluster_gt8": 13,
+          "signed8_max": 3.390625,
+          "abs8_max": 4.203125,
+          "temporal_mae": 0.013521452224794239,
+          "temporal_cluster_gt8": 15
+        },
+        "zoom": {
+          "mae": 0.01781788515946502,
+          "max": 40,
+          "pixels_gt8": 1264,
+          "pixels_gt32": 2,
+          "cluster_gt8": 8,
+          "signed8_max": 2.265625,
+          "abs8_max": 3.546875,
+          "temporal_mae": 0.028034256044238683,
+          "temporal_cluster_gt8": 8
+        },
+        "selected": {
+          "mae": 0.007119864004629629,
+          "max": 41,
+          "pixels_gt8": 460,
+          "pixels_gt32": 2,
+          "cluster_gt8": 8,
+          "signed8_max": 1.65625,
+          "abs8_max": 2.875,
+          "temporal_mae": 0.012427581661522634,
+          "temporal_cluster_gt8": 12
+        },
+        "cut": {
+          "mae": 0.007119864004629629,
+          "max": 44,
+          "pixels_gt8": 460,
+          "pixels_gt32": 2,
+          "cluster_gt8": 8,
+          "signed8_max": 1.65625,
+          "abs8_max": 2.875,
+          "temporal_mae": 0.012427581661522634,
+          "temporal_cluster_gt8": 12
+        },
+        "posterior": {
+          "mae": 0.0417480066872428,
+          "max": 48,
+          "pixels_gt8": 893,
+          "pixels_gt32": 3,
+          "cluster_gt8": 12,
+          "signed8_max": 3.0,
+          "abs8_max": 3.046875,
+          "temporal_mae": 0.06936342592592593,
+          "temporal_cluster_gt8": 12
+        },
+        "head-close": {
+          "mae": 0.044477961033950617,
+          "max": 32,
+          "pixels_gt8": 996,
+          "pixels_gt32": 0,
+          "cluster_gt8": 49,
+          "signed8_max": 7.1875,
+          "abs8_max": 7.59375,
+          "temporal_mae": 0.07586998456790124,
+          "temporal_cluster_gt8": 49
+        },
+        "thin-artery": {
+          "mae": 0.00018635063014403293,
+          "max": 32,
+          "pixels_gt8": 81,
+          "pixels_gt32": 0,
+          "cluster_gt8": 4,
+          "signed8_max": 1.546875,
+          "abs8_max": 2.046875,
+          "temporal_mae": 0.00024671264146090534,
+          "temporal_cluster_gt8": 4
+        }
+      },
+      "experiment": {
+        "schema": "atlas-lod-gallery-slate-experiment-v1",
+        "experimental_profile": "gallery-slate",
+        "predicate_override": true,
+        "production_profile_enabled": false,
+        "visual_acceptance": "PENDING_ROOT_REVIEW",
+        "gui_method_validation": "Actual _apply_specimen_background AST executed with gallery-slate palette; no GUI launched",
+        "appearance_overrides": {
+          "custom_background": true,
+          "bg_top": "#2a3138",
+          "bg_bottom": "#1d2227",
+          "bg_spot": "#3d4750",
+          "bg_spot_strength": 1.0,
+          "selection_color": "#ffffff"
+        },
+        "effective_settings_both_variants": {
+          "color_mode": 0,
+          "ssao": true,
+          "ssao_strength": 1.0,
+          "fxaa": true,
+          "render_scale": 1.0,
+          "fast_renderer": true,
+          "dark_background": true,
+          "custom_background": true,
+          "bg_top": "#2a3138",
+          "bg_bottom": "#1d2227",
+          "selection_color": "#ffffff",
+          "hover_color": "#ffd966",
+          "ui_scale": 1.0,
+          "details_scale": 1.0,
+          "label_size": 8.6,
+          "max_landmarks": 60,
+          "show_gizmo": false,
+          "show_hover_tooltip": true,
+          "hover_outline": true,
+          "show_perf": true,
+          "show_status_bar": false,
+          "ghost_alpha": 0.1,
+          "xray_on_search": true,
+          "show_landmarks": true,
+          "show_structure_labels": false,
+          "section_labels": true,
+          "max_section_labels": 22,
+          "fov": 32.0,
+          "orbit_sensitivity": 0.35,
+          "pan_sensitivity": 1.0,
+          "zoom_sensitivity": 1.0,
+          "invert_orbit_x": false,
+          "invert_orbit_y": false,
+          "invert_zoom": false,
+          "zoom_to_cursor": true,
+          "orbit_around_cursor": false,
+          "orbit_button": "Left",
+          "pan_button": "Right",
+          "key_orbit_step": 15.0,
+          "camera_duration": 0.55,
+          "auto_rotate_speed": 20.0,
+          "trackpad_mode": "Auto",
+          "trackpad_swipe": "Orbit",
+          "trackpad_swipe_sensitivity": 1.0,
+          "trackpad_pinch_sensitivity": 1.0,
+          "trackpad_invert": false,
+          "click_action": "Select",
+          "double_click_action": "Focus",
+          "select_both_sides": false,
+          "restore_session": true,
+          "review_shot_folder": "",
+          "bg_spot": "#3d4750",
+          "bg_spot_strength": 1.0
+        },
+        "predicate_override_scope": "Require all six exact gallery fields, normalize custom_background/selection_color/bg_spot_strength only, then call original production supported_settings",
+        "original_app_source_sha256": {
+          "app/renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+          "app/shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+          "app/draw_ranges.py": "99766e068fb2a94126e3ebba3e031795cf69eb69f6df2d9802aba702df66ecb6",
+          "app/camera.py": "56bfe4b41b8d25aeabf1217e472b08b3a17de29c53c6ced2efae1cdf3a050229",
+          "app/config.py": "18acc9b2567714c6afaff8a77dad6cd4d3e633b937489f4d16babab852a41ee2",
+          "app/state.py": "e00b0fe98d63859c2e426ed751bb03df5320681348eb49133d8724d86d654309",
+          "app/data.py": "8f104000293df0f1fbf9701f328e76acd0edd2d1c9b8128cc4ef4fdef3583bf5",
+          "app/atlas_layout.py": "8f029ac9070ad7de0a9cbc1f8393c4e8afdfb952b191b902c3a3407f35b5a0d9",
+          "app/atlas_lod.py": "78e0ab5646f3449c92983ebec20d271ca492f95ac26bd554f1233d5eb52d4d45",
+          "app/viewport.py": "f371f948d2e79470fb745f0b1f1c548413913f518fa7d2a95ccf20c5688ac096",
+          "app/main_window.py": "4fbb33969dda36ccd2b37035a46dca0664a4a7f4b3afd541a9d7617ca51ef84e",
+          "app/ui/resources/studio/specimen-palettes.json": "98ebea88737cc3feec2b2489b172c5f3fcf79dba0917a8b181e50275c4fc03d8"
+        },
+        "experiment_source_sha256": {
+          "app/renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+          "app/shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+          "app/draw_ranges.py": "99766e068fb2a94126e3ebba3e031795cf69eb69f6df2d9802aba702df66ecb6",
+          "app/camera.py": "56bfe4b41b8d25aeabf1217e472b08b3a17de29c53c6ced2efae1cdf3a050229",
+          "app/config.py": "18acc9b2567714c6afaff8a77dad6cd4d3e633b937489f4d16babab852a41ee2",
+          "app/state.py": "e00b0fe98d63859c2e426ed751bb03df5320681348eb49133d8724d86d654309",
+          "app/data.py": "8f104000293df0f1fbf9701f328e76acd0edd2d1c9b8128cc4ef4fdef3583bf5",
+          "app/atlas_layout.py": "8f029ac9070ad7de0a9cbc1f8393c4e8afdfb952b191b902c3a3407f35b5a0d9",
+          "app/atlas_lod.py": "78e0ab5646f3449c92983ebec20d271ca492f95ac26bd554f1233d5eb52d4d45",
+          "app/viewport.py": "f371f948d2e79470fb745f0b1f1c548413913f518fa7d2a95ccf20c5688ac096",
+          "app/main_window.py": "4fbb33969dda36ccd2b37035a46dca0664a4a7f4b3afd541a9d7617ca51ef84e",
+          "app/ui/resources/studio/specimen-palettes.json": "98ebea88737cc3feec2b2489b172c5f3fcf79dba0917a8b181e50275c4fc03d8",
+          "tools/perf/atlas_lod_compare.py": "e98bf956e868b1a407ee5d04806399f651f470dbc026b5cba158f3b640b3a718",
+          "logs/deep-research/lod-expanded/gui-profile-runner.py": "7571982a5a90713529c122473b491d47f0500d732c1fd1e98fa5a6b0f358e8e0"
+        },
+        "app_source_modified_by_runner": false
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "DENSE-01",
+      "status": "blocking for unrestricted cache-fetch opacity acceptance",
+      "capture": "019-authored_opacity",
+      "alpha": 0.7,
+      "description": "Visible coherent bowel shading patches in native unamplified crops, with identical camera/settings/state metadata.",
+      "crop": "dense/019-authored_opacity-bowel-patch.png",
+      "box": [
+        2000,
+        520,
+        2160,
+        680
+      ],
+      "second_crop": "dense/019-authored_opacity-largest-cluster.png"
+    },
+    {
+      "id": "DENSE-02",
+      "status": "blocking for unrestricted cache-fetch opacity acceptance",
+      "capture": "024-ghost_alpha",
+      "alpha": 0.7,
+      "description": "Visible coherent highlight/shading change in native left-side surface crop.",
+      "crop": "dense/024-ghost_alpha-largest-cluster.png",
+      "box": [
+        1360,
+        720,
+        1560,
+        920
+      ]
+    }
+  ],
+  "dense": {
+    "source": "C:\\Users\\Ethan\\.t3\\worktrees\\AnatomyExplorer\\codex-viewer-pure-optimizations\\logs\\deep-research\\index-challenges\\root-20261021-184631-621",
+    "source_hashes": {
+      "baseline\\capture.json": "3192bdae6abba740f214f7f984dbafc720c85f5b32bd907b2ecfd7a00331009a",
+      "fetch-cache\\capture.json": "e9e36e29486d8ccacc7cc99bc80f4a496efdb973eb45eb82d9c2926ab81bf385",
+      "comparison\\comparison.json": "8eae38e1847265d41bc01177029547650b42c3bbde85daa51b35afce25b6eee7"
+    },
+    "frames": 30,
+    "exact_id_rows": 30,
+    "exact_depth_rows": 30,
+    "exact_probe_rows": 30,
+    "finite_buffers_all": true,
+    "first_cap_color_exact": true
+  },
+  "transitions": [
+    {
+      "profile": "combined",
+      "scenario": "zoom",
+      "frame": 4,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6212202470319705,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 11,
+      "image_mae": 0.01119948398919753,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "zoom",
+      "frame": 13,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 2.545317801147367,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 40,
+      "image_mae": 0.016551930619855968,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "selected",
+      "frame": 8,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 25,
+      "image_mae": 0.0027083333333333334,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "cut",
+      "frame": 8,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 20,
+      "image_mae": 0.0020895624356995885,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6025751633218552,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 47,
+      "image_mae": 0.011890030221193415,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.46383232214797104,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 76,
+      "image_mae": 0.04109451356738683,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 26,
+      "image_mae": 0.008442844971707818,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 39,
+      "image_mae": 0.0027095791538065844,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 56,
+      "image_mae": 0.00842652874228395,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 14,
+      "image_mae": 0.0019557773919753087,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "posterior",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 50,
+      "image_mae": 0.008488176761831275,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6025751633218552,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 27,
+      "image_mae": 0.012583791473765432,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.46383232214797104,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 69,
+      "image_mae": 0.04487815072016461,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 31,
+      "image_mae": 0.008554004308127573,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 46,
+      "image_mae": 0.0024471932870370372,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 38,
+      "image_mae": 0.008300379372427984,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 33,
+      "image_mae": 0.0019996222350823047,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "head-close",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 35,
+      "image_mae": 0.008560032471707819,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.1907788823092205,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 8,
+      "image_mae": 6.3496656378600825e-06,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.220745978282737,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 9,
+      "image_mae": 0.00013386541923868312,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 31,
+      "image_mae": 8.58812371399177e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 68,
+      "image_mae": 9.685249485596708e-06,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 42,
+      "image_mae": 9.697305812757202e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 3,
+      "image_mae": 6.028163580246913e-07,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "combined",
+      "scenario": "thin-artery",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 34,
+      "image_mae": 8.961869855967078e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "zoom",
+      "frame": 4,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6212202470319705,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 13,
+      "image_mae": 0.0095922550154321,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "zoom",
+      "frame": 13,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 2.545317801147367,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 30,
+      "image_mae": 0.013511847350823045,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "selected",
+      "frame": 8,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 11,
+      "image_mae": 0.002236890753600823,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "cut",
+      "frame": 8,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 15,
+      "image_mae": 0.0017412551440329218,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6025751633218552,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 28,
+      "image_mae": 0.010775503150720164,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.46383232214797104,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 35,
+      "image_mae": 0.039005312821502054,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 26,
+      "image_mae": 0.006741295331790124,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 26,
+      "image_mae": 0.0022311439043209876,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 27,
+      "image_mae": 0.006724818351337448,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 11,
+      "image_mae": 0.0015791779192386832,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "posterior",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 30,
+      "image_mae": 0.006781322337962963,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.6025751633218552,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 26,
+      "image_mae": 0.011134942451131688,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.46383232214797104,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 32,
+      "image_mae": 0.042514547968107,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 31,
+      "image_mae": 0.006889628343621399,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 26,
+      "image_mae": 0.0019370900848765431,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 25,
+      "image_mae": 0.0066711275077160495,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 18,
+      "image_mae": 0.0015870949074074075,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "head-close",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 28,
+      "all_sample_full": false,
+      "image_max": 31,
+      "image_mae": 0.006894008809156378,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 2,
+      "event": "motion",
+      "kind": "level/state transition",
+      "distance": 1.1907788823092205,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 3,
+      "image_mae": 3.215020576131687e-06,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 5,
+      "event": "close-fallback-check",
+      "kind": "closest-camera check",
+      "distance": 0.220745978282737,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 3,
+      "image_mae": 9.387860082304527e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 8,
+      "event": "abrupt-zoom-out",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 27,
+      "image_mae": 5.5981545781893006e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 10,
+      "event": "first-selection",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 27,
+      "image_mae": 2.5318287037037036e-06,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 11,
+      "event": "selection-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 32,
+      "image_mae": 6.16480195473251e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 13,
+      "event": "first-cut",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 0,
+      "all_sample_full": true,
+      "image_max": 5,
+      "image_mae": 3.616898148148148e-07,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": true,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    },
+    {
+      "profile": "gallery",
+      "scenario": "thin-artery",
+      "frame": 14,
+      "event": "cut-cleared",
+      "kind": "level/state transition",
+      "distance": 3.6626043497449214,
+      "active_lod_count": 2,
+      "all_sample_full": false,
+      "image_max": 22,
+      "image_mae": 5.746849279835391e-05,
+      "buffers": {
+        "depth": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        },
+        "ids": {
+          "exact": true,
+          "changed_values": 0,
+          "max_abs": 0.0
+        }
+      },
+      "fallback_failures": [],
+      "first_frame_fallback_counts_exact": null,
+      "manual_native_review": "pass: no blocking new visible change in targeted native crop"
+    }
+  ]
+}

@@ -158,6 +158,8 @@ def _create(wanted: str | None) -> Gpu:
         device = adapter.request_device_sync(required_features=features, required_limits=limits)
     except Exception as exc:
         raise GpuUnavailable(f"could not create a wgpu device on {name}: {exc}") from exc
+    from . import gpu_facts
+    gpu_facts.publish(device)                 # CPU snapshot for later loads; persistence failures are nonfatal
     return Gpu(adapter=adapter, device=device, queue=device.queue, features=set(device.features),
                limits=dict(device.limits), info=f"{name} - wgpu {backend} ({kind})" + (" [EMULATED apple7 limits]" if emulated else ""),
                prim_index="primitive-index" in device.features, name=name, backend=backend, adapter_type=kind, emulated=emulated)
@@ -187,6 +189,8 @@ def reset_gpu() -> None:
     global _gpu, _failure
     with _lock:
         _gpu, _failure = None, None
+        from . import gpu_facts
+        gpu_facts._current = None
 
 
 def wait_idle(gpu: Gpu) -> None:

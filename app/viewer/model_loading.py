@@ -87,20 +87,28 @@ Protected/custom frozen readers keep their own verification and decoding rules.
 
 
 def prepare_model(entry, token):
-    with load_scope(token):
-        model = _prepare_model(entry, token)
-        from .model import ViewerModel
-        if isinstance(model, ViewerModel) and model.lod is None:
-            from .lod import build
-            model.lod = build(model, checkpoint)
-        # the first open of a library file leaves its prepared arrays behind for the next one (background, silent)
-        from .prepared_cache import save_async
-        save_async(model)
-        # the fast renderer's clusters are found or built here too, so the window is not held while they are made
-        # (app/gpu/prep.py; a cancel is heard within a moment, whatever the parts are)
-        from ..gpu.prep import ensure_clusters
-        ensure_clusters(model)
-        return model
+    model = None
+    try:
+        with load_scope(token):
+            model = _prepare_model(entry, token)
+            from .model import ViewerModel
+            if isinstance(model, ViewerModel) and model.lod is None:
+                from .lod import build
+                model.lod = build(model, checkpoint)
+            # A library file leaves its prepared arrays behind for the next open (background, silent).
+            from .prepared_cache import save_async
+            save_async(model)
+            # CPU-only clusters, page bake/validation and bounded preread belong to this worker too.
+            from ..gpu.prep import ensure_clusters, ensure_pages
+            ensure_clusters(model)
+            ensure_pages(model)
+            return model
+    except BaseException:
+        # Include cancellation in load_scope's exit check, after ensure_pages returned.
+        if model is not None:
+            from ..gpu.prep import discard_pages
+            discard_pages(model)
+        raise
 
 
 def _prepare_model(entry, token):
@@ -143,7 +151,7 @@ class ModelLoadQueue:
 
 Close is non-blocking. A read already in a native operation finishes that
 operation, reaches a checkpoint, discards its arrays and exits. The daemon has
-no Qt objects, writes or external transactions to finish at application exit.
+no Qt objects or source writes. Derived page writes use the cache's atomic protocol.
 """
     def __init__(self, prepare=prepare_model):
         self._prepare = prepare
@@ -193,6 +201,7 @@ no Qt objects, writes or external transactions to finish at application exit.
             # Remove queued metadata immediately, including callbacks on entries.
             self._waiting = deque(r for r in self._waiting if r is not request)
             if self._result is not None and self._result.serial == request.serial:
+                self._discard_result(self._result)
                 self._result = None
             self._condition.notify_all()
 
@@ -203,6 +212,7 @@ no Qt objects, writes or external transactions to finish at application exit.
                 return None
             current = self._pending.get(result.key)
             if current is None or current.serial != result.serial:
+                self._discard_result(result)
                 self._condition.notify_all()
                 return None
             del self._pending[result.key]
@@ -216,8 +226,15 @@ no Qt objects, writes or external transactions to finish at application exit.
                 request.token.cancel()
             self._pending.clear()
             self._waiting.clear()
+            self._discard_result(self._result)
             self._result = None
             self._condition.notify_all()
+
+    @staticmethod
+    def _discard_result(result):
+        if result is not None and result.model is not None:
+            from ..gpu.prep import discard_pages
+            discard_pages(result.model)
 
     def _run(self):
         while True:
@@ -229,16 +246,23 @@ no Qt objects, writes or external transactions to finish at application exit.
                 request = self._waiting.popleft()
                 self._active = request
             start = perf_counter()
-            result = None
+            result = model = None
             try:
                 model = self._prepare(request.entry, request.token)
                 request.token.check()
                 result = LoadResult(request.key, request.serial, model, perf_counter() - start)
                 model = None  # never retain the previous result in the idle frame
             except LoadCancelled:
+                if model is not None:
+                    from ..gpu.prep import discard_pages
+                    discard_pages(model)
                 model = None
                 result = LoadResult(request.key, request.serial, error="Model loading was cancelled.")
             except Exception as error:
+                if model is not None:
+                    from ..gpu.prep import discard_pages
+                    discard_pages(model)
+                model = None
                 # No traceback/exception object crosses the handoff: it can retain
                 # every partially decoded array through its stack frames.
                 result = LoadResult(request.key, request.serial, seconds=perf_counter() - start,
@@ -246,6 +270,8 @@ no Qt objects, writes or external transactions to finish at application exit.
             with self._condition:
                 if not self._closed and not request.token.cancelled:
                     self._result = result
+                else:
+                    self._discard_result(result)
                 self._active = None
                 self._condition.notify_all()
             result = request = None

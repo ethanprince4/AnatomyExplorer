@@ -1,0 +1,3003 @@
+{
+  "recorded_utc": "2026-10-22T11:31:35.075740+00:00",
+  "selection_rule": "Selected source metadata, acceptance gates, exactness counts, relevant recorded implementation hashes, timing summaries/sample counts, transition identities and all nonexact metrics. Omit raw samples, full source inventories, resource dumps, repeated pass traces, images and arrays. RTX timings deliberately omitted: user GPU contention; no FPS claim. Review verdict is attributed, not independently repeated.",
+  "rtx_program_cache": [
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "requested_samples": 4,
+      "requested_stage": 0,
+      "device": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+      "model": {
+        "fixture": true,
+        "animated": true,
+        "triangles": 7424
+      },
+      "acceptance": {
+        "passed": true,
+        "semantic_passed": true,
+        "zero_recreated_post_final_creations": true,
+        "exact": true,
+        "visual_review_needed": false,
+        "parity_run": true
+      },
+      "source_unchanged": true,
+      "source_sha256": {
+        "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+        "app/gpu/renderer.py": "a6f8caa731bc22338f1f62c2cc42293974ae67b2b17eded9af327a81400c497d",
+        "app/gpu/program_cache.py": "ee9e0257d734a4be4d58754c68c9cbdeed9812b3c85cad31853f7d829be20682",
+        "app/gpu/post.py": "9850a9d0be070ffb8ebfeae7c7436ff1332fbe36bcd7aef11587169d485c640d",
+        "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+        "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f",
+        "tools/perf/gpu/program_cache.py": "2ab6c1af888a799a5e8f924fbe157cf65ee77e5380f704c896bbf463ccd24325"
+      },
+      "frame_checks": 72,
+      "comparisons": 54,
+      "metrics": {
+        "color": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "ids": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "flags": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "depth": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "picks": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "pick_pixels": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        }
+      },
+      "cases": [
+        "cut",
+        "cut_repeat",
+        "ghost_selection",
+        "hidden",
+        "normal_fit",
+        "normal_orbit",
+        "restore",
+        "selection",
+        "shown"
+      ],
+      "actual_stages": [
+        0
+      ],
+      "instances": [
+        {
+          "label": "off-renderer1",
+          "total_post_final": {
+            "counts": {
+              "create_bind_group_layout": 10,
+              "create_shader_module": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.000654200033750385,
+              "shader_module": 0.003963699971791357,
+              "pipeline_layout": 0.002580299973487854,
+              "render_pipeline": 0.008403699845075607
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "off-renderer2",
+          "total_post_final": {
+            "counts": {
+              "create_shader_module": 10,
+              "create_bind_group_layout": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "shader_module": 0.003212899959180504,
+              "bind_group_layout": 0.00049660011427477,
+              "pipeline_layout": 0.0005885999999009073,
+              "render_pipeline": 0.003002299985382706
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer1",
+          "total_post_final": {
+            "counts": {
+              "misses": 35,
+              "create_bind_group_layout": 8,
+              "create_shader_module": 9,
+              "hits": 5,
+              "create_pipeline_layout": 8,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.00041200011037290096,
+              "shader_module": 0.002633300144225359,
+              "pipeline_layout": 0.0005221000174060464,
+              "render_pipeline": 0.003014999907463789
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer2",
+          "total_post_final": {
+            "counts": {
+              "misses": 0,
+              "create_bind_group_layout": 0,
+              "create_shader_module": 0,
+              "hits": 40,
+              "create_pipeline_layout": 0,
+              "create_render_pipeline": 0
+            },
+            "seconds": {
+              "bind_group_layout": 0.0,
+              "shader_module": 0.0,
+              "pipeline_layout": 0.0,
+              "render_pipeline": 0.0
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        }
+      ]
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "requested_samples": 4,
+      "requested_stage": 1,
+      "device": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+      "model": {
+        "fixture": true,
+        "animated": false,
+        "triangles": 7424
+      },
+      "acceptance": {
+        "passed": true,
+        "semantic_passed": true,
+        "zero_recreated_post_final_creations": true,
+        "exact": true,
+        "visual_review_needed": false,
+        "parity_run": true
+      },
+      "source_unchanged": true,
+      "source_sha256": {
+        "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+        "app/gpu/renderer.py": "a6f8caa731bc22338f1f62c2cc42293974ae67b2b17eded9af327a81400c497d",
+        "app/gpu/program_cache.py": "ee9e0257d734a4be4d58754c68c9cbdeed9812b3c85cad31853f7d829be20682",
+        "app/gpu/post.py": "9850a9d0be070ffb8ebfeae7c7436ff1332fbe36bcd7aef11587169d485c640d",
+        "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+        "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f",
+        "tools/perf/gpu/program_cache.py": "2ab6c1af888a799a5e8f924fbe157cf65ee77e5380f704c896bbf463ccd24325"
+      },
+      "frame_checks": 72,
+      "comparisons": 54,
+      "metrics": {
+        "color": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "ids": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "flags": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "depth": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "picks": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "pick_pixels": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        }
+      },
+      "cases": [
+        "cut",
+        "cut_repeat",
+        "ghost_selection",
+        "hidden",
+        "normal_fit",
+        "normal_orbit",
+        "restore",
+        "selection",
+        "shown"
+      ],
+      "actual_stages": [
+        1
+      ],
+      "instances": [
+        {
+          "label": "off-renderer1",
+          "total_post_final": {
+            "counts": {
+              "create_bind_group_layout": 10,
+              "create_shader_module": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.00048800004879012704,
+              "shader_module": 0.0033863999997265637,
+              "pipeline_layout": 0.0007021999917924404,
+              "render_pipeline": 0.0025282999267801642
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "off-renderer2",
+          "total_post_final": {
+            "counts": {
+              "create_shader_module": 10,
+              "create_bind_group_layout": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "shader_module": 0.0031750999623909593,
+              "bind_group_layout": 0.00046609994024038315,
+              "pipeline_layout": 0.0005959001136943698,
+              "render_pipeline": 0.0023788000689819455
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer1",
+          "total_post_final": {
+            "counts": {
+              "misses": 35,
+              "create_bind_group_layout": 8,
+              "create_shader_module": 9,
+              "hits": 5,
+              "create_pipeline_layout": 8,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.0003964999923482537,
+              "shader_module": 0.0025464999489486217,
+              "pipeline_layout": 0.00044790003448724747,
+              "render_pipeline": 0.004252699960488826
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer2",
+          "total_post_final": {
+            "counts": {
+              "misses": 0,
+              "create_bind_group_layout": 0,
+              "create_shader_module": 0,
+              "hits": 40,
+              "create_pipeline_layout": 0,
+              "create_render_pipeline": 0
+            },
+            "seconds": {
+              "bind_group_layout": 0.0,
+              "shader_module": 0.0,
+              "pipeline_layout": 0.0,
+              "render_pipeline": 0.0
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        }
+      ]
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "requested_samples": 4,
+      "requested_stage": 2,
+      "device": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+      "model": {
+        "fixture": true,
+        "animated": false,
+        "triangles": 7424
+      },
+      "acceptance": {
+        "passed": true,
+        "semantic_passed": true,
+        "zero_recreated_post_final_creations": true,
+        "exact": true,
+        "visual_review_needed": false,
+        "parity_run": true
+      },
+      "source_unchanged": true,
+      "source_sha256": {
+        "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+        "app/gpu/renderer.py": "a6f8caa731bc22338f1f62c2cc42293974ae67b2b17eded9af327a81400c497d",
+        "app/gpu/program_cache.py": "ee9e0257d734a4be4d58754c68c9cbdeed9812b3c85cad31853f7d829be20682",
+        "app/gpu/post.py": "9850a9d0be070ffb8ebfeae7c7436ff1332fbe36bcd7aef11587169d485c640d",
+        "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+        "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f",
+        "tools/perf/gpu/program_cache.py": "2ab6c1af888a799a5e8f924fbe157cf65ee77e5380f704c896bbf463ccd24325"
+      },
+      "frame_checks": 72,
+      "comparisons": 54,
+      "metrics": {
+        "color": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "ids": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "flags": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "depth": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "picks": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        },
+        "pick_pixels": {
+          "comparisons": 54,
+          "exact": 54,
+          "nonexact_rows": []
+        }
+      },
+      "cases": [
+        "cut",
+        "cut_repeat",
+        "ghost_selection",
+        "hidden",
+        "normal_fit",
+        "normal_orbit",
+        "restore",
+        "selection",
+        "shown"
+      ],
+      "actual_stages": [
+        2
+      ],
+      "instances": [
+        {
+          "label": "off-renderer1",
+          "total_post_final": {
+            "counts": {
+              "create_bind_group_layout": 10,
+              "create_shader_module": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.00047300010919570923,
+              "shader_module": 0.0032436999608762562,
+              "pipeline_layout": 0.0006883000023663044,
+              "render_pipeline": 0.002286700066179037
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "off-renderer2",
+          "total_post_final": {
+            "counts": {
+              "create_bind_group_layout": 10,
+              "create_shader_module": 10,
+              "create_pipeline_layout": 10,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.00045160017907619476,
+              "shader_module": 0.0031052999547682703,
+              "pipeline_layout": 0.0005812000017613173,
+              "render_pipeline": 0.0022192999022081494
+            }
+          },
+          "cache": {
+            "entries": 0,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer1",
+          "total_post_final": {
+            "counts": {
+              "misses": 35,
+              "create_bind_group_layout": 8,
+              "create_shader_module": 9,
+              "hits": 5,
+              "create_pipeline_layout": 8,
+              "create_render_pipeline": 10
+            },
+            "seconds": {
+              "bind_group_layout": 0.0003986000083386898,
+              "shader_module": 0.0025132999289780855,
+              "pipeline_layout": 0.0005618000286631286,
+              "render_pipeline": 0.004313100012950599
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        },
+        {
+          "label": "on-renderer2",
+          "total_post_final": {
+            "counts": {
+              "misses": 0,
+              "create_bind_group_layout": 0,
+              "create_shader_module": 0,
+              "hits": 40,
+              "create_pipeline_layout": 0,
+              "create_render_pipeline": 0
+            },
+            "seconds": {
+              "bind_group_layout": 0.0,
+              "shader_module": 0.0,
+              "pipeline_layout": 0.0,
+              "render_pipeline": 0.0
+            }
+          },
+          "cache": {
+            "entries": 35,
+            "pending": 0,
+            "max_entries": 256
+          }
+        }
+      ]
+    }
+  ],
+  "triangle_winner": {
+    "status": "exact_on_requested_cases_performance_and_coverage_require_review",
+    "size": [
+      3840,
+      2160
+    ],
+    "samples_requested": 4,
+    "cases": [
+      "normal_fit",
+      "normal_close"
+    ],
+    "adapter": {
+      "vendor": "",
+      "architecture": "",
+      "device": "Apple M5",
+      "description": "",
+      "stackgroup_min_size": 4,
+      "stackgroup_max_size": 128,
+      "vendor_id": 0,
+      "device_id": 0,
+      "adapter_type": "IntegratedGPU",
+      "backend_type": "Metal"
+    },
+    "sources_unchanged": true,
+    "assets_unchanged": true,
+    "source_sha256": {
+      "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+      "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+      "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+      "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+      "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+    },
+    "decision": "Do not integrate: exact requested cases but flat timing; broader coverage unaccepted.",
+    "validation_rows": 12,
+    "array_comparisons": 144,
+    "metrics": {
+      "color": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "tri": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "ids": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "flags": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "nd": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "opaque": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "picks": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "pick_pixels": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "labels_0": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "labels_1": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "labels_2": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      },
+      "labels_3": {
+        "comparisons": 12,
+        "exact": 12,
+        "nonexact_rows": []
+      }
+    },
+    "rows": [
+      {
+        "case": "normal_fit",
+        "phase": "first",
+        "index": 0,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_fit",
+        "phase": "first",
+        "index": 1,
+        "variant": "winner_reuse",
+        "same_state": true
+      },
+      {
+        "case": "normal_fit",
+        "phase": "first",
+        "index": 2,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_fit",
+        "phase": "replay",
+        "index": 0,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_fit",
+        "phase": "replay",
+        "index": 1,
+        "variant": "winner_reuse",
+        "same_state": true
+      },
+      {
+        "case": "normal_fit",
+        "phase": "replay",
+        "index": 2,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "first",
+        "index": 0,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "first",
+        "index": 1,
+        "variant": "winner_reuse",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "first",
+        "index": 2,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "replay",
+        "index": 0,
+        "variant": "baseline",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "replay",
+        "index": 1,
+        "variant": "winner_reuse",
+        "same_state": true
+      },
+      {
+        "case": "normal_close",
+        "phase": "replay",
+        "index": 2,
+        "variant": "baseline",
+        "same_state": true
+      }
+    ],
+    "timing": [
+      {
+        "case": "normal_fit",
+        "round": 0,
+        "index": 0,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.794291507219896,
+            "p95": 18.916427192743868
+          },
+          "submit_ms": {
+            "median": 0.5849584995303303,
+            "p95": 0.7027500018011779
+          },
+          "post_submit_wait_ms": {
+            "median": 18.20237450010609,
+            "p95": 18.234927595767658
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_fit",
+        "round": 0,
+        "index": 1,
+        "variant": "winner_reuse",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.756958495941944,
+            "p95": 18.776859900390264
+          },
+          "submit_ms": {
+            "median": 0.5595205002464354,
+            "p95": 0.5723828377085738
+          },
+          "post_submit_wait_ms": {
+            "median": 18.19812499161344,
+            "p95": 18.215450157003943
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_fit",
+        "round": 0,
+        "index": 2,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.812396010616794,
+            "p95": 18.944971045129932
+          },
+          "submit_ms": {
+            "median": 0.6103125051595271,
+            "p95": 0.7273271941812709
+          },
+          "post_submit_wait_ms": {
+            "median": 18.200083504780196,
+            "p95": 18.228648090735078
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_fit",
+        "round": 1,
+        "index": 0,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.754562493995763,
+            "p95": 18.8242083080695
+          },
+          "submit_ms": {
+            "median": 0.5514579970622435,
+            "p95": 0.593389556161128
+          },
+          "post_submit_wait_ms": {
+            "median": 18.19854200584814,
+            "p95": 18.236960614740383
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_fit",
+        "round": 1,
+        "index": 1,
+        "variant": "winner_reuse",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.737125021289103,
+            "p95": 18.776276605785824
+          },
+          "submit_ms": {
+            "median": 0.5612714885501191,
+            "p95": 0.5842663056682795
+          },
+          "post_submit_wait_ms": {
+            "median": 18.161666506784968,
+            "p95": 18.20327920577256
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_fit",
+        "round": 1,
+        "index": 2,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 18.737563004833646,
+            "p95": 18.79905594541924
+          },
+          "submit_ms": {
+            "median": 0.5473539931699634,
+            "p95": 0.6034586956957355
+          },
+          "post_submit_wait_ms": {
+            "median": 18.187791501986794,
+            "p95": 18.204077158588916
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 0,
+        "index": 0,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 51.94791700341739,
+            "p95": 52.05283749528462
+          },
+          "submit_ms": {
+            "median": 0.5625000048894435,
+            "p95": 0.6463498488301411
+          },
+          "post_submit_wait_ms": {
+            "median": 51.386250503128394,
+            "p95": 51.445096351380926
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 0,
+        "index": 1,
+        "variant": "winner_reuse",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 50.64797849627212,
+            "p95": 51.48342278844211
+          },
+          "submit_ms": {
+            "median": 0.7453544967574999,
+            "p95": 0.9355649395729414
+          },
+          "post_submit_wait_ms": {
+            "median": 49.908666507690214,
+            "p95": 50.61950348463142
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 0,
+        "index": 2,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 50.659041487961076,
+            "p95": 51.389208565524314
+          },
+          "submit_ms": {
+            "median": 0.7460835040546954,
+            "p95": 0.8519190538208932
+          },
+          "post_submit_wait_ms": {
+            "median": 49.906374493730254,
+            "p95": 50.600381098047365
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 1,
+        "index": 0,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 50.59145799896214,
+            "p95": 50.62963574600872
+          },
+          "submit_ms": {
+            "median": 0.7383335032500327,
+            "p95": 0.7676185865420848
+          },
+          "post_submit_wait_ms": {
+            "median": 49.84710399003234,
+            "p95": 49.905623111408204
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 1,
+        "index": 1,
+        "variant": "winner_reuse",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 50.66581300343387,
+            "p95": 50.948203963343985
+          },
+          "submit_ms": {
+            "median": 0.7858754979679361,
+            "p95": 1.0145188978640363
+          },
+          "post_submit_wait_ms": {
+            "median": 49.89166650921106,
+            "p95": 49.96152881794842
+          }
+        },
+        "samples": 12
+      },
+      {
+        "case": "normal_close",
+        "round": 1,
+        "index": 2,
+        "variant": "baseline",
+        "summary_ms": {
+          "completion_ms": {
+            "median": 50.6031250115484,
+            "p95": 50.666841605561785
+          },
+          "submit_ms": {
+            "median": 0.7334585097851232,
+            "p95": 0.7749875090667047
+          },
+          "post_submit_wait_ms": {
+            "median": 49.88247901201248,
+            "p95": 49.921435183205176
+          }
+        },
+        "samples": 12
+      }
+    ]
+  },
+  "material_noise_ablation": {
+    "status": "diagnostic_complete_never_quality_accepted",
+    "diagnostic_only": true,
+    "quality_accepted": false,
+    "notes": [
+      "Two tissue fBm fields replaced by .5. This deliberately changes stain and fibre phase.",
+      "Same renderer/resources, variant-private shader caches; program cache OFF.",
+      "4K 4x MSAA actual catalog specimen, AO and GI retained; no timestamps.",
+      "Restore identical prior opaque history outside each block. Feedback then evolves.",
+      "Completed whole-frame wall time; marginal savings are not additive or isolated GPU timing."
+    ],
+    "adapter": {
+      "vendor": "",
+      "architecture": "",
+      "device": "Apple M5",
+      "description": "",
+      "stackgroup_min_size": 4,
+      "stackgroup_max_size": 128,
+      "vendor_id": 0,
+      "device_id": 0,
+      "adapter_type": "IntegratedGPU",
+      "backend_type": "Metal"
+    },
+    "sources_unchanged": true,
+    "assets_unchanged": true,
+    "source_sha256": {
+      "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+      "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+      "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+      "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+      "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+    },
+    "interpretation": "Approximately 3.06 ms diagnostic upper bound from deliberately image-changing removal, not quality-preserving gain or isolated GPU timing. Material investigation remains active.",
+    "cases": [
+      {
+        "case": "normal_close",
+        "marginal_saving_ms": 3.0642185010947287,
+        "baseline_drift_ms": -0.09722899994812906,
+        "timing": [
+          {
+            "variant": "baseline",
+            "summary_ms": {
+              "completion_ms": {
+                "median": 50.75943749397993,
+                "p95": 51.51276075048372
+              },
+              "submit_ms": {
+                "median": 0.8247079967986792,
+                "p95": 1.1778542393585667
+              },
+              "post_submit_wait_ms": {
+                "median": 49.90258350153454,
+                "p95": 50.45304200757528
+              }
+            },
+            "samples": 16
+          },
+          {
+            "variant": "no_tissue_fbm",
+            "summary_ms": {
+              "completion_ms": {
+                "median": 47.64660449291114,
+                "p95": 48.324750510801096
+              },
+              "submit_ms": {
+                "median": 0.7522289961343631,
+                "p95": 1.0216354930889793
+              },
+              "post_submit_wait_ms": {
+                "median": 46.88981299113948,
+                "p95": 47.31789600191405
+              }
+            },
+            "samples": 16
+          },
+          {
+            "variant": "baseline",
+            "summary_ms": {
+              "completion_ms": {
+                "median": 50.6622084940318,
+                "p95": 51.239250249636825
+              },
+              "submit_ms": {
+                "median": 0.8056664955802262,
+                "p95": 0.8964482622104697
+              },
+              "post_submit_wait_ms": {
+                "median": 49.85127050895244,
+                "p95": 50.343031260126736
+              }
+            },
+            "samples": 16
+          }
+        ]
+      }
+    ]
+  },
+  "culling": {
+    "interpretation": "Existing-behavior investigation, not a demonstrated new-optimization regression; unresolved. Repeat-exact reset does not establish equivalence to plain.",
+    "controls": [
+      {
+        "name": "m5-first-cut-control-v2",
+        "status": "semantic_or_chain_failure",
+        "size": [
+          3840,
+          2160
+        ],
+        "actual_samples": 4,
+        "transition_sequence": [
+          "normal_fit",
+          "selection",
+          "ghost_selection",
+          "cut",
+          "hidden",
+          "shown",
+          "restore"
+        ],
+        "transition_protocol": {
+          "version": 2,
+          "reset": "new renderer and three uncut production frames per branch",
+          "seed": "first fresh production renderer's third normal_fit opaque; restored once per trial",
+          "reference": "first fresh production sequence; never overwritten by reentry",
+          "production_reentry": "same renderer, no allocation switch, same opaque seed; strictly gated",
+          "cut_warmup_frames": 0
+        },
+        "transition_quality": {
+          "fresh_renderer_first_cut": {
+            "exact": true,
+            "semantic_equal": true,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": true,
+            "visual_review_required": false,
+            "timing_eligible": true
+          },
+          "same_renderer_reentry": {
+            "exact": false,
+            "semantic_equal": false,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": false,
+            "visual_review_required": true,
+            "timing_eligible": false
+          }
+        },
+        "quality": {
+          "exact": false,
+          "semantic_equal": false,
+          "finite": true,
+          "chain_matches": true,
+          "fallback": false,
+          "allocation_controls_and_repeats_equal": false,
+          "visual_review_required": true,
+          "timing_eligible": false
+        },
+        "full_acceptance_suite": false,
+        "sources_unchanged": true,
+        "assets_unchanged": true,
+        "source_sha256": {
+          "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+          "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+          "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+          "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+          "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+        },
+        "reference_records": 7,
+        "comparison_records": 14,
+        "metrics": {
+          "color": {
+            "comparisons": 14,
+            "exact": 12,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "hidden",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "ids": {
+            "comparisons": 14,
+            "exact": 13,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "flags": {
+            "comparisons": 14,
+            "exact": 13,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "depth": {
+            "comparisons": 14,
+            "exact": 13,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "picks": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "pick_pixels": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "opaque_hdr": {
+            "comparisons": 14,
+            "exact": 10,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "hidden",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "shown",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "restore",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "raw_full_ao": {
+            "comparisons": 14,
+            "exact": 13,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          },
+          "raw_half_gi": {
+            "comparisons": 14,
+            "exact": 10,
+            "nonexact_rows": [
+              {
+                "case": "cut",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "hidden",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "shown",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              },
+              {
+                "case": "restore",
+                "phase": "transition",
+                "variant": "production",
+                "index": 1
+              }
+            ]
+          }
+        },
+        "rows": [
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 0,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 1,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 2,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 3,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": false
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 4,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": false
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 5,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": false
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 6,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": false
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          }
+        ],
+        "nonexact_records": [
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 3,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "renderer_state": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1357110,
+              "caps_active": 1,
+              "caps_allocated": true
+            },
+            "renderer_state_before": {
+              "culled": false,
+              "cull_accept_all": false,
+              "drawn_tris": 63852,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "metrics": {
+              "color": {
+                "equal": false,
+                "different_values": 99217,
+                "nonfinite_values": 0,
+                "max_abs": 146.0,
+                "mean_abs": 0.05560470518261317,
+                "changed_pixels": 40358,
+                "pixels_over_1": 29098,
+                "pixels_over_2": 28848
+              },
+              "ids": {
+                "equal": false,
+                "different_values": 4977,
+                "nonfinite_values": 0,
+                "max_abs": 11.0,
+                "mean_abs": 0.004058400848765432
+              },
+              "flags": {
+                "equal": false,
+                "different_values": 3303,
+                "nonfinite_values": 0,
+                "max_abs": 1.0,
+                "mean_abs": 0.00039822048611111113
+              },
+              "depth": {
+                "equal": false,
+                "different_values": 4981,
+                "nonfinite_values": 0,
+                "max_abs": 8.437026977539062,
+                "mean_abs": 0.004466487846889153
+              },
+              "picks": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "pick_pixels": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "opaque_hdr": {
+                "equal": false,
+                "different_values": 256911,
+                "nonfinite_values": 0,
+                "max_abs": 0.24737548828125,
+                "mean_abs": 7.539183752220354e-06
+              },
+              "raw_full_ao": {
+                "equal": false,
+                "different_values": 5369,
+                "nonfinite_values": 0,
+                "max_abs": 0.941986083984375,
+                "mean_abs": 1.4074269774151438e-05
+              },
+              "raw_half_gi": {
+                "equal": false,
+                "different_values": 6209,
+                "nonfinite_values": 0,
+                "max_abs": 0.5499267578125,
+                "mean_abs": 1.7190210932267854e-05
+              }
+            }
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 4,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "renderer_state": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1293258,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "renderer_state_before": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1357110,
+              "caps_active": 1,
+              "caps_allocated": true
+            },
+            "metrics": {
+              "color": {
+                "equal": false,
+                "different_values": 436,
+                "nonfinite_values": 0,
+                "max_abs": 1.0,
+                "mean_abs": 1.7521862139917695e-05,
+                "changed_pixels": 431,
+                "pixels_over_1": 0,
+                "pixels_over_2": 0
+              },
+              "ids": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "flags": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "depth": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "picks": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "pick_pixels": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "opaque_hdr": {
+                "equal": false,
+                "different_values": 8128,
+                "nonfinite_values": 0,
+                "max_abs": 0.00439453125,
+                "mean_abs": 6.505437655213439e-08
+              },
+              "raw_full_ao": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "raw_half_gi": {
+                "equal": false,
+                "different_values": 53456,
+                "nonfinite_values": 0,
+                "max_abs": 0.01611328125,
+                "mean_abs": 4.740337191586509e-07
+              }
+            }
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 5,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "renderer_state": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1357110,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "renderer_state_before": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1293258,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "metrics": {
+              "color": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0,
+                "changed_pixels": 0,
+                "pixels_over_1": 0,
+                "pixels_over_2": 0
+              },
+              "ids": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "flags": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "depth": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "picks": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "pick_pixels": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "opaque_hdr": {
+                "equal": false,
+                "different_values": 45,
+                "nonfinite_values": 0,
+                "max_abs": 0.00048828125,
+                "mean_abs": 3.058417343798979e-10
+              },
+              "raw_full_ao": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "raw_half_gi": {
+                "equal": false,
+                "different_values": 379,
+                "nonfinite_values": 0,
+                "max_abs": 0.00048828125,
+                "mean_abs": 2.642951181365384e-09
+              }
+            }
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 6,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "renderer_state": {
+              "culled": false,
+              "cull_accept_all": false,
+              "drawn_tris": 1357110,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "renderer_state_before": {
+              "culled": true,
+              "cull_accept_all": false,
+              "drawn_tris": 1357110,
+              "caps_active": 0,
+              "caps_allocated": false
+            },
+            "metrics": {
+              "color": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0,
+                "changed_pixels": 0,
+                "pixels_over_1": 0,
+                "pixels_over_2": 0
+              },
+              "ids": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "flags": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "depth": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "picks": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "pick_pixels": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "opaque_hdr": {
+                "equal": false,
+                "different_values": 3,
+                "nonfinite_values": 0,
+                "max_abs": 0.00048828125,
+                "mean_abs": 3.679299060209298e-11
+              },
+              "raw_full_ao": {
+                "equal": true,
+                "different_values": 0,
+                "nonfinite_values": 0,
+                "max_abs": 0.0,
+                "mean_abs": 0.0
+              },
+              "raw_half_gi": {
+                "equal": false,
+                "different_values": 23,
+                "nonfinite_values": 0,
+                "max_abs": 0.0001220703125,
+                "mean_abs": 9.859371700404602e-11
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "m5-plain",
+        "status": "exact_buffers_visual_and_performance_review_required",
+        "size": [
+          3840,
+          2160
+        ],
+        "actual_samples": 4,
+        "transition_sequence": [
+          "normal_fit",
+          "selection",
+          "ghost_selection",
+          "cut",
+          "hidden",
+          "shown",
+          "restore"
+        ],
+        "transition_protocol": {
+          "version": 2,
+          "reset": "new renderer and three uncut production frames per branch",
+          "seed": "first fresh production renderer's third normal_fit opaque; restored once per trial",
+          "reference": "first fresh production sequence; never overwritten by reentry",
+          "production_reentry": "same renderer, no allocation switch, same opaque seed; strictly gated",
+          "cut_warmup_frames": 0
+        },
+        "transition_quality": {
+          "fresh_renderer_first_cut": {
+            "exact": true,
+            "semantic_equal": true,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": true,
+            "visual_review_required": false,
+            "timing_eligible": true
+          },
+          "same_renderer_reentry": {
+            "exact": true,
+            "semantic_equal": true,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": true,
+            "visual_review_required": false,
+            "timing_eligible": true
+          }
+        },
+        "quality": {
+          "exact": true,
+          "semantic_equal": true,
+          "finite": true,
+          "chain_matches": true,
+          "fallback": false,
+          "allocation_controls_and_repeats_equal": true,
+          "visual_review_required": false,
+          "timing_eligible": true
+        },
+        "full_acceptance_suite": false,
+        "sources_unchanged": true,
+        "assets_unchanged": true,
+        "source_sha256": {
+          "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+          "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+          "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+          "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+          "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+        },
+        "reference_records": 7,
+        "comparison_records": 14,
+        "metrics": {
+          "color": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "ids": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "flags": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "depth": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "picks": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "pick_pixels": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "opaque_hdr": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "raw_full_ao": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "raw_half_gi": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          }
+        },
+        "rows": [
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 0,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 1,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 2,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 3,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 4,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 5,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 6,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          }
+        ],
+        "nonexact_records": []
+      },
+      {
+        "name": "m5-reset-cut",
+        "status": "exact_buffers_visual_and_performance_review_required",
+        "size": [
+          3840,
+          2160
+        ],
+        "actual_samples": 4,
+        "transition_sequence": [
+          "normal_fit",
+          "selection",
+          "ghost_selection",
+          "cut",
+          "hidden",
+          "shown",
+          "restore"
+        ],
+        "transition_protocol": {
+          "version": 2,
+          "reset": "new renderer and three uncut production frames per branch",
+          "seed": "first fresh production renderer's third normal_fit opaque; restored once per trial",
+          "reference": "first fresh production sequence; never overwritten by reentry",
+          "production_reentry": "same renderer, no allocation switch, same opaque seed; strictly gated",
+          "cut_warmup_frames": 0
+        },
+        "transition_quality": {
+          "fresh_renderer_first_cut": {
+            "exact": true,
+            "semantic_equal": true,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": true,
+            "visual_review_required": false,
+            "timing_eligible": true
+          },
+          "same_renderer_reentry": {
+            "exact": true,
+            "semantic_equal": true,
+            "finite": true,
+            "chain_matches": true,
+            "fallback": false,
+            "allocation_controls_and_repeats_equal": true,
+            "visual_review_required": false,
+            "timing_eligible": true
+          }
+        },
+        "quality": {
+          "exact": true,
+          "semantic_equal": true,
+          "finite": true,
+          "chain_matches": true,
+          "fallback": false,
+          "allocation_controls_and_repeats_equal": true,
+          "visual_review_required": false,
+          "timing_eligible": true
+        },
+        "full_acceptance_suite": false,
+        "sources_unchanged": true,
+        "assets_unchanged": true,
+        "source_sha256": {
+          "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+          "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+          "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+          "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+          "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+        },
+        "reference_records": 7,
+        "comparison_records": 14,
+        "metrics": {
+          "color": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "ids": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "flags": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "depth": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "picks": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "pick_pixels": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "opaque_hdr": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "raw_full_ao": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          },
+          "raw_half_gi": {
+            "comparisons": 14,
+            "exact": 14,
+            "nonexact_rows": []
+          }
+        },
+        "rows": [
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 0,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": null
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 0,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 1,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 2,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 3,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 4,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 5,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 1,
+            "transition_step": 6,
+            "transition_control": "same_renderer_reentry",
+            "renderer_branch": 0,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "normal_fit",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 0,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 1,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "ghost_selection",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 2,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "cut",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 3,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "hidden",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 4,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "shown",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 5,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          },
+          {
+            "case": "restore",
+            "phase": "transition",
+            "variant": "production",
+            "index": 2,
+            "transition_step": 6,
+            "transition_control": "fresh_renderer_first_cut",
+            "renderer_branch": 1,
+            "chain_matches": true,
+            "exact": true
+          }
+        ],
+        "nonexact_records": []
+      }
+    ],
+    "reset_v_plain": [
+      {
+        "step": 0,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 7171,
+            "max": 2.0
+          },
+          "ids": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "flags": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "depth": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "picks": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "pick_pixels": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 94911,
+            "max": 0.01025390625
+          },
+          "raw_full_ao": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 118592,
+            "max": 0.089111328125
+          }
+        }
+      },
+      {
+        "step": 1,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 37,
+            "max": 1.0
+          },
+          "ids": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "flags": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "depth": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "picks": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "pick_pixels": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 1342,
+            "max": 0.0009765625
+          },
+          "raw_full_ao": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 13001,
+            "max": 0.0008544921875
+          }
+        }
+      },
+      {
+        "step": 2,
+        "arrays": {
+          "color": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "ids": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "flags": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "depth": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "picks": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "pick_pixels": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 2,
+            "max": 0.0009765625
+          },
+          "raw_full_ao": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 6,
+            "max": 0.0001220703125
+          }
+        }
+      },
+      {
+        "step": 3,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 723429,
+            "max": 183.0
+          },
+          "ids": {
+            "equal": false,
+            "changed": 33558,
+            "max": 11.0
+          },
+          "flags": {
+            "equal": false,
+            "changed": 26338,
+            "max": 1.0
+          },
+          "depth": {
+            "equal": false,
+            "changed": 33601,
+            "max": 8.514203071594238
+          },
+          "picks": {
+            "equal": false,
+            "changed": 21,
+            "max": 0.6374326035949769
+          },
+          "pick_pixels": {
+            "equal": false,
+            "changed": 14,
+            "max": 443.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 660429,
+            "max": 0.509765625
+          },
+          "raw_full_ao": {
+            "equal": false,
+            "changed": 24685,
+            "max": 0.980865478515625
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 23893,
+            "max": 0.6750030517578125
+          }
+        }
+      },
+      {
+        "step": 4,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 692903,
+            "max": 95.0
+          },
+          "ids": {
+            "equal": false,
+            "changed": 77761,
+            "max": 11.0
+          },
+          "flags": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "depth": {
+            "equal": false,
+            "changed": 77907,
+            "max": 8.407495498657227
+          },
+          "picks": {
+            "equal": false,
+            "changed": 24,
+            "max": 5.0
+          },
+          "pick_pixels": {
+            "equal": false,
+            "changed": 14,
+            "max": 798.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 2323144,
+            "max": 0.6201171875
+          },
+          "raw_full_ao": {
+            "equal": false,
+            "changed": 177104,
+            "max": 0.964324951171875
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 252980,
+            "max": 0.89630126953125
+          }
+        }
+      },
+      {
+        "step": 5,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 1878100,
+            "max": 183.0
+          },
+          "ids": {
+            "equal": false,
+            "changed": 83789,
+            "max": 11.0
+          },
+          "flags": {
+            "equal": false,
+            "changed": 69276,
+            "max": 1.0
+          },
+          "depth": {
+            "equal": false,
+            "changed": 83880,
+            "max": 8.514203071594238
+          },
+          "picks": {
+            "equal": false,
+            "changed": 22,
+            "max": 2.0
+          },
+          "pick_pixels": {
+            "equal": false,
+            "changed": 13,
+            "max": 783.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 1312834,
+            "max": 0.55078125
+          },
+          "raw_full_ao": {
+            "equal": false,
+            "changed": 53003,
+            "max": 0.980865478515625
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 126519,
+            "max": 0.98858642578125
+          }
+        }
+      },
+      {
+        "step": 6,
+        "arrays": {
+          "color": {
+            "equal": false,
+            "changed": 6950,
+            "max": 2.0
+          },
+          "ids": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "flags": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "depth": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "picks": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "pick_pixels": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "opaque_hdr": {
+            "equal": false,
+            "changed": 92731,
+            "max": 0.0087890625
+          },
+          "raw_full_ao": {
+            "equal": true,
+            "changed": 0,
+            "max": 0.0
+          },
+          "raw_half_gi": {
+            "equal": false,
+            "changed": 117810,
+            "max": 0.0947265625
+          }
+        }
+      }
+    ],
+    "step_mapping": [
+      "normal_fit",
+      "selection",
+      "ghost_selection",
+      "cut",
+      "hidden",
+      "shown",
+      "restore"
+    ]
+  },
+  "ordered_visual_review": {
+    "verdict": "Scoped visual review: PASS for the supplied saved frames, with coverage limits below.",
+    "paired_comparisons": 47,
+    "size": [
+      3840,
+      2160
+    ],
+    "coverage": "10 canonical + 10 cache-tail + 10 combined + 17 extended combined; OpenGL 4.3 indirect. Review reports independent hashes/RGB/47 ID-depth checks and native-pixel visual inspection.",
+    "transition_verdict": "Immediate .1 -> .7 -> .1 fallback: PASS for saved first/replay frames.",
+    "limits_verbatim": "- Continuous motion: NOT ASSESSED. The 17-frame set contains two camera states: a fixed whole-body view and one extreme zoom endpoint. Replay means a repeat render at the same camera/state, not an orbit/zoom-motion frame. There is no sampled trajectory, animation cadence, motion shimmer, or threshold-crossing sequence to inspect. Temporal residual metrics across different state cases do not establish animated quality. No captures were regenerated under this review's constraints.\n- Visible cap fill: NOT ESTABLISHED. Cut and caps RGB images are byte-identical within both source and candidate. This supports parity and full fallback while cap_depth is enabled, but supplies no visible cap-on versus cap-off effect on which to judge cap surface quality. The clean cut boundary itself agrees.\n- Hover/focus: the probe is ghosted/occluded in the whole-body view; no distinct hover outline is apparent. The focus case changes focused_sids but keeps the same camera, so it tests the representation-protection path rather than an actual focus-camera animation. Selected highlighting is visibly exercised.\n- Picks/IDs: exact within these cases, with restricted semantic coverage. All nine sampled picks are -1 for every non-zoom frame; zoom samples all return SID 2403 (Cerebellar pia interface). Authored .7 ID buffers are entirely background. Typical ghost ID buffers contain only background plus 3,765 pixels of the protected SID+1=2404; selected adds 209 pixels of ID 2255. Thus these arrays do not validate picking the many transparent thin structures visible in RGB. This is a coverage limit, not a mismatch.\n- Platform: these captures use OpenGL 4.3 with the indirect path. This review does not establish GL4.1/macOS behavior, all datasets/cameras/palettes, interactive desktop behavior, or performance.",
+    "decision_verbatim": "no visual rejection found in the supplied captured comparisons. Accept canonical, cache-tail, and combined candidates for this tested scope; retain explicit unassessed status for continuous motion and visible cap-fill quality.",
+    "writer_independent_image_review": false
+  },
+  "sources": [
+    {
+      "path": "logs/program-cache-rtx/stage0/results.json",
+      "bytes": 233385,
+      "sha256": "0da280700f3ab1185f2509d2f33f0e3f30232212ed1057e04fa35cb9e91d4c29"
+    },
+    {
+      "path": "logs/program-cache-rtx/stage1/results.json",
+      "bytes": 233510,
+      "sha256": "49b79f7c36b13b953a34cf0341693447494be9e541bd2364cb6f3a960da56181"
+    },
+    {
+      "path": "logs/program-cache-rtx/stage2/results.json",
+      "bytes": 233511,
+      "sha256": "3fe36ff970d4954de49b46081ec8a38720fb90288281e088d95357436c3a62c3"
+    },
+    {
+      "path": "logs/mac-test/triangle-winner-v2.json",
+      "bytes": 154379,
+      "sha256": "f96ca44c90e5397cc80e66a95b20440a592dca6bf34109a37f722156063c8414"
+    },
+    {
+      "path": "logs/mac-test/material-noise-ablation.json",
+      "bytes": 52026,
+      "sha256": "c253afa304915af353854dc56c7e50ae01bcfe1225c194fe4fe2e63f98a6b184"
+    },
+    {
+      "path": "logs/mac-test/ao-resume/m5-first-cut-control-v2.json",
+      "bytes": 205199,
+      "sha256": "ce22a0bb8ef09ec7d39be8a56a32206aa73cc57c5c2168f25b4ebe71eda6e2d8"
+    },
+    {
+      "path": "logs/mac-test/ao-resume/m5-plain.json",
+      "bytes": 202080,
+      "sha256": "070656ce53236b3629d2f1dca0dac047ea1187761d256444d5ae20cd8d39a3bb"
+    },
+    {
+      "path": "logs/mac-test/ao-resume/m5-reset-cut.json",
+      "bytes": 225551,
+      "sha256": "c612e6290dd1361d4762ab1fa0c47aa8c9d4674afbe0f3811c9135e342cefdb8"
+    },
+    {
+      "path": "logs/mac-test/ao-resume/reset-v-plain.json",
+      "bytes": 6560,
+      "sha256": "3d0874e3ac0699aec0e9ca50687df35980f82ba3dbbc52b36e38535de93b4617"
+    },
+    {
+      "path": "logs/ordered-check/visual-review/REVIEW.md",
+      "bytes": 8686,
+      "sha256": "e939a42172f265eb225a04d47cc22768e342346989bc600079e190e5c156eabb"
+    }
+  ]
+}

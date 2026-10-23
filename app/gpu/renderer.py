@@ -49,6 +49,7 @@ from .cull import ClipState, ClusterCuller, FrameParts
 from .cull_policy import CullGovernor
 from .oit import OitPass
 from .post import PostPasses, depth_mip_levels, pack_backdrop
+from .program_cache import program_cache
 from .shade_split import ShadeSplit
 from .shading_uniforms import FIELD_BY_NAME, SIZE as SHADE_SIZE, pack_shading_uniforms
 
@@ -325,13 +326,28 @@ def _geometry_for_model(model, sink_factory, page_bytes, max_pages, cluster_orde
     take the existing build path. Cache failures are deliberately misses: a failed partial upload is abandoned with
     its sink, so the normal build cannot inherit staged writes to destroyed buffers.
     """
-    from . import page_cache
+    from . import page_cache, prep
 
     key = page_cache.make_key(model, page_bytes, max_pages, cluster_order, compress)
+    sink = sink_factory()
+    attempt = prep.take_pages(model, prep.PageRequest.actual(page_bytes, max_pages, cluster_order, compress), key, sink)
+    if attempt is not None:
+        try:
+            if attempt.pages is not None:
+                geom = page_cache.load(model, sink, page_bytes, max_pages=max_pages, cluster_order=cluster_order,
+                                       compress=compress, key=key, prepared=attempt.pages)
+                if geom is not None:
+                    return geom
+        except Exception as exc:
+            log.debug("wgpu prepared pages missed; building geometry normally: %s", exc)
+        finally:
+            attempt.close()
+        # Failed worker bake/validation/upload: never bake this attempt a second time on the GUI.
+        return geo.build_geometry(model, sink_factory(), page_bytes, max_pages=max_pages,
+                                  cluster_order=cluster_order, compress=compress)
     if key is not None and page_cache.cache_root() is not None:
         options = dict(max_pages=max_pages, cluster_order=cluster_order, compress=compress, key=key)
         try:
-            sink = sink_factory()
             geom = page_cache.load(model, sink, page_bytes, **options)
             if geom is not None:
                 return geom
@@ -511,7 +527,10 @@ class WgpuRenderer:
         self.bgl_res = d.create_bind_group_layout(entries=[_entry(3, "tu", C), _entry(4, "tf", C), _entry(5, "tf", C)])
         self.bgl_gather = d.create_bind_group_layout(
             entries=[_entry(60, "u", C), _entry(61, "r", C), _entry(62, "w", C)])
-        self.bgl_final = d.create_bind_group_layout(entries=[_entry(0, "u", F), _entry(1, "tl", F), _entry(2, "s", F)])
+        self._final_programs = program_cache(d)
+        self._final_bgl = self._final_programs.create("bind_group_layout",
+            entries=[_entry(0, "u", F), _entry(1, "tl", F), _entry(2, "s", F)])
+        self.bgl_final = self._final_bgl.value
         self._bgl_cache = {}
 
     def _bgl_vis(self, samples):
@@ -610,11 +629,13 @@ class WgpuRenderer:
 
     def _final_pipe(self):
         if "final" not in self._pipes:
-            m = self.device.create_shader_module(code=_read_text("final.wgsl"), label="final")
-            self._pipes["final"] = self.device.create_render_pipeline(
-                layout=self._layout(self.bgl_final), vertex={"module": m, "entry_point": "vs_fsq"},
+            programs = self._final_programs
+            m = programs.create("shader_module", code=_read_text("final.wgsl"), label="final")
+            layout = programs.create("pipeline_layout", bind_group_layouts=[self._final_bgl])
+            self._pipes["final"] = programs.create("render_pipeline",
+                layout=layout, vertex={"module": m, "entry_point": "vs_fsq"},
                 fragment={"module": m, "entry_point": "fs_final", "targets": [{"format": "rgba8unorm"}]},
-                primitive={"topology": "triangle-list"}, label="final")
+                primitive={"topology": "triangle-list"}, label="final").value
         return self._pipes["final"]
 
     def _gather_pipe(self, name):

@@ -1,0 +1,1394 @@
+{
+  "status": "requested_cases_exact_review_performance",
+  "quality_accepted": false,
+  "source_sha256": {
+    "app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/__main__.py": "408b560d5e43749ab8f1826648b3c9ec86a3205e76a8edc7361c3d2dea36f545",
+    "app/actions.py": "6bde691120f756fc19f0b810aee531ab98f0c06d6d9ba68e206e24321a08ac2c",
+    "app/atlas_layout.py": "8f029ac9070ad7de0a9cbc1f8393c4e8afdfb952b191b902c3a3407f35b5a0d9",
+    "app/atlas_lod.py": "6a209264024ae241321df834c6ecae282771c783bb9d385697569d516bd96e5d",
+    "app/cache_io.py": "1d6789a5403fc93491eef8b79a6d5c09e56588e19831668673d663e5b23cf7ef",
+    "app/camera.py": "56bfe4b41b8d25aeabf1217e472b08b3a17de29c53c6ced2efae1cdf3a050229",
+    "app/cocoa_check.py": "8e814f04f01add98e911e855164ed87df5f8fe7501277cfff0d1df3e5761077d",
+    "app/config.py": "18acc9b2567714c6afaff8a77dad6cd4d3e633b937489f4d16babab852a41ee2",
+    "app/content.py": "3f230326da242a68b6e64c08dccdda6d983b22a02891f6ee542ff89eee3560fc",
+    "app/data.py": "8f104000293df0f1fbf9701f328e76acd0edd2d1c9b8128cc4ef4fdef3583bf5",
+    "app/dataset_identity.py": "eaacef527edbf8dbc3c6a06ea10bb8c44d5f06d1a3fd5392ff1e9b2cbe1a90d1",
+    "app/depth.py": "65a19207f37761318139d4242903a091fe752d267d0a48b1be72a1d0c05929c5",
+    "app/draw_ranges.py": "99766e068fb2a94126e3ebba3e031795cf69eb69f6df2d9802aba702df66ecb6",
+    "app/extra_content.py": "a0a658a5d1f7696010919616072b829f09f32e27503da679eda1d22518945eda",
+    "app/findings.py": "f712250cf40bc46223c06be47c1464de62a37f34e356ed15dfee7f1ef34df7da",
+    "app/gltf.py": "24353b119526237041ea3bd6bc7357669eabb471c5ff99fe5df6ed0bab8c697f",
+    "app/gltf_data.py": "669292b3b12b2ea19b635fbd85a1c259442685fc2f530461c81da6c35e8496db",
+    "app/gpu/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/gpu/caps.py": "d695357882f4af698b855407c7bb5218847107be9b491ea9cb52d6f4dac2dc4d",
+    "app/gpu/cluster_cache.py": "1874a8d40b3ab13db43df8178dccad006f4b0d19aff3851bc906ff45dc800c6f",
+    "app/gpu/clusters.py": "85ef7b8ad87bdad5d4551265ed4ad6a76d81f51df5f7c3eab3486f77627cfbd7",
+    "app/gpu/cull.py": "fa027df74dd6e6044c54f486003e6759ca8484b5cc7ec187e7a8c62d21efc985",
+    "app/gpu/cull_policy.py": "b01a8469e01f469f49ab21bd47e470ac9cb26bf1500596d65dd796e247aadd28",
+    "app/gpu/cutclass.py": "7b23eeb59f60d41903fdd89068b666ed74ab57fa9a7ea8a8399a85ac3bb128db",
+    "app/gpu/device.py": "aefe5530a5bc20733a5619ffe454fbd65605022c53a5b507e6aaf1cc71fd32ef",
+    "app/gpu/drawtable.py": "e4531cd82811f775fb31ba736efd1008f1f5d719ba04d2f0b978444f3a73f13a",
+    "app/gpu/geometry.py": "ec83962d5274caf0ae225b07757c6f57c9472524cd6f9fab5599ef0571e95705",
+    "app/gpu/gpu_facts.py": "e0d5d155782a69e4255bbbe7e59b6764aa11ca81e8b6afb0fc5b6975a67a5286",
+    "app/gpu/host.py": "f2ead9fada609a7dd26fa533ea35d6dd14255ae031532383f66c58fc6d4d8817",
+    "app/gpu/oit.py": "5e5e9e969f59415061c6edb0d26f8b2d65269f6e1a53f7aaf47ada166f61e459",
+    "app/gpu/page_cache.py": "cf503ce2f817d8fb2da277ea02c761fc1a131fb125e087d742092427f523a92d",
+    "app/gpu/post.py": "0b04a69d00b235df5ec0d9d7837852d909859e5ee388ffc74d6ac91ea21b4039",
+    "app/gpu/prep.py": "06dfc523605c2f733fac63668fcaf9d20928bc481afd82671f7593d0aa925017",
+    "app/gpu/quant.py": "f9236d0cdd3b5efb826a0553e6bfbea5430b280464b63eb9ad84fc8867a9eda2",
+    "app/gpu/renderer.py": "99b7292735defedbbd3819c2cdea343114c9607526aa8e15c7e938c3d61f6364",
+    "app/gpu/shade_split.py": "6b196b9a6529cb5b44117a0cf769aeafd8dbb4bbcdfd4493ed78ffe937e4104d",
+    "app/gpu/shading_uniforms.py": "c646a176a307578fcef130f16838e3461550687c38f33338226d47c1fc0324eb",
+    "app/gpu/viewport.py": "290622835f1908f6c75b6d49b00d942720d7d162bba202a5c89808fd8f827705",
+    "app/gpu/wgsl/caps_common.wgsl": "2d368e4a99a8ffc71a4f84b6ac5e54015072ec153baf0db480dc3e36e627b194",
+    "app/gpu/wgsl/caps_cull.wgsl": "3ece1f9fb076b30d912c39a42d10ee6b12a911021368aaace660706f0b7178ee",
+    "app/gpu/wgsl/caps_gather.wgsl": "4dc082255d4cb44fbe7dbb7717f6fba05b44b94c8862b11841fef8e4f331765d",
+    "app/gpu/wgsl/caps_lay.wgsl": "34a92dc12f1fcd097608268c5126258cdbfd6312eb4ff9e2c1f551e60782c886",
+    "app/gpu/wgsl/caps_mix.wgsl": "706b3067bbd84cdcfd248d823d51291f9b0a2c70cd33233ac5ff0051da12937a",
+    "app/gpu/wgsl/clip.wgsl": "549d701abdcd2ca45889b8e2cd78eb03cc88678f89b5d1c2a5a278525f8172ac",
+    "app/gpu/wgsl/cull_decode.wgsl": "4488d51199665ba3260e4f5f9d56a3e3e0e4165531234486d6a44e5a13868b56",
+    "app/gpu/wgsl/cull_decode_verts.wgsl": "16fcce766972ae8d80ed5fbff71af5540fad1075f3748dcf91c295e2381f44ca",
+    "app/gpu/wgsl/cull_gather.wgsl": "0a668a5282b9f6a670a90dc57705aef537010f41fc5701d6faaaea1c0404a976",
+    "app/gpu/wgsl/cull_hzb.wgsl": "88bde1a69b1119211fbff7748b7a383a4f32cdd96e8fd57bafeef1d862b1d0cd",
+    "app/gpu/wgsl/cull_hzbn.wgsl": "57ab64d86bd1feeafc30a2e29698137e4e61a78a0210afcbe6e95bb133299d81",
+    "app/gpu/wgsl/cull_idx.wgsl": "5f64b5410a394fb6ac5d65243048c44c5c4775edba2b4dd8c0a078c18e5f0ef3",
+    "app/gpu/wgsl/cull_mark.wgsl": "b7cabf580fd1cb7174db627148f21635f0951b93b779153743587262680307e1",
+    "app/gpu/wgsl/cull_tables.wgsl": "015b23612064981511820f0bf3c6a46019578d3d330f0d53e91e755c5400e8d1",
+    "app/gpu/wgsl/cull_test.wgsl": "8a39c6821eff08800fdb780bfe00a8da627e50ead5ce15b245a17d0da8fab222",
+    "app/gpu/wgsl/cull_vis.wgsl": "2bb018c00b4bf9cc4aa70b185b41b636ca12fefae2e41be9e4ab7dae09956a3c",
+    "app/gpu/wgsl/final.wgsl": "967bc106129fa74aa6e19055113d2b854e26aa43e7fdbd69187fdf459085742e",
+    "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f",
+    "app/gpu/wgsl/morph.wgsl": "f56a1dc75b103432360b0f2047eb283f93d71e8365f5596402fa716e3e307cdf",
+    "app/gpu/wgsl/oit.wgsl": "d8890337a822e2c6cd100d77ebb352b3f5ace5f273005bbae8c5d990b84d39de",
+    "app/gpu/wgsl/post_backdrop.wgsl": "b911e91c143eafb6e71f3ee199199b2743e2f2c72ec34610343c27ec55a21375",
+    "app/gpu/wgsl/post_blit.wgsl": "ca3ecc39b75ca5d65bc47b72df625fd415a5b1081cc94bf55afbc1abd3b5011d",
+    "app/gpu/wgsl/post_blur.wgsl": "1a53801940d9bd77a640fe20aa77be440e666dc082e47b8baf4aac46a22e000a",
+    "app/gpu/wgsl/post_common.wgsl": "5700cf6146972a9c61e3b587e1de9299f90c2052dea38d8681202b287e367e5e",
+    "app/gpu/wgsl/post_composite.wgsl": "ed24d35c3b4a09e8ad31c9fa7fa5bb4f54d28cc5cee999c4707ccb861883e6bf",
+    "app/gpu/wgsl/post_dmip.wgsl": "39d77f138cecbeb71d43c1b2c7d209021830786ec939acde9395dec3dc91f010",
+    "app/gpu/wgsl/post_down.wgsl": "8b782501b834e2a0f34eeb8fb49c197a9578403ce13f308418fdfdd8138c079d",
+    "app/gpu/wgsl/post_pack.wgsl": "ab2dfa88bad87f8732d06ad7032647a25debd2e679b2bc1becbc5d9d1eda15c0",
+    "app/gpu/wgsl/post_prefilter.wgsl": "6f74f41a2d4ac4e77a54793b3707dfe89541ee4b0b4c4373799608019b41f448",
+    "app/gpu/wgsl/post_ssao.wgsl": "3c5b4da945a581cf953749fd4a453902c5fb490860468a878310da5d5985f9c0",
+    "app/gpu/wgsl/post_upsample.wgsl": "3dedaec6d292e79627dc1a6a7d3782ebb9df4f2e4cddcc7718616f324aa423b5",
+    "app/gpu/wgsl/resolve.wgsl": "74e4434f85dc44d5245063da1fd712b775bea09b090d5641eae0b8f566cb89c8",
+    "app/gpu/wgsl/resolve_debug.wgsl": "e6e792a126683e4bb1c35187523714ac7e6d49309175c6e8d927cbc495a666b0",
+    "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+    "app/gpu/wgsl/tables.wgsl": "d4cef48ee96992e02194b51f756cdef5c5d3e784391b6155b45863e7369d630d",
+    "app/gpu/wgsl/vertex.wgsl": "d514947c952316bc897a2b580e12561f0b61c443c8fbffe7f2543957743f4dcd",
+    "app/gpu/wgsl/visbuf.wgsl": "f61b958b617a2431caa4f33bb479a43569232fefb69e125146eaff59d5ede472",
+    "app/https_check.py": "4f498f592b7a4b5d40ec182e920d54d600f623274a455ca3b9064c2642f3a646",
+    "app/lessons.py": "a1cbfb335eed70be3f5e3353c46f50e6b39151213585e4cc47d2b9f31fb148c9",
+    "app/live_camera.py": "ec8e2863e0c20d6381cfa8d6c7c95b5f7d3fc782ef519d5582006f80b86a0991",
+    "app/load_control.py": "c249c30b9eb73952bbce79c5f6db18c4c14122b7cd45ae9ce98bd597966fcf98",
+    "app/macho_sections.py": "ada3f99e6968f963107be132badcba89eb1ec13ab1ef412e414c9a96681de4ed",
+    "app/main_window.py": "4fbb33969dda36ccd2b37035a46dca0664a4a7f4b3afd541a9d7617ca51ef84e",
+    "app/micro/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/micro/anim.py": "1c90405d984034c70f8c301e156e5fe16f2b1729c88703f4034dbd2bc6ce734e",
+    "app/micro/axillary_vessel_lumens.py": "97133f447da60260455ebbd0fb39df0e80341df0358a825e5df43426c42bf6f4",
+    "app/micro/base.py": "75f3572047809b5c2d1471c3d94bb3024a6807ea35b9588868444985320f8c34",
+    "app/micro/blood.py": "f7c8fdc4132ed30a2a6d4eac142e48f835f26de9f79adf763fdbd2202e6d6687",
+    "app/micro/bone.py": "b878c27f9fb6b164a8fba3da2155f46fb91dcf7f71eaf39c2809c6feb6787f7a",
+    "app/micro/bundles.py": "df1b28f2e093035659668f1005034a4da8ab4c8c7d17dbc2a842705224c9b9f4",
+    "app/micro/cache.py": "a0296e4c64750b5f5807661b06595881361bf0e957d7255b40aa30d4fee78913",
+    "app/micro/cellkit.py": "b78d7281be180867432a63ead953105dbdb09e1c7830d0926eccd7be02537025",
+    "app/micro/cells.py": "bf4b8e11dc7542dd96ebc4fbbee504785ee95360d4cf69895efeb7cddcfc8ea4",
+    "app/micro/ear.py": "9d69d9bb2984fabfb43f98e7f799ae0d40d10ccf41a38165cf7e67a6f661bb68",
+    "app/micro/eyeball.py": "3819a19224b82fad56ea4c3a27d41f34febcd8a6897c957439c4f32243a9c445",
+    "app/micro/female.py": "0577bad1dd9bc687f4fdbecb7dfe29806704546dc7ef89f65f3c877980b854d6",
+    "app/micro/geometry.py": "838fc7e41962fba8fe94f9c33d553deb8fddcf302afd82d132dfb1dacebe1f21",
+    "app/micro/glands.py": "ec03975538776d88e8fb732b2b43087c53fa10969aeb0710a9113a17f1ed57a9",
+    "app/micro/gut.py": "b0f0972651a9ccb565de3754891a9fdab7518dfa1025854b97afc37ce4a8fe5a",
+    "app/micro/heart.py": "555c95a7e4861adeb82117e0bb9f091b9a81bda9a40e2927af5bcb9792ec6df3",
+    "app/micro/heart_motion.py": "a2751c38ed429defbe80e5022546090dbe498637e03ac49aabc521d702972541",
+    "app/micro/hepatobiliary.py": "e6e456ad5c79c76a51335840ab1917b22cf0c003398af16be09f5670189f09ff",
+    "app/micro/kidney_gross.py": "556e846b2cb7508024886d3a99af63c0aa1294a93d63efed1615409e89b1c1ad",
+    "app/micro/kit.py": "f9244f03e22fb8f340d5356fe0f30d020ffb9396776c29ed71b047d6fb2c2dce",
+    "app/micro/liver.py": "6aae0b2cb071fb874c2ed0f37d2e8d9cf259934c7395ad008d461cf24104f52f",
+    "app/micro/lower_gi.py": "7f3dd10c4e211e791bd415f3514a4e14e15b45f638ba3242eaa70931bae91104",
+    "app/micro/lung.py": "7c8a9fda6bbc08f6cffe9e53014a390e22f3eff7eb5f4b097ce6fc0082983372",
+    "app/micro/lymphoid.py": "ea652b18389a4eb5fedd17d729f22f6c3ed85f15c1596cb4848db0b827bff543",
+    "app/micro/male.py": "f4c491ef999c3ba753ed60a15970e987c76fc2dfa31073b2a763364ca83b4f15",
+    "app/micro/organic.py": "29d92bbd6b508dcb247881395b6ea831b01576c8b7677e2c281004fe9ea00abd",
+    "app/micro/organs2.py": "fd66c3474861c661909d2da724a1bc8a6b6cead4777dd602cd3909ac95fc6fca",
+    "app/micro/pancreas.py": "694003b9109a98104a8fc10ff035002f4738adaad5768f995cf90930a05620b4",
+    "app/micro/registry.py": "5e7ee3f6af08bd541e1fdf64e6a91e56f4d38e0b6e9daa0f88fde5ebb89665d5",
+    "app/micro/registry_extra_blood.py": "e612abd6b7054f60a7329a69366db07a9e7ce2f325e830bedd0894d462c5d434",
+    "app/micro/registry_extra_ear.py": "2ef118f355bc97431f1580e9dc564c7fadb1cb59ea5cf15e8c6ad3e9ee1444b2",
+    "app/micro/registry_extra_eyeball.py": "bc3a1e733be7d7516ce7a6843ce61aba905a4fc90725b7dfd6a4da247ecca02b",
+    "app/micro/registry_extra_female.py": "f54104b75f5ed996fc49e65f60dfc50b74679c9544e08d71dd05f03a15dd6e32",
+    "app/micro/registry_extra_heart.py": "06eb8326bb9fe6c0778e832b00d46d4eba3bac49b821dfdec86135c092f2601d",
+    "app/micro/registry_extra_hepatobiliary.py": "97729ed80afd5e0b9fa414670c955e16495c9599b9a773db0b07efbe3a8b5614",
+    "app/micro/registry_extra_kidney_gross.py": "8bc3f77cbc3417907144b5d658c1a1047feeaf46d582bd6819adc2e7c7a31381",
+    "app/micro/registry_extra_lower_gi.py": "de4fdc10e407bede14d4aefb532332a8b06d0dd7cef7b683571921dd80e0431d",
+    "app/micro/registry_extra_lymphoid.py": "55088ec46751322f8b83f27578021433272a470f0da167bd20fd454edc6666f2",
+    "app/micro/registry_extra_male.py": "b4250e1b1a7181c59d573470c95e627eb208ee73c5e948b9bf211d4b3a405320",
+    "app/micro/registry_extra_tissues.py": "44564b9f19aaa7473e9b98fd5ec44d565d14c6dc47a68c9fd9d7f26c8bf70425",
+    "app/micro/registry_organs.py": "c9eb0458236d78ca59ad4e5980a5b3aeb4c2284e5ec9631cc2193bc6f43d6b3d",
+    "app/micro/sdf.py": "69dcb06eb26d7105b2226d41fcca97a0af53d1e6fb148bfedd76301d7c548472",
+    "app/micro/skin.py": "b78f437885ca59e5f8fd0ffea34a4e84efe103a70d89a76da1cd61aa9ffb986f",
+    "app/micro/tissues.py": "0cf552b079e0274531b62ebab0891259018b5f8a3dcf10ede34dbfc6fba55241",
+    "app/micro/tooth.py": "734ab7317666ecd28e9d40e92592aacb6e55e066393e57f0066f053f4f62a948",
+    "app/micro/vessels.py": "014fe44bb387bc24ecd8094e047c35233938af798ef9ee2c4a36ba23dfeaf088",
+    "app/micro/walls.py": "21ea843fd74c4ecef967f8c728143320899e2c3a1bd8a257b9e6f3946a67c447",
+    "app/picking_diagnostics.py": "1dc745a3c728931c3b32a0b2a69b263e3ff8dc8a906990406e1331bfb457d024",
+    "app/radiology.py": "89c66a011eeeeeecca8b5493dff5189e8550ace9513188c215259d29f5a54887",
+    "app/radiology_reference.py": "49f7787f54885f884ba70cde3952988face9d114d19a684e0c951faf93d9a6fa",
+    "app/relations.py": "be996286c67c0eb0efbb01b7c2db44992d836f1c70fb2d1463183f9c54d55cc0",
+    "app/renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+    "app/restart.py": "049b9cf95bf80cfd68145c440a1e250aa6c2c35d8d3cfc67f0cbd93d453eba0f",
+    "app/runtime_check.py": "af1488175e20c1835ca2cd358e2e7d5ceb67f1cbe109f5e58c243e4782ef10c0",
+    "app/search.py": "c72cde7090e695a3d4d4462182cf0de5deb808268058c6e92d807507a4a695e4",
+    "app/section.py": "b5ce50ddcd09a1b464d3caeca3a52a94c085263d46b3cf300f90fcd5aa869f72",
+    "app/shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+    "app/srs.py": "24693d8f10d99d903d3adb36010721afc4533abe86fb97d6e8c0bc8f839175a3",
+    "app/state.py": "e00b0fe98d63859c2e426ed751bb03df5320681348eb49133d8724d86d654309",
+    "app/storage.py": "622ea6a7e370262f83e66861cc61c0ef3584e07f0ed50354adf76d2fd21ae6cc",
+    "app/teaching_content.py": "e3df492e2f38b5c05922a8c3c1f94296fa4e6d4028fc8f22a8decb1f0a2facdd",
+    "app/terminology.py": "c214c1d05376304bfb40bb587e57ee513cd23cc9a55ae1e5a77b2a24d8a97c5f",
+    "app/tls.py": "28a26298b58b313dfca8c1c2cdf5380bf699bf5ec638fa08866d1ea454eb9302",
+    "app/ui/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/ui/about.py": "8f4e09a4b4517328f6dacea3410ff3b190eb676e8298a6ca665e68e772fb8e69",
+    "app/ui/atlas_wall.py": "f6e39b362f45d2783c81638ca3184dd43f86b37297a53b050f66cecb6b8ac7ce",
+    "app/ui/card_list.py": "b0b08d38b997b5bdbffcbebcdd1dc3527cf80c1341cf2da3c94fe4b63b825417",
+    "app/ui/depth_gauge.py": "7604ad8a9e9447f2138f1d2e34e894d3beae3d8150dd40f6bd5e4a997d07ef27",
+    "app/ui/diagram.py": "55887f0e77aedf58995d5dab4348f44588003c7e3c16361adec11d7075016205",
+    "app/ui/dock_pair.py": "2e5f8bb01bb803d43da47d1fc636c6b10b5162f50550e4336e750a9daabf11dd",
+    "app/ui/flow.py": "eaa932d5979110229e01bf6ae88b0665c2cc17534b9358c7a1718eb3ad006321",
+    "app/ui/histology.py": "c2dcf33c637af66faebe240ae36e2d842b8a869da9d4de3b9cc173a409381da1",
+    "app/ui/image_workspace.py": "5d72457fc01da91ff96891f86f53e930945554c7c84036db7ff5db366f4a34df",
+    "app/ui/info_panel.py": "317a594778e0e67dfe8ecb94ca2999c0d5bd143582dca6072eef75f293f5a315",
+    "app/ui/label_rails.py": "1b672d1c103fe419605871617f5e611993e1de6085e50336596638063e172326",
+    "app/ui/lessons.py": "2e8ab18ef483526662ee6f536ff4f174ff2e8979a480cda9f38d7cb8ba0e3b53",
+    "app/ui/model_loading.py": "badac3446ab1c91d2327b036a3da5a9ad62c6f082cfcff71dfe5ca618a2cdee8",
+    "app/ui/model_presentation.py": "a32108653a4fde7e876198b238c6a12e427d8fcb18454dd0a7e426d7651a770c",
+    "app/ui/model_teaching.py": "8f15fbe2d20542d8e0f6f9b942f3c9904389401f80f5d370126bef0b07444a6b",
+    "app/ui/model_view.py": "6e686cec8bbe545c8f2c4bcd5111c8590598fc643e78bf1636811cdfc6617590",
+    "app/ui/model_vitrines.py": "8ef676b0e2fd926aa4c5f622b21c9c65e2f4cfb0caad99eb4d69d6069dbdb1f8",
+    "app/ui/nav.py": "af6a4f5275b9fbb2d1b57db72de5fbbc129117b9156b95ebe3bad19d4f3067ea",
+    "app/ui/notes.py": "9da10cd2b0d270354fc3b868b2f50b5a3e14c41fc2c3c6b68526d95fae623996",
+    "app/ui/outline.py": "b9fd4fe8db3a46cfad878d1324a8e5800eaaad64155f34d7a714c9784478d382",
+    "app/ui/places.py": "9d40bb6f804f9a5fbe8b0ab7e5ba504fc365a6d11ec5fdaa8fe0f86913cda39b",
+    "app/ui/practice.py": "3f96ea04015e9409dc10ad19a547f54ed5b48344cdf59c1f7ac7a101d2bddf58",
+    "app/ui/progress.py": "7184c1c92f3ba708ae7f1c3165b6b47601e0020930fa7d331ea4f3dcaabc0c86",
+    "app/ui/quiz.py": "6e402e49fd4e7b406ef5f11c6bf5e7593d5cad8ae5f17d860e1f75700c978934",
+    "app/ui/radiology.py": "41fc9a8b71327b0301594ba9624196308a40d2e16f4514a0457c3145f530a54a",
+    "app/ui/resources/studio/specimen-palettes.json": "98ebea88737cc3feec2b2489b172c5f3fcf79dba0917a8b181e50275c4fc03d8",
+    "app/ui/saved_views.py": "81046ab4a95a78e7c3de93281c0e9a16c6a0ee8de0d7c0d76c7180d88ea60443",
+    "app/ui/search_panel.py": "5bc09be06954dd77fed8d347e8bdf43ace64f9d855c7a366c683e71d5bfc9814",
+    "app/ui/settings_dialog.py": "1b16f102198828b1345f1d12ff5f4b09cfb160b556edac25ca3ef95279c1807e",
+    "app/ui/shell.py": "ab2723061dc98a26165393da5e80d8763f322932da0a737843d595166cdd93e3",
+    "app/ui/stable_rows.py": "4bf4aff50cf1dba8fbbad2b5cfedaddc754a5fe615fc5da036ba01f16553b883",
+    "app/ui/studio_scene.py": "758e4a2e6ddba2b7acc8b0f755a1975fa4a9efd9850456b58aed40994f654773",
+    "app/ui/studio_shell.py": "fd90c6ef496723357ca32d454a1aabb59be667c6544f466fbe2d23414224953a",
+    "app/ui/studio_style.py": "208db836ce57e8c0e408839399a540959a2640ecad2ccb9538dcec4dacced0c8",
+    "app/ui/study_colors.py": "8d518bf8dab1ef0bf0392921b33e06dceafba2bb3c58ef0efa5b35ffc3b77e5c",
+    "app/ui/study_layout.py": "40931151b9d929d9d28fe636f2272b212fecdea3315f4083e0b7b239f13f2572",
+    "app/ui/study_scene.py": "a82be3df886baa5ffe62c8861dd978217afde9daebc4c8d51c2f80c98cacbc47",
+    "app/ui/systems_panel.py": "bddc294b5887ac950e68c849bb2355f92044129b4f56a0354b2b1475ad4836aa",
+    "app/ui/theme.py": "a1f9dbf51d480c4fd103809094e5217d194d9ca6faf00ab5d2ec87c8d4ff9ea3",
+    "app/ui/tree_panel.py": "3f305e8e4ec861dd37fc2fd7337762cd339678e9cf7dde2d72490017eaf55104",
+    "app/ui/updates.py": "a6d321077060e522a69573503447dd7870f3612f43f6c9f23229ce196778b472",
+    "app/ui/variant_choice.py": "9ee0b3b3484636db0c4f98798f5a532a96e9218771b52b1642be3b15e3da27bd",
+    "app/ui/view_panel.py": "4e0141e5d7cdbefa58262109dffd82b228a1c98b20bd09990192d08ad8ab3617",
+    "app/ui/wall_background.py": "b335fa687a6ef0f06f5f29c28d694db5db1d4c7063db896d0de6d55d227a24a2",
+    "app/ui/wall_search.py": "0cfb96aa4cd5b78153d8b594c33019417ad34bec011d25c5d8dc5db91f8aa5d2",
+    "app/updater.py": "48ad3c00d976fb114eec9191c3d282a7dcb8349d8bc41a76718b18f3555b2948",
+    "app/variants/__init__.py": "9a1a87849a58f97e0d97b1155900457f374d027040a41b8471a758909f601646",
+    "app/variants/anatomy_runtime_adapters/__init__.py": "91e2f0f051cfaf7678ed49acdb9d0f9782c0df34526fac390204d7ef9a36784e",
+    "app/variants/anatomy_runtime_adapters/companions.py": "cb1dfb5ae9c2a03c0a5ec57266c2bdd826140e67aa10aaaf49261f9faf7d6e9f",
+    "app/variants/anatomy_runtime_adapters/components.py": "f5e5b588e8d3fc2c77348e73d55c92454478d51cc467862087ffe1eb685d175f",
+    "app/variants/anatomy_runtime_adapters/controls.py": "80ff57322c2a5d1a8faf1954b06e7092cf1180f383a6a4c087dadf9e8f1bcc43",
+    "app/variants/anatomy_runtime_adapters/entry.py": "291dbe02b34d7e4c4c5b52cc0cdb4f796d60d282646cda8249d53b400ae35341",
+    "app/variants/anatomy_runtime_adapters/freeze.py": "664a8558bdfc6f65d512e5fc645b335d03c14467bd17589ab582c4eacc95e4c1",
+    "app/variants/anatomy_runtime_adapters/hooks/__init__.py": "1476e272979d3aea82577ea30e848a12c324af16b1a49756e675c55ef40695c6",
+    "app/variants/anatomy_runtime_adapters/hooks/duodenum_teaching.py": "a68c7d82703bef3dccbadbe59ecad3c96adad9f9835cb6510c2a0f18c51076ab",
+    "app/variants/anatomy_runtime_adapters/hooks/ear_function.py": "b76d79185fba01cbdfab8f2a407e3212ffd32a9b74ec9ce406730ff2f4539bfa",
+    "app/variants/anatomy_runtime_adapters/hooks/lymph_node_function.py": "83ae4ebfdbbad9144123aca32d0813432d817448a40e3c80c98ce46f7890e69b",
+    "app/variants/anatomy_runtime_adapters/hooks/muscular_artery_teaching.py": "2badcc11d5bd35b266650d4fb1ccab76d90d52747514543fdfc16995dc771fc7",
+    "app/variants/anatomy_runtime_adapters/hooks/oesophagus_wall_teaching.py": "56e13b9b810114b38d88769f78002db65e9d43768feba4094ba06c9941efbd37",
+    "app/variants/anatomy_runtime_adapters/hooks/peripheral_nerve_function.py": "9a8fe74730222193e0819b86d65a8b84aa8c317596d38ca4a682faddf617edb1",
+    "app/variants/anatomy_runtime_adapters/hooks/scalp_function.py": "1b66f664e67071d888581752f72a40b66104b8aa8340f8ac7dc79f685d3f1d05",
+    "app/variants/anatomy_runtime_adapters/hooks/scalp_teaching.py": "4011012b4fc147a3da0990c343ba48009a75f79debb894de3bc64d087752b026",
+    "app/variants/anatomy_runtime_adapters/hooks/stomach_wall_function.py": "8e31588f04b0b8e3b652af698fa0119a16cf494186d03ce464354001d403c23b",
+    "app/variants/anatomy_runtime_adapters/hooks/thick_skin_function.py": "31407fd2915ecb89fcaeb1b45e27592daaa2982b852553457452d038b51b913d",
+    "app/variants/anatomy_runtime_adapters/hooks/thick_skin_teaching.py": "8d9ccf68c97d931cf78479acef839803e91bd6f1fdb48acaa37744b9eb6e8415",
+    "app/variants/anatomy_runtime_adapters/hooks/thin_skin_function.py": "a52ccd106f957187440f9776678bfec470177bde419122c5fa55545cfee07af0",
+    "app/variants/anatomy_runtime_adapters/hooks/thin_skin_teaching.py": "0426b7272bc5ebc521f5d8be0d969c5670d5d4d0400548df47da0c1d2de09e66",
+    "app/variants/anatomy_runtime_adapters/hooks/thyroid_follicles_function.py": "3072d7e9428f5781ba19317099da404c5d4b8971436d96e67ea13ac00600181f",
+    "app/variants/anatomy_runtime_adapters/hooks/thyroid_follicles_teaching.py": "a513642f96839897c18c621844b00680c747913d78b999e741b9b3a3f06b5755",
+    "app/variants/anatomy_runtime_adapters/hooks/thyroid_parathyroid_review_v2_function.py": "465db8e183b973aa538cbb3e5c330fcb828fbb353220709000305bbc087b0fef",
+    "app/variants/anatomy_runtime_adapters/hooks/thyroid_parathyroid_review_v2_teaching.py": "5db76afbb9368f0f1b15a517cd56074ec4d3642402e7caf820d1b0ce4cdadb83",
+    "app/variants/anatomy_runtime_adapters/hooks/tongue_papillae_function.py": "e9f6b92f008388001bfbb72a4c696bd724de8333d05e189edfaa46b6654645dd",
+    "app/variants/anatomy_runtime_adapters/hooks/tongue_papillae_teaching.py": "b9f3b2db6ca95bbfc4897dc75faa6f66e5b0f8621d54eb907fdcdd87e2522dae",
+    "app/variants/anatomy_runtime_adapters/hooks/tooth_function.py": "f6e282023704b1e6cb5ccf772c5f1df13171a8ef60e8a87bfb522e96d0634135",
+    "app/variants/anatomy_runtime_adapters/hooks/tooth_teaching.py": "ef8aa1abaeac93ae520f694237c2f69b56293f6525dc3e37649ec0c69a1460c7",
+    "app/variants/anatomy_runtime_adapters/hooks/trachea_wall_function.py": "ae967b57920e2dcb63a6b1c6977e564f708e96bcb62b0159e4b0eeb8737201f4",
+    "app/variants/anatomy_runtime_adapters/hooks/trachea_wall_teaching.py": "43708f4045596494c80fb62af1ad88abfeb33633048abd8ac6f93eeff0667abf",
+    "app/variants/anatomy_runtime_adapters/inspectors.py": "0ec4fd1903e3d3fb2d1e3fb2379b4b3ac8a68b3c069d61e7b31f192907aa5743",
+    "app/variants/anatomy_runtime_adapters/pancreas_animation.py": "64f94a8177bc59840779822c087c95f9471b3290204a3e0a18305f96f558b028",
+    "app/variants/anatomy_runtime_adapters/registry.py": "d7feab9e91279ecc61c0fc0cb5e9cefd808322941af40b52c5f7426cee86b443",
+    "app/variants/anatomy_runtime_adapters/runtime.py": "bda7ece70e81974088c211f2aa404a4a757c8c4ee3314766de152e48fb5db575",
+    "app/variants/anatomy_runtime_adapters/sessions.py": "9b4f9730d5577a2bc675c790fcd06d37a348afefc83fbe0a7f267c1c4b576a6f",
+    "app/variants/anatomy_variants/__init__.py": "9be6dae1f7cff1e287936c82e693b59b315f8861ff210f3d0ad929d04faa96b6",
+    "app/variants/anatomy_variants/additional.py": "a7ed957b0b2ddc1d47b8dbbcbf2ed61c657621a63533599bed4495ea79aac56d",
+    "app/variants/anatomy_variants/authored.py": "414fb22402e80ed77ad3ddd9f94d592e11d786951b8b20f4dd18ffda1f307e4a",
+    "app/variants/anatomy_variants/authored_contract.py": "74560ffeaff0c3cf54e6f0e76617de02117108a5dc061833b877d6215fd53323",
+    "app/variants/anatomy_variants/components.py": "1e46ab96f58437c9f4d5bc8f48ebd8353283c8bab87b9d820991c02bdb248c39",
+    "app/variants/anatomy_variants/correspondence.py": "033ac6022947eac311c081c4408de9d2b61694d5baa03bf180cbc0ebc4bd3cfb",
+    "app/variants/anatomy_variants/execution.py": "2689426a205919002f576825b13a58f9588bd9fa54fef6f294fe4deaff7d4fba",
+    "app/variants/anatomy_variants/formats.py": "51dd3773f6b72b0e7b57f8cc6a5a3750db0e99a457cef1bb4e4313383d6c44db",
+    "app/variants/anatomy_variants/grouped.py": "578f90b18a4dbd86aef97a91f67f443eec365e9f90b06091f94ca8cba0bb0b26",
+    "app/variants/anatomy_variants/modes.py": "35e7435efa5c9cf4def46e9cfb2db1270edb3f6965ebbf99f7c506b931be672f",
+    "app/variants/anatomy_variants/security.py": "205cd3fa23c778ba79f536ed8fba492ec872aa52195d86be5383a63bb252b56f",
+    "app/variants/anatomy_variants/staging.py": "c147b649f7ab43de487564263a582bc1ee33bf2b570b7796d659bfe380d3cf5c",
+    "app/variants/anatomy_variants/store.py": "7300fd9599e16a1badc1b7b5fcab5d585087f284e3495a21aa916cd46cd72993",
+    "app/variants/anatomy_variants/validation.py": "c263038e2733216b6c6fe17d43659d6edbcac0306d1938ebad678d1a8c894783",
+    "app/variants/catalog.py": "59a08a05273250afe76451d0edb306f796078d24f609f697a8f42e63e8532dba",
+    "app/variants/display_names.py": "416be64371b22132dfe6d99ab26e370fff8a9ce15f071c9130fc532a29a24c19",
+    "app/variants/local_library.py": "e56df82b4d93caeed98644a91fca602077dfacf721f4c2a97d7e77ef2b785a30",
+    "app/variants/local_runtime.py": "467c3a63941f9ed1db3cf4d159eb0cb8ae8343490ccaaf54ab845c7144ee21a7",
+    "app/variants/readiness.py": "ac6d4f08922bbd9cf93b9d886472d7f1d68f217ffe1c487247916b255b39797c",
+    "app/viewer/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/viewer/camera.py": "d47ddff8cb1ece3948474302e1ed2f9d16fa43e353f7e1f5bd5860c371710ad4",
+    "app/viewer/catalog.py": "df544761a492b2e5e72815cdd0462e1e2a20daf4a287ddf20aaec2a55ac5594b",
+    "app/viewer/dataset.py": "eb7f8acfce8b157f87c3d4e08555d1510353431a9bcee13439c4d8240b51bfaf",
+    "app/viewer/environment.py": "4943a8033f113302a65bf36dd7192c8ee04fed1399895efc0686980a876a2d15",
+    "app/viewer/gltf_loader.py": "76e08a1c910094b393cba2ee3495311a2c97b2be0a18b7d8db89f62b88470698",
+    "app/viewer/lod.py": "c886b74e3e41d4e8e20d8077d80daf536a3525ddeb4453c164a8e96e6820f0eb",
+    "app/viewer/model.py": "d6545f9fd149ce44d582e33c344d07eaac8784a8f10206401b688627cd12e60d",
+    "app/viewer/model_loading.py": "bb6e792d451b620539ade9f5e687d15a17fac5ea608521b5ff0a48e8a831c42f",
+    "app/viewer/part_guide.py": "13a4d2e1ca365dbaef4ed059d7a2d7ee7e551f6bf941d701ebc408fb2aad44af",
+    "app/viewer/precomputed_lod.py": "514cd74e73cb10a5ce1da7c855e8dca632c9655050b3c0503890a9159e6708b4",
+    "app/viewer/prepared_cache.py": "67639e7bec640d3b1187fdcb392cc9a67ba559c6454674d49c56bc4095e22807",
+    "app/viewer/procedural.py": "41d4cdbfa0d12ceda5bb3a7471353edd22c72536b019351aaac6746403dcd4b1",
+    "app/viewer/renderer.py": "bdd5921ddf36020c5a562debd61826da1a54c8e3a36415f871976ee91bc2920e",
+    "app/viewer/shaders.py": "8c98894f6cfe41a9b8e1f725b7193c63569764e79ad2d5eb986a4fc19169406a",
+    "app/viewer/viewport.py": "6030a4efedb57fc60fecb4cb4a010905da7f082bfd2d54635387cef9dee3d001",
+    "app/viewer/viewport_core.py": "28e28d900ab00ebdbf14211a7145a5a720dd1923d480268535764e8be18f172e",
+    "app/viewport.py": "f371f948d2e79470fb745f0b1f1c548413913f518fa7d2a95ccf20c5688ac096",
+    "tools/perf/gpu/oit_features.py": "1961756f8fc161a51c175290cf52b7a31a8892cc7836e559b475ae8f1b4af051",
+    "tools/perf/gpu/portable_viewer.py": "aeb5db4827b2e3348641c2f2832b907edf91ab204a6c7732ca2610e612d63ad3"
+  },
+  "cases": [
+    {
+      "case": "normal_close",
+      "validation": [
+        {
+          "phase": "first",
+          "variant": "baseline",
+          "index": 0,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        },
+        {
+          "phase": "first",
+          "variant": "cached",
+          "index": 1,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        },
+        {
+          "phase": "first",
+          "variant": "baseline",
+          "index": 2,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        },
+        {
+          "phase": "replay",
+          "variant": "baseline",
+          "index": 0,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        },
+        {
+          "phase": "replay",
+          "variant": "cached",
+          "index": 1,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        },
+        {
+          "phase": "replay",
+          "variant": "baseline",
+          "index": 2,
+          "metrics": {
+            "color": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "hdr": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "ids": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "flags": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            },
+            "depth": {
+              "bit_exact": true,
+              "max_abs": 0.0,
+              "mean_abs": 0.0,
+              "changed_values": 0,
+              "finite": true
+            }
+          }
+        }
+      ],
+      "timing": [
+        {
+          "variant": "baseline",
+          "summary_ms": {
+            "completion_ms": {
+              "median": 50.648917007492855,
+              "p95": 50.80684726272011
+            },
+            "submit_ms": {
+              "median": 0.7698334957240149,
+              "p95": 0.9228474169503896
+            },
+            "post_submit_wait_ms": {
+              "median": 49.85233298793901,
+              "p95": 49.949476748588495
+            }
+          },
+          "frames": [
+            {
+              "completion_ms": 50.773166003637016,
+              "submit_ms": 0.8222080068662763,
+              "post_submit_wait_ms": 49.95095799677074
+            },
+            {
+              "completion_ms": 50.618166977074,
+              "submit_ms": 0.7641669944860041,
+              "post_submit_wait_ms": 49.85399998258799
+            },
+            {
+              "completion_ms": 50.81279101432301,
+              "submit_ms": 0.929916015593335,
+              "post_submit_wait_ms": 49.882874998729676
+            },
+            {
+              "completion_ms": 50.57508300524205,
+              "submit_ms": 0.738040980650112,
+              "post_submit_wait_ms": 49.83704202459194
+            },
+            {
+              "completion_ms": 50.52612500730902,
+              "submit_ms": 0.7229580078274012,
+              "post_submit_wait_ms": 49.80316699948162
+            },
+            {
+              "completion_ms": 50.68245800794102,
+              "submit_ms": 0.8526250021532178,
+              "post_submit_wait_ms": 49.829833005787805
+            },
+            {
+              "completion_ms": 50.68466599914245,
+              "submit_ms": 0.760458002332598,
+              "post_submit_wait_ms": 49.924207996809855
+            },
+            {
+              "completion_ms": 50.69225002080202,
+              "submit_ms": 0.8827920246403664,
+              "post_submit_wait_ms": 49.809457996161655
+            },
+            {
+              "completion_ms": 50.66895799245685,
+              "submit_ms": 0.7569580047857016,
+              "post_submit_wait_ms": 49.91199998767115
+            },
+            {
+              "completion_ms": 50.593874999322,
+              "submit_ms": 0.7875410083215684,
+              "post_submit_wait_ms": 49.80633399100043
+            },
+            {
+              "completion_ms": 50.65166699932888,
+              "submit_ms": 0.811125006293878,
+              "post_submit_wait_ms": 49.840541993035
+            },
+            {
+              "completion_ms": 50.63333301222883,
+              "submit_ms": 0.811542005976662,
+              "post_submit_wait_ms": 49.82179100625217
+            },
+            {
+              "completion_ms": 50.67433399381116,
+              "submit_ms": 0.7477499893866479,
+              "post_submit_wait_ms": 49.92658400442451
+            },
+            {
+              "completion_ms": 52.44087497703731,
+              "submit_ms": 1.0331249795854092,
+              "post_submit_wait_ms": 51.4077499974519
+            },
+            {
+              "completion_ms": 50.718832993879914,
+              "submit_ms": 0.8681670005898923,
+              "post_submit_wait_ms": 49.85066599329002
+            },
+            {
+              "completion_ms": 50.665958027821034,
+              "submit_ms": 0.7516660261899233,
+              "post_submit_wait_ms": 49.91429200163111
+            },
+            {
+              "completion_ms": 50.563666998641565,
+              "submit_ms": 0.7754999969620258,
+              "post_submit_wait_ms": 49.78816700167954
+            },
+            {
+              "completion_ms": 50.60404201503843,
+              "submit_ms": 0.7294999959412962,
+              "post_submit_wait_ms": 49.874542019097134
+            },
+            {
+              "completion_ms": 50.6009999953676,
+              "submit_ms": 0.7860829937271774,
+              "post_submit_wait_ms": 49.814917001640424
+            },
+            {
+              "completion_ms": 50.64616701565683,
+              "submit_ms": 0.7352090033236891,
+              "post_submit_wait_ms": 49.91095801233314
+            },
+            {
+              "completion_ms": 50.602917006472126,
+              "submit_ms": 0.778209010604769,
+              "post_submit_wait_ms": 49.82470799586736
+            },
+            {
+              "completion_ms": 50.68604100961238,
+              "submit_ms": 0.7449580007232726,
+              "post_submit_wait_ms": 49.94108300888911
+            },
+            {
+              "completion_ms": 50.60233297990635,
+              "submit_ms": 0.7522499945480376,
+              "post_submit_wait_ms": 49.85008298535831
+            },
+            {
+              "completion_ms": 50.63625000184402,
+              "submit_ms": 0.7464170048478991,
+              "post_submit_wait_ms": 49.88983299699612
+            }
+          ],
+          "renderer": {
+            "actual_samples": 4,
+            "geometry_stage": 0,
+            "pages": 1,
+            "geometry_stats": {
+              "pages": 1,
+              "vertices": 692808,
+              "indices": 4071330,
+              "bytes_per_vertex_before": 76,
+              "bytes_per_vertex_after": 16.0,
+              "vertex_bytes": 11084928,
+              "index_bytes": 16285320,
+              "gpu_bytes": 27370752,
+              "padding_bytes": 504,
+              "page_buffer_bytes": [
+                27370752
+              ],
+              "variable_parts": {
+                "dpos": 0,
+                "dnrm": 0,
+                "fib": 0,
+                "col": 0,
+                "uv": 0
+              },
+              "cluster_ordered": true,
+              "compressed": false,
+              "stage": 0,
+              "wide_clusters": 0,
+              "clusters": 0
+            },
+            "geometry_gpu_bytes": 27370752,
+            "wgpu_resource_counts": {
+              "Adapter": {
+                "count": 1
+              },
+              "BindGroup": {
+                "count": 62
+              },
+              "BindGroupLayout": {
+                "count": 52
+              },
+              "Buffer": {
+                "count": 42,
+                "resource_mem": 129849568
+              },
+              "CanvasContext": {
+                "count": 0
+              },
+              "CommandBuffer": {
+                "count": 0
+              },
+              "CommandEncoder": {
+                "count": 1
+              },
+              "ComputePassEncoder": {
+                "count": 0
+              },
+              "ComputePipeline": {
+                "count": 17
+              },
+              "Device": {
+                "count": 1
+              },
+              "PipelineLayout": {
+                "count": 17
+              },
+              "QuerySet": {
+                "count": 0
+              },
+              "Queue": {
+                "count": 1
+              },
+              "RenderBundle": {
+                "count": 0
+              },
+              "RenderBundleEncoder": {
+                "count": 0
+              },
+              "RenderPassEncoder": {
+                "count": 1
+              },
+              "RenderPipeline": {
+                "count": 18
+              },
+              "Sampler": {
+                "count": 9
+              },
+              "ShaderModule": {
+                "count": 19
+              },
+              "Texture": {
+                "count": 37,
+                "resource_mem": 1733749084
+              },
+              "TextureView": {
+                "count": 70
+              },
+              "total": {
+                "count": 348,
+                "resource_mem": 1863598652
+              }
+            },
+            "physical_gpu_memory_bytes": null,
+            "memory_note": "wgpu live resource estimates, not driver residency or physical VRAM/unified memory capacity",
+            "culled": true,
+            "oit_draws": 0,
+            "drawn_tris": 1357110,
+            "lod_histogram": [
+              [
+                0
+              ],
+              [
+                14
+              ]
+            ]
+          }
+        },
+        {
+          "variant": "cached",
+          "summary_ms": {
+            "completion_ms": {
+              "median": 50.605271506356075,
+              "p95": 52.21790009672986
+            },
+            "submit_ms": {
+              "median": 0.7497294864151627,
+              "p95": 0.8242374984547496
+            },
+            "post_submit_wait_ms": {
+              "median": 49.86825049854815,
+              "p95": 51.40615001873812
+            }
+          },
+          "frames": [
+            {
+              "completion_ms": 50.6354579993058,
+              "submit_ms": 0.759041984565556,
+              "post_submit_wait_ms": 49.876416014740244
+            },
+            {
+              "completion_ms": 50.581415998749435,
+              "submit_ms": 0.7317499839700758,
+              "post_submit_wait_ms": 49.84966601477936
+            },
+            {
+              "completion_ms": 50.599540991242975,
+              "submit_ms": 0.7330410007853061,
+              "post_submit_wait_ms": 49.86649999045767
+            },
+            {
+              "completion_ms": 50.65083299996331,
+              "submit_ms": 0.783291005063802,
+              "post_submit_wait_ms": 49.86754199489951
+            },
+            {
+              "completion_ms": 50.60995899839327,
+              "submit_ms": 0.7181249966379255,
+              "post_submit_wait_ms": 49.89183400175534
+            },
+            {
+              "completion_ms": 50.59016699669883,
+              "submit_ms": 0.7295419927686453,
+              "post_submit_wait_ms": 49.86062500393018
+            },
+            {
+              "completion_ms": 50.588332989718765,
+              "submit_ms": 0.7638749957550317,
+              "post_submit_wait_ms": 49.82445799396373
+            },
+            {
+              "completion_ms": 50.55495799751952,
+              "submit_ms": 0.7254169904626906,
+              "post_submit_wait_ms": 49.82954100705683
+            },
+            {
+              "completion_ms": 50.5717089981772,
+              "submit_ms": 0.7237090030685067,
+              "post_submit_wait_ms": 49.847999995108694
+            },
+            {
+              "completion_ms": 50.57245897478424,
+              "submit_ms": 0.7404169882647693,
+              "post_submit_wait_ms": 49.83204198651947
+            },
+            {
+              "completion_ms": 50.56687499745749,
+              "submit_ms": 0.7285419851541519,
+              "post_submit_wait_ms": 49.83833301230334
+            },
+            {
+              "completion_ms": 50.57074999785982,
+              "submit_ms": 0.7274170056916773,
+              "post_submit_wait_ms": 49.84333299216814
+            },
+            {
+              "completion_ms": 50.55324998102151,
+              "submit_ms": 0.7252089853864163,
+              "post_submit_wait_ms": 49.82804099563509
+            },
+            {
+              "completion_ms": 50.582708994625136,
+              "submit_ms": 0.7374999986495823,
+              "post_submit_wait_ms": 49.845208995975554
+            },
+            {
+              "completion_ms": 50.60058401431888,
+              "submit_ms": 0.7316250121220946,
+              "post_submit_wait_ms": 49.86895900219679
+            },
+            {
+              "completion_ms": 52.19820901402272,
+              "submit_ms": 0.7685839955229312,
+              "post_submit_wait_ms": 51.42962501849979
+            },
+            {
+              "completion_ms": 52.25333300768398,
+              "submit_ms": 0.8527080062776804,
+              "post_submit_wait_ms": 51.4006250014063
+            },
+            {
+              "completion_ms": 52.22137499367818,
+              "submit_ms": 0.8142499718815088,
+              "post_submit_wait_ms": 51.40712502179667
+            },
+            {
+              "completion_ms": 52.19633298111148,
+              "submit_ms": 0.8138749981299043,
+              "post_submit_wait_ms": 51.38245798298158
+            },
+            {
+              "completion_ms": 52.14804099523462,
+              "submit_ms": 0.826000003144145,
+              "post_submit_wait_ms": 51.32204099209048
+            },
+            {
+              "completion_ms": 52.16458300128579,
+              "submit_ms": 0.7846670050639659,
+              "post_submit_wait_ms": 51.379915996221825
+            },
+            {
+              "completion_ms": 52.161833009449765,
+              "submit_ms": 0.7740420114714652,
+              "post_submit_wait_ms": 51.3877909979783
+            },
+            {
+              "completion_ms": 52.17033298686147,
+              "submit_ms": 0.7769170042593032,
+              "post_submit_wait_ms": 51.393415982602164
+            },
+            {
+              "completion_ms": 52.15304100420326,
+              "submit_ms": 0.7621250115334988,
+              "post_submit_wait_ms": 51.39091599266976
+            }
+          ],
+          "renderer": {
+            "actual_samples": 4,
+            "geometry_stage": 0,
+            "pages": 1,
+            "geometry_stats": {
+              "pages": 1,
+              "vertices": 692808,
+              "indices": 4071330,
+              "bytes_per_vertex_before": 76,
+              "bytes_per_vertex_after": 16.0,
+              "vertex_bytes": 11084928,
+              "index_bytes": 16285320,
+              "gpu_bytes": 27370752,
+              "padding_bytes": 504,
+              "page_buffer_bytes": [
+                27370752
+              ],
+              "variable_parts": {
+                "dpos": 0,
+                "dnrm": 0,
+                "fib": 0,
+                "col": 0,
+                "uv": 0
+              },
+              "cluster_ordered": true,
+              "compressed": false,
+              "stage": 0,
+              "wide_clusters": 0,
+              "clusters": 0
+            },
+            "geometry_gpu_bytes": 27370752,
+            "wgpu_resource_counts": {
+              "Adapter": {
+                "count": 1
+              },
+              "BindGroup": {
+                "count": 62
+              },
+              "BindGroupLayout": {
+                "count": 52
+              },
+              "Buffer": {
+                "count": 42,
+                "resource_mem": 129849568
+              },
+              "CanvasContext": {
+                "count": 0
+              },
+              "CommandBuffer": {
+                "count": 0
+              },
+              "CommandEncoder": {
+                "count": 1
+              },
+              "ComputePassEncoder": {
+                "count": 0
+              },
+              "ComputePipeline": {
+                "count": 17
+              },
+              "Device": {
+                "count": 1
+              },
+              "PipelineLayout": {
+                "count": 17
+              },
+              "QuerySet": {
+                "count": 0
+              },
+              "Queue": {
+                "count": 1
+              },
+              "RenderBundle": {
+                "count": 0
+              },
+              "RenderBundleEncoder": {
+                "count": 0
+              },
+              "RenderPassEncoder": {
+                "count": 1
+              },
+              "RenderPipeline": {
+                "count": 18
+              },
+              "Sampler": {
+                "count": 9
+              },
+              "ShaderModule": {
+                "count": 19
+              },
+              "Texture": {
+                "count": 37,
+                "resource_mem": 1733749084
+              },
+              "TextureView": {
+                "count": 70
+              },
+              "total": {
+                "count": 348,
+                "resource_mem": 1863598652
+              }
+            },
+            "physical_gpu_memory_bytes": null,
+            "memory_note": "wgpu live resource estimates, not driver residency or physical VRAM/unified memory capacity",
+            "culled": true,
+            "oit_draws": 0,
+            "drawn_tris": 1357110,
+            "lod_histogram": [
+              [
+                0
+              ],
+              [
+                14
+              ]
+            ]
+          }
+        },
+        {
+          "variant": "baseline",
+          "summary_ms": {
+            "completion_ms": {
+              "median": 50.609229496330954,
+              "p95": 51.9779563517659
+            },
+            "submit_ms": {
+              "median": 0.7299169956240803,
+              "p95": 0.8338874977198429
+            },
+            "post_submit_wait_ms": {
+              "median": 49.864250016980805,
+              "p95": 51.11931254650699
+            }
+          },
+          "frames": [
+            {
+              "completion_ms": 50.59645802248269,
+              "submit_ms": 0.7676249952055514,
+              "post_submit_wait_ms": 49.82883302727714
+            },
+            {
+              "completion_ms": 52.207125001586974,
+              "submit_ms": 0.7622090051881969,
+              "post_submit_wait_ms": 51.44491599639878
+            },
+            {
+              "completion_ms": 50.64524998306297,
+              "submit_ms": 0.8162499871104956,
+              "post_submit_wait_ms": 49.82899999595247
+            },
+            {
+              "completion_ms": 50.66058301599696,
+              "submit_ms": 0.7202910201158375,
+              "post_submit_wait_ms": 49.940291995881125
+            },
+            {
+              "completion_ms": 50.55079099838622,
+              "submit_ms": 0.7217079983092844,
+              "post_submit_wait_ms": 49.829083000076935
+            },
+            {
+              "completion_ms": 50.6198339862749,
+              "submit_ms": 0.7198749808594584,
+              "post_submit_wait_ms": 49.89995900541544
+            },
+            {
+              "completion_ms": 50.61029098578729,
+              "submit_ms": 0.7686250028200448,
+              "post_submit_wait_ms": 49.84166598296724
+            },
+            {
+              "completion_ms": 50.581667019287124,
+              "submit_ms": 0.7177499937824905,
+              "post_submit_wait_ms": 49.863917025504634
+            },
+            {
+              "completion_ms": 50.603458017576486,
+              "submit_ms": 0.7388750091195107,
+              "post_submit_wait_ms": 49.864583008456975
+            },
+            {
+              "completion_ms": 50.609624973731115,
+              "submit_ms": 0.7254589872900397,
+              "post_submit_wait_ms": 49.884165986441076
+            },
+            {
+              "completion_ms": 50.55875002290122,
+              "submit_ms": 0.7597500225529075,
+              "post_submit_wait_ms": 49.799000000348315
+            },
+            {
+              "completion_ms": 50.55100002209656,
+              "submit_ms": 0.7237920071929693,
+              "post_submit_wait_ms": 49.82720801490359
+            },
+            {
+              "completion_ms": 50.60883401893079,
+              "submit_ms": 0.734041997930035,
+              "post_submit_wait_ms": 49.87479202100076
+            },
+            {
+              "completion_ms": 50.61816700617783,
+              "submit_ms": 0.7141249952837825,
+              "post_submit_wait_ms": 49.904042010894045
+            },
+            {
+              "completion_ms": 50.554290995933115,
+              "submit_ms": 0.7402079936582595,
+              "post_submit_wait_ms": 49.814083002274856
+            },
+            {
+              "completion_ms": 50.63979100668803,
+              "submit_ms": 0.724625017028302,
+              "post_submit_wait_ms": 49.91516598965973
+            },
+            {
+              "completion_ms": 50.5411250051111,
+              "submit_ms": 0.7219999970402569,
+              "post_submit_wait_ms": 49.81912500807084
+            },
+            {
+              "completion_ms": 52.239624987123534,
+              "submit_ms": 0.9122499905060977,
+              "post_submit_wait_ms": 51.327374996617436
+            },
+            {
+              "completion_ms": 50.6793340027798,
+              "submit_ms": 0.8369999995920807,
+              "post_submit_wait_ms": 49.842334003187716
+            },
+            {
+              "completion_ms": 50.63083302229643,
+              "submit_ms": 0.7215830264613032,
+              "post_submit_wait_ms": 49.909249995835125
+            },
+            {
+              "completion_ms": 50.540082971565425,
+              "submit_ms": 0.7568329747300595,
+              "post_submit_wait_ms": 49.783249996835366
+            },
+            {
+              "completion_ms": 50.610790989594534,
+              "submit_ms": 0.7164159906096756,
+              "post_submit_wait_ms": 49.89437499898486
+            },
+            {
+              "completion_ms": 50.574875000165775,
+              "submit_ms": 0.7346670026890934,
+              "post_submit_wait_ms": 49.84020799747668
+            },
+            {
+              "completion_ms": 50.606541975867,
+              "submit_ms": 0.7257919933181256,
+              "post_submit_wait_ms": 49.88074998254888
+            }
+          ],
+          "renderer": {
+            "actual_samples": 4,
+            "geometry_stage": 0,
+            "pages": 1,
+            "geometry_stats": {
+              "pages": 1,
+              "vertices": 692808,
+              "indices": 4071330,
+              "bytes_per_vertex_before": 76,
+              "bytes_per_vertex_after": 16.0,
+              "vertex_bytes": 11084928,
+              "index_bytes": 16285320,
+              "gpu_bytes": 27370752,
+              "padding_bytes": 504,
+              "page_buffer_bytes": [
+                27370752
+              ],
+              "variable_parts": {
+                "dpos": 0,
+                "dnrm": 0,
+                "fib": 0,
+                "col": 0,
+                "uv": 0
+              },
+              "cluster_ordered": true,
+              "compressed": false,
+              "stage": 0,
+              "wide_clusters": 0,
+              "clusters": 0
+            },
+            "geometry_gpu_bytes": 27370752,
+            "wgpu_resource_counts": {
+              "Adapter": {
+                "count": 1
+              },
+              "BindGroup": {
+                "count": 62
+              },
+              "BindGroupLayout": {
+                "count": 52
+              },
+              "Buffer": {
+                "count": 42,
+                "resource_mem": 129849568
+              },
+              "CanvasContext": {
+                "count": 0
+              },
+              "CommandBuffer": {
+                "count": 0
+              },
+              "CommandEncoder": {
+                "count": 1
+              },
+              "ComputePassEncoder": {
+                "count": 0
+              },
+              "ComputePipeline": {
+                "count": 17
+              },
+              "Device": {
+                "count": 1
+              },
+              "PipelineLayout": {
+                "count": 17
+              },
+              "QuerySet": {
+                "count": 0
+              },
+              "Queue": {
+                "count": 1
+              },
+              "RenderBundle": {
+                "count": 0
+              },
+              "RenderBundleEncoder": {
+                "count": 0
+              },
+              "RenderPassEncoder": {
+                "count": 1
+              },
+              "RenderPipeline": {
+                "count": 18
+              },
+              "Sampler": {
+                "count": 9
+              },
+              "ShaderModule": {
+                "count": 19
+              },
+              "Texture": {
+                "count": 37,
+                "resource_mem": 1733749084
+              },
+              "TextureView": {
+                "count": 70
+              },
+              "total": {
+                "count": 348,
+                "resource_mem": 1863598652
+              }
+            },
+            "physical_gpu_memory_bytes": null,
+            "memory_note": "wgpu live resource estimates, not driver residency or physical VRAM/unified memory capacity",
+            "culled": true,
+            "oit_draws": 0,
+            "drawn_tris": 1357110,
+            "lod_histogram": [
+              [
+                0
+              ],
+              [
+                14
+              ]
+            ]
+          }
+        }
+      ],
+      "bit_exact": true,
+      "marginal_saving_ms": 0.023801745555829257,
+      "baseline_drift_ms": -0.03968751116190106
+    }
+  ],
+  "notes": [
+    "Research-only opaque material cache; OIT/caps remain procedural.",
+    "Same input coordinates, smoothstep and nested mixes; original vnoise out of domain.",
+    "4K/4x MSAA, specimen, AO/GI retained, program cache disabled.",
+    "No promotion if final/HDR/IDs/depth parity fails. Test coverage is only the requested cases."
+  ],
+  "model": {
+    "entry_id": "muscular_artery",
+    "assets": [
+      {
+        "path": "/Users/ethanprince/viewer-perf-20261021/data/local_model_library/models/muscular_artery/native-20261020/model.controls.json",
+        "bytes": 19684,
+        "sha256": "ced4ebc928d9ffcf1d87390ac341cc5a08372be73eea4414e9782fbda2915e98"
+      },
+      {
+        "path": "/Users/ethanprince/viewer-perf-20261021/data/local_model_library/models/muscular_artery/native-20261020/teaching_recipe.json",
+        "bytes": 4006,
+        "sha256": "da815e088baa213d24f163f37ed0e1fc5d70f0def9742b31af3eec8d223259f3"
+      },
+      {
+        "path": "/Users/ethanprince/viewer-perf-20261021/data/local_model_library/models/muscular_artery/v4/model.npz",
+        "bytes": 18772733,
+        "sha256": "a4d4218bcfd38ffe0b318b88788fd1c402d7be9cafa8d9403c9b07d9a2e25964"
+      }
+    ],
+    "asset_bytes": 18796423,
+    "load_s": 0.17164804198546335,
+    "lod_s": 0.01279875001637265,
+    "cpu_gpu_prepare_s": 0.0023753329878672957,
+    "prepare_s": 0.1868221249897033,
+    "triangles": 1357110,
+    "parts": 14,
+    "items": 14,
+    "vertices": 692808,
+    "lod_parts": 0,
+    "cpu_vertex_bytes": 52653408,
+    "cpu_index_bytes": 16285320,
+    "bounds": [
+      [
+        -1.110840082168579,
+        -0.7545595169067383,
+        -0.7610340118408203
+      ],
+      [
+        1.089788556098938,
+        0.7184954881668091,
+        0.7434483170509338
+      ]
+    ],
+    "warnings": []
+  },
+  "adapter": {
+    "vendor": "",
+    "architecture": "",
+    "device": "Apple M5",
+    "description": "",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 0,
+    "device_id": 0,
+    "adapter_type": "IntegratedGPU",
+    "backend_type": "Metal"
+  },
+  "quality": {
+    "size": [
+      3840,
+      2160
+    ],
+    "samples": 4,
+    "ao_scale": 1,
+    "gi_scale": 2,
+    "far_mips": true
+  },
+  "volume": {
+    "origin": [
+      -12,
+      -13,
+      -9
+    ],
+    "shape": [
+      48,
+      35,
+      36
+    ],
+    "bytes": 967680,
+    "octaves": 2,
+    "packing": "xy",
+    "shader_sha256": "0c80de58aaf26e9305c10e53b9e6abdeb3d4004ce9c3450c6e23eebacccb02cf"
+  },
+  "sources_unchanged": true,
+  "assets_unchanged": true
+}

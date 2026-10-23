@@ -1,0 +1,562 @@
+{
+  "gl": {
+    "GL_VENDOR": "Apple",
+    "GL_RENDERER": "Apple M5",
+    "GL_VERSION": "4.1 Metal - 90.5",
+    "GL_POINT_SIZE_RANGE": [
+      1.0,
+      64.0
+    ],
+    "GL_SMOOTH_LINE_WIDTH_RANGE": [
+      1.0,
+      1.0
+    ],
+    "GL_ALIASED_LINE_WIDTH_RANGE": [
+      1.0,
+      1.0
+    ],
+    "GL_POINT_FADE_THRESHOLD_SIZE": 1.0,
+    "GL_POINT_SIZE_GRANULARITY": 9.999999747378752e-05,
+    "GL_SMOOTH_LINE_WIDTH_GRANULARITY": 9.999999747378752e-05,
+    "GL_MIN_PROGRAM_TEXEL_OFFSET": -8.0,
+    "GL_MAX_PROGRAM_TEXEL_OFFSET": 7.0,
+    "GL_MINOR_VERSION": 1,
+    "GL_MAJOR_VERSION": 4,
+    "GL_SAMPLE_BUFFERS": 0,
+    "GL_SUBPIXEL_BITS": 4,
+    "GL_CONTEXT_PROFILE_MASK": 1,
+    "GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT": 256,
+    "GL_DOUBLEBUFFER": false,
+    "GL_STEREO": false,
+    "GL_MAX_VIEWPORT_DIMS": [
+      16384,
+      16384
+    ],
+    "GL_MAX_3D_TEXTURE_SIZE": 2048,
+    "GL_MAX_ARRAY_TEXTURE_LAYERS": 2048,
+    "GL_MAX_CLIP_DISTANCES": 8,
+    "GL_MAX_COLOR_ATTACHMENTS": 8,
+    "GL_MAX_COLOR_TEXTURE_SAMPLES": 8,
+    "GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS": 266240,
+    "GL_MAX_COMBINED_GEOMETRY_UNIFORM_COMPONENTS": 266240,
+    "GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS": 80,
+    "GL_MAX_COMBINED_UNIFORM_BLOCKS": 80,
+    "GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS": 266240,
+    "GL_MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+    "GL_MAX_DEPTH_TEXTURE_SAMPLES": 8,
+    "GL_MAX_DRAW_BUFFERS": 8,
+    "GL_MAX_DUAL_SOURCE_DRAW_BUFFERS": 1,
+    "GL_MAX_ELEMENTS_INDICES": 150000,
+    "GL_MAX_ELEMENTS_VERTICES": 1048575,
+    "GL_MAX_FRAGMENT_INPUT_COMPONENTS": 128,
+    "GL_MAX_FRAGMENT_UNIFORM_COMPONENTS": 4096,
+    "GL_MAX_FRAGMENT_UNIFORM_VECTORS": 1024,
+    "GL_MAX_FRAGMENT_UNIFORM_BLOCKS": 16,
+    "GL_MAX_GEOMETRY_INPUT_COMPONENTS": 64,
+    "GL_MAX_GEOMETRY_OUTPUT_COMPONENTS": 128,
+    "GL_MAX_GEOMETRY_TEXTURE_IMAGE_UNITS": 16,
+    "GL_MAX_GEOMETRY_UNIFORM_BLOCKS": 16,
+    "GL_MAX_GEOMETRY_UNIFORM_COMPONENTS": 4096,
+    "GL_MAX_GEOMETRY_OUTPUT_VERTICES": 1024,
+    "GL_MAX_INTEGER_SAMPLES": 1,
+    "GL_MAX_SAMPLES": 8,
+    "GL_MAX_RECTANGLE_TEXTURE_SIZE": 16384,
+    "GL_MAX_RENDERBUFFER_SIZE": 16384,
+    "GL_MAX_SAMPLE_MASK_WORDS": 1,
+    "GL_MAX_TEXTURE_BUFFER_SIZE": 268435456,
+    "GL_MAX_TEXTURE_IMAGE_UNITS": 16,
+    "GL_MAX_TEXTURE_LOD_BIAS": 16,
+    "GL_MAX_TEXTURE_SIZE": 16384,
+    "GL_MAX_UNIFORM_BUFFER_BINDINGS": 80,
+    "GL_MAX_UNIFORM_BLOCK_SIZE": 65536,
+    "GL_MAX_VARYING_VECTORS": 31,
+    "GL_MAX_VERTEX_ATTRIBS": 16,
+    "GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+    "GL_MAX_VERTEX_UNIFORM_COMPONENTS": 4096,
+    "GL_MAX_VERTEX_UNIFORM_VECTORS": 1024,
+    "GL_MAX_VERTEX_OUTPUT_COMPONENTS": 64,
+    "GL_MAX_VERTEX_UNIFORM_BLOCKS": 16,
+    "GL_MAX_SERVER_WAIT_TIMEOUT": -1,
+    "GL_VIEWPORT_BOUNDS_RANGE": [
+      -32768,
+      32767
+    ],
+    "GL_VIEWPORT_SUBPIXEL_BITS": 0,
+    "GL_MAX_VIEWPORTS": 16
+  },
+  "size": [
+    3840,
+    2160
+  ],
+  "fxaa": true,
+  "msaa": "atlas uses FXAA, unchanged",
+  "load_s": 0.17887391601107083,
+  "triangles": 12694665,
+  "vertices": 6476014,
+  "focus": 3901,
+  "layout": "source",
+  "rows": [
+    {
+      "case": "normal",
+      "variants": {
+        "generic": {
+          "first_ms": 202.29166699573398,
+          "replay_ms": 24.776874983217567,
+          "median_ms": 19.25431250128895,
+          "p95_ms": 19.44593726511812,
+          "draw_stats": {
+            "opaque": [
+              11973008,
+              50
+            ],
+            "transparent": [
+              721657,
+              50
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR"
+        },
+        "static": {
+          "first_ms": 35.11370799969882,
+          "replay_ms": 19.239375018514693,
+          "median_ms": 19.215937485569157,
+          "p95_ms": 19.276562248705886,
+          "draw_stats": {
+            "opaque": [
+              11973008,
+              50
+            ],
+            "transparent": [
+              721657,
+              50
+            ]
+          },
+          "actual_static": true,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        },
+        "generic_repeat": {
+          "first_ms": 29.564625001512468,
+          "replay_ms": 19.090791000053287,
+          "median_ms": 19.232292004744522,
+          "p95_ms": 19.39468774071429,
+          "draw_stats": {
+            "opaque": [
+              11973008,
+              50
+            ],
+            "transparent": [
+              721657,
+              50
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        }
+      }
+    },
+    {
+      "case": "ghost_focus",
+      "variants": {
+        "generic": {
+          "first_ms": 44.46179198566824,
+          "replay_ms": 16.234207985689864,
+          "median_ms": 16.292333501041867,
+          "p95_ms": 16.337354492861778,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              12559377,
+              2
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR"
+        },
+        "static": {
+          "first_ms": 11.82754200999625,
+          "replay_ms": 11.740208021365106,
+          "median_ms": 11.849374990561046,
+          "p95_ms": 11.886416003108025,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              12559377,
+              2
+            ]
+          },
+          "actual_static": true,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        },
+        "generic_repeat": {
+          "first_ms": 36.84770897962153,
+          "replay_ms": 16.127000009873882,
+          "median_ms": 16.293645996483974,
+          "p95_ms": 16.316718742018566,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              12559377,
+              2
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        }
+      }
+    },
+    {
+      "case": "torso_close",
+      "variants": {
+        "generic": {
+          "first_ms": 28.480125009082258,
+          "replay_ms": 17.965457984246314,
+          "median_ms": 18.156978985643946,
+          "p95_ms": 18.184437503805384,
+          "draw_stats": {
+            "opaque": [
+              8792103,
+              64
+            ],
+            "transparent": [
+              517024,
+              30
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR"
+        },
+        "static": {
+          "first_ms": 18.07104199542664,
+          "replay_ms": 17.9517499927897,
+          "median_ms": 18.150707983295433,
+          "p95_ms": 18.169385257351678,
+          "draw_stats": {
+            "opaque": [
+              8792103,
+              64
+            ],
+            "transparent": [
+              517024,
+              30
+            ]
+          },
+          "actual_static": true,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        },
+        "generic_repeat": {
+          "first_ms": 41.60799999954179,
+          "replay_ms": 17.96358299907297,
+          "median_ms": 18.1698334927205,
+          "p95_ms": 18.249520995595958,
+          "draw_stats": {
+            "opaque": [
+              8792103,
+              64
+            ],
+            "transparent": [
+              517024,
+              30
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        }
+      }
+    },
+    {
+      "case": "cut_union",
+      "variants": {
+        "generic": {
+          "first_ms": 23.849292017985135,
+          "replay_ms": 13.834332989063114,
+          "median_ms": 14.102229004492983,
+          "p95_ms": 14.148541013128124,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              9844832,
+              64
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR"
+        },
+        "static": {
+          "first_ms": 10.555042012128979,
+          "replay_ms": 10.295334010152146,
+          "median_ms": 10.582520990283228,
+          "p95_ms": 10.60939548915485,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              9844832,
+              64
+            ]
+          },
+          "actual_static": true,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        },
+        "generic_repeat": {
+          "first_ms": 22.414958977606148,
+          "replay_ms": 17.476541979704052,
+          "median_ms": 14.112165998085402,
+          "p95_ms": 14.139968749077525,
+          "draw_stats": {
+            "opaque": [
+              135288,
+              1
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              9844832,
+              64
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        }
+      }
+    },
+    {
+      "case": "state_stress",
+      "variants": {
+        "generic": {
+          "first_ms": 34.843375004129484,
+          "replay_ms": 15.012124989880249,
+          "median_ms": 15.254625002853572,
+          "p95_ms": 15.289292234228924,
+          "draw_stats": {
+            "opaque": [
+              0,
+              0
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              10838386,
+              64
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR"
+        },
+        "static": {
+          "first_ms": 11.349832988344133,
+          "replay_ms": 11.163916991790757,
+          "median_ms": 11.368979496182874,
+          "p95_ms": 11.388687511498574,
+          "draw_stats": {
+            "opaque": [
+              0,
+              0
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              10838386,
+              64
+            ]
+          },
+          "actual_static": true,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 1,
+            "changed_pixels": 3,
+            "mean_rgb": 1.2056327160493827e-07,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        },
+        "generic_repeat": {
+          "first_ms": 21.44704101374373,
+          "replay_ms": 15.009916998678818,
+          "median_ms": 15.253895995556377,
+          "p95_ms": 15.281312509614509,
+          "draw_stats": {
+            "opaque": [
+              0,
+              0
+            ],
+            "mask": [
+              135288,
+              1
+            ],
+            "transparent": [
+              10838386,
+              64
+            ]
+          },
+          "actual_static": false,
+          "gl_error": "GL_NO_ERROR",
+          "comparison": {
+            "max_rgb": 0,
+            "changed_pixels": 0,
+            "mean_rgb": 0.0,
+            "ids_exact": true,
+            "depth_exact": true
+          }
+        }
+      }
+    }
+  ],
+  "source_sha256": {
+    "app/renderer.py": "68a97ae0a314433bdbaae2ffd0069bb1e2a686eca8d0a7840f7b0c71ced99486",
+    "app/shaders.py": "86d443b518b1c228b3fa1035c8173450bebb18ec47dbaad8e9ce7b8db896209f",
+    "logs/atlas_probe.py": "2716055d6a7eef66c2d81241623f96935d8f42334722551bc396c7ce3a81c985"
+  },
+  "note": "Current production renderer; static transparent interface versus its generic fallback. Standalone offscreen, no GUI overlays.",
+  "settings": {
+    "color_mode": 0,
+    "ssao": true,
+    "ssao_strength": 1.0,
+    "fxaa": true,
+    "render_scale": 1.0,
+    "fast_renderer": true,
+    "dark_background": true,
+    "custom_background": true,
+    "bg_top": "#2a3138",
+    "bg_bottom": "#1d2227",
+    "selection_color": "#ffffff",
+    "hover_color": "#ffd966",
+    "ui_scale": 1.0,
+    "details_scale": 1.0,
+    "label_size": 8.6,
+    "max_landmarks": 60,
+    "show_gizmo": false,
+    "show_hover_tooltip": true,
+    "hover_outline": true,
+    "show_perf": true,
+    "show_status_bar": false,
+    "ghost_alpha": 0.1,
+    "xray_on_search": true,
+    "show_landmarks": true,
+    "show_structure_labels": false,
+    "section_labels": true,
+    "max_section_labels": 22,
+    "fov": 32.0,
+    "orbit_sensitivity": 0.35,
+    "pan_sensitivity": 1.0,
+    "zoom_sensitivity": 1.0,
+    "invert_orbit_x": false,
+    "invert_orbit_y": false,
+    "invert_zoom": false,
+    "zoom_to_cursor": true,
+    "orbit_around_cursor": false,
+    "orbit_button": "Left",
+    "pan_button": "Right",
+    "key_orbit_step": 15.0,
+    "camera_duration": 0.55,
+    "auto_rotate_speed": 20.0,
+    "trackpad_mode": "Auto",
+    "trackpad_swipe": "Orbit",
+    "trackpad_swipe_sensitivity": 1.0,
+    "trackpad_pinch_sensitivity": 1.0,
+    "trackpad_invert": false,
+    "click_action": "Select",
+    "double_click_action": "Focus",
+    "select_both_sides": false,
+    "restore_session": true,
+    "review_shot_folder": "",
+    "bg_spot": "#3d4750",
+    "bg_spot_strength": 1.0
+  }
+}

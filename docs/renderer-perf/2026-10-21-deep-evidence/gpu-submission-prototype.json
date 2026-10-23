@@ -1,0 +1,2610 @@
+{
+  "dataset": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\app\\anatomy",
+  "counts": {
+    "vertices": 45714588,
+    "triangles": 91187044
+  },
+  "quality": {
+    "color_mode": 0,
+    "ssao": true,
+    "ssao_strength": 1.0,
+    "fxaa": true,
+    "render_scale": 1.0,
+    "fast_renderer": true,
+    "dark_background": true,
+    "custom_background": false,
+    "bg_top": "#1d2127",
+    "bg_bottom": "#090a0d",
+    "selection_color": "#4dc7ff",
+    "hover_color": "#ffd966",
+    "ui_scale": 1.0,
+    "details_scale": 1.0,
+    "label_size": 8.6,
+    "max_landmarks": 60,
+    "show_gizmo": false,
+    "show_hover_tooltip": true,
+    "hover_outline": true,
+    "show_perf": true,
+    "show_status_bar": false,
+    "ghost_alpha": 0.1,
+    "xray_on_search": true,
+    "show_landmarks": true,
+    "show_structure_labels": false,
+    "section_labels": true,
+    "max_section_labels": 22,
+    "fov": 32.0,
+    "orbit_sensitivity": 0.35,
+    "pan_sensitivity": 1.0,
+    "zoom_sensitivity": 1.0,
+    "invert_orbit_x": false,
+    "invert_orbit_y": false,
+    "invert_zoom": false,
+    "zoom_to_cursor": true,
+    "orbit_around_cursor": false,
+    "orbit_button": "Left",
+    "pan_button": "Right",
+    "key_orbit_step": 15.0,
+    "camera_duration": 0.55,
+    "auto_rotate_speed": 20.0,
+    "trackpad_mode": "Auto",
+    "trackpad_swipe": "Orbit",
+    "trackpad_swipe_sensitivity": 1.0,
+    "trackpad_pinch_sensitivity": 1.0,
+    "trackpad_invert": false,
+    "click_action": "Select",
+    "double_click_action": "Focus",
+    "select_both_sides": false,
+    "restore_session": true,
+    "review_shot_folder": ""
+  },
+  "commit": "594d09796f74228e54dcbcb313c616bc210c4df1",
+  "gl": {
+    "GL_RENDERER": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+    "GL_VERSION": "4.3.0 NVIDIA 616.92",
+    "GL_VENDOR": "NVIDIA Corporation"
+  },
+  "context_version_code": 430,
+  "has_ARB_indirect_parameters": true,
+  "requested_mode": "coalesced",
+  "profiles": [
+    {
+      "variant": "baseline",
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "still",
+      "submit_ms": 0.4975000047124922,
+      "wall_ms": 5.216549994656816,
+      "wall_p95_ms": 5.822055015596561,
+      "samples": [
+        {
+          "submit_ms": 0.520200002938509,
+          "wall_ms": 5.831899994518608
+        },
+        {
+          "submit_ms": 0.4794999840669334,
+          "wall_ms": 5.329499952495098
+        },
+        {
+          "submit_ms": 0.4532000166364014,
+          "wall_ms": 5.262600025162101
+        },
+        {
+          "submit_ms": 0.4412999842315912,
+          "wall_ms": 5.219799990300089
+        },
+        {
+          "submit_ms": 0.3782000276260078,
+          "wall_ms": 5.2022000309079885
+        },
+        {
+          "submit_ms": 0.5258999881334603,
+          "wall_ms": 5.374400003347546
+        },
+        {
+          "submit_ms": 0.5251000402495265,
+          "wall_ms": 5.3471000283025205
+        },
+        {
+          "submit_ms": 0.5265999934636056,
+          "wall_ms": 5.364699987694621
+        },
+        {
+          "submit_ms": 0.5388999707065523,
+          "wall_ms": 5.340999981854111
+        },
+        {
+          "submit_ms": 0.48969994531944394,
+          "wall_ms": 5.218299978878349
+        },
+        {
+          "submit_ms": 0.5796000477857888,
+          "wall_ms": 5.574400012847036
+        },
+        {
+          "submit_ms": 0.5130000063218176,
+          "wall_ms": 5.237900011707097
+        },
+        {
+          "submit_ms": 0.47019997145980597,
+          "wall_ms": 5.168300005607307
+        },
+        {
+          "submit_ms": 0.45870000030845404,
+          "wall_ms": 5.1382000092417
+        },
+        {
+          "submit_ms": 0.4653999931178987,
+          "wall_ms": 5.156099970918149
+        },
+        {
+          "submit_ms": 0.5321999778971076,
+          "wall_ms": 5.214800010435283
+        },
+        {
+          "submit_ms": 0.443600001744926,
+          "wall_ms": 5.124299961607903
+        },
+        {
+          "submit_ms": 0.49619999481365085,
+          "wall_ms": 5.211699986830354
+        },
+        {
+          "submit_ms": 0.49810000928118825,
+          "wall_ms": 5.21980004850775
+        },
+        {
+          "submit_ms": 0.4841000190936029,
+          "wall_ms": 5.814000032842159
+        },
+        {
+          "submit_ms": 0.501300033647567,
+          "wall_ms": 6.812300009187311
+        },
+        {
+          "submit_ms": 0.5237000295892358,
+          "wall_ms": 5.267300002742559
+        },
+        {
+          "submit_ms": 0.540299981366843,
+          "wall_ms": 5.200999963562936
+        },
+        {
+          "submit_ms": 0.4868999822065234,
+          "wall_ms": 5.18859998555854
+        },
+        {
+          "submit_ms": 0.5130999488756061,
+          "wall_ms": 5.224699969403446
+        },
+        {
+          "submit_ms": 0.4969000001437962,
+          "wall_ms": 5.2090000244788826
+        },
+        {
+          "submit_ms": 0.47509995056316257,
+          "wall_ms": 5.1371000008657575
+        },
+        {
+          "submit_ms": 0.5107999895699322,
+          "wall_ms": 5.17680001212284
+        },
+        {
+          "submit_ms": 0.5033000488765538,
+          "wall_ms": 5.15450001694262
+        },
+        {
+          "submit_ms": 0.5237000295892358,
+          "wall_ms": 5.160600005183369
+        },
+        {
+          "submit_ms": 0.48260000767186284,
+          "wall_ms": 5.1432999898679554
+        },
+        {
+          "submit_ms": 0.49380003474652767,
+          "wall_ms": 5.176400009077042
+        }
+      ],
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.166,
+          "blur_fbo": 0.282,
+          "gbuffer": 3.8,
+          "hdr_fbo": 0.147,
+          "ldr_fbo": 0.063,
+          "start": 0.0,
+          "target": 0.098
+        },
+        "gpu_total_ms": 4.556,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 19662899.0,
+        "tris_by_pass": {
+          "gbuffer": 18735288.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 595.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          18735288,
+          595
+        ],
+        "covered": [
+          90259433,
+          0,
+          18735288,
+          23730,
+          5377
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044,
+      "paths": {
+        "baseline": 32
+      }
+    },
+    {
+      "variant": "baseline",
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "orbit",
+      "submit_ms": 3.877799987094477,
+      "wall_ms": 8.177550014806911,
+      "wall_p95_ms": 9.857004974037409,
+      "samples": [
+        {
+          "submit_ms": 4.493199987336993,
+          "wall_ms": 9.230499970726669
+        },
+        {
+          "submit_ms": 4.184799967333674,
+          "wall_ms": 8.915700018405914
+        },
+        {
+          "submit_ms": 4.020499996840954,
+          "wall_ms": 8.702800027094781
+        },
+        {
+          "submit_ms": 4.0766000165604055,
+          "wall_ms": 8.841100032441318
+        },
+        {
+          "submit_ms": 4.1603000136092305,
+          "wall_ms": 8.92079999903217
+        },
+        {
+          "submit_ms": 4.141299985349178,
+          "wall_ms": 8.318900014273822
+        },
+        {
+          "submit_ms": 3.73960001161322,
+          "wall_ms": 7.877900032326579
+        },
+        {
+          "submit_ms": 3.647400008048862,
+          "wall_ms": 7.8106000437401235
+        },
+        {
+          "submit_ms": 3.714999998919666,
+          "wall_ms": 7.922700024209917
+        },
+        {
+          "submit_ms": 3.867899999022484,
+          "wall_ms": 8.025299990549684
+        },
+        {
+          "submit_ms": 3.7134999874979258,
+          "wall_ms": 7.890800014138222
+        },
+        {
+          "submit_ms": 3.8158000097610056,
+          "wall_ms": 8.007800031919032
+        },
+        {
+          "submit_ms": 4.331599979195744,
+          "wall_ms": 8.522499992977828
+        },
+        {
+          "submit_ms": 3.9183999761007726,
+          "wall_ms": 8.092999982181937
+        },
+        {
+          "submit_ms": 3.8182000280357897,
+          "wall_ms": 7.961300027091056
+        },
+        {
+          "submit_ms": 3.668599994853139,
+          "wall_ms": 7.847800035960972
+        },
+        {
+          "submit_ms": 3.8218999980017543,
+          "wall_ms": 8.027600008063018
+        },
+        {
+          "submit_ms": 3.7828999920748174,
+          "wall_ms": 8.015899977181107
+        },
+        {
+          "submit_ms": 3.83450003573671,
+          "wall_ms": 8.230700041167438
+        },
+        {
+          "submit_ms": 3.882499993778765,
+          "wall_ms": 8.274100022390485
+        },
+        {
+          "submit_ms": 3.8699000142514706,
+          "wall_ms": 8.04370001424104
+        },
+        {
+          "submit_ms": 3.699699998833239,
+          "wall_ms": 7.808500027749687
+        },
+        {
+          "submit_ms": 3.5939000081270933,
+          "wall_ms": 7.855900039430708
+        },
+        {
+          "submit_ms": 3.7087000091560185,
+          "wall_ms": 7.908500032499433
+        },
+        {
+          "submit_ms": 3.8730999804101884,
+          "wall_ms": 8.124399988446385
+        },
+        {
+          "submit_ms": 4.342900007031858,
+          "wall_ms": 8.55319999391213
+        },
+        {
+          "submit_ms": 4.550599958747625,
+          "wall_ms": 8.773299981839955
+        },
+        {
+          "submit_ms": 5.496199999470264,
+          "wall_ms": 9.78009996470064
+        },
+        {
+          "submit_ms": 5.619500007014722,
+          "wall_ms": 9.950999985449016
+        },
+        {
+          "submit_ms": 6.104599975515157,
+          "wall_ms": 10.43029996799305
+        },
+        {
+          "submit_ms": 4.466600017622113,
+          "wall_ms": 8.762700017541647
+        },
+        {
+          "submit_ms": 4.253799968864769,
+          "wall_ms": 8.598099986556917
+        }
+      ],
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.138,
+          "blur_fbo": 0.254,
+          "gbuffer": 3.487,
+          "hdr_fbo": 0.136,
+          "ldr_fbo": 0.056,
+          "occ_fbo": 2.303,
+          "occ_small": 0.899,
+          "start": 0.001,
+          "target": 0.089
+        },
+        "gpu_total_ms": 7.362,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "occ_fbo": 1.0,
+          "occ_small": 2.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 20212904.0,
+        "tris_by_pass": {
+          "gbuffer": 19285293.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 654.0,
+          "hdr_fbo": 1.0,
+          "occ_fbo": 654.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 1.0,
+        "readback_ms": 2.772,
+        "readback_bytes": 95832.0,
+        "readbacks_by_pass": {
+          "occ_small": 1.0
+        },
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          38610561,
+          1340
+        ],
+        "covered": [
+          90259433,
+          19291142,
+          19319419,
+          23730,
+          5470
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044,
+      "paths": {
+        "baseline": 32
+      }
+    },
+    {
+      "variant": "coalesced",
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "still",
+      "submit_ms": 0.3557500021997839,
+      "wall_ms": 5.093600018881261,
+      "wall_p95_ms": 5.343270010780543,
+      "samples": [
+        {
+          "submit_ms": 0.3486999776214361,
+          "wall_ms": 5.105299991555512
+        },
+        {
+          "submit_ms": 0.2919000107795,
+          "wall_ms": 4.994799965061247
+        },
+        {
+          "submit_ms": 0.3665999975055456,
+          "wall_ms": 5.140100023709238
+        },
+        {
+          "submit_ms": 0.325599976349622,
+          "wall_ms": 5.060399998910725
+        },
+        {
+          "submit_ms": 0.3465000190772116,
+          "wall_ms": 5.071500025223941
+        },
+        {
+          "submit_ms": 0.3540999605320394,
+          "wall_ms": 5.061199946794659
+        },
+        {
+          "submit_ms": 0.341000035405159,
+          "wall_ms": 5.114700004924089
+        },
+        {
+          "submit_ms": 0.35440002102404833,
+          "wall_ms": 5.114900006446987
+        },
+        {
+          "submit_ms": 0.3538000164553523,
+          "wall_ms": 5.099500005599111
+        },
+        {
+          "submit_ms": 0.3360999980941415,
+          "wall_ms": 5.087700032163411
+        },
+        {
+          "submit_ms": 0.37590001011267304,
+          "wall_ms": 5.153900012373924
+        },
+        {
+          "submit_ms": 0.4057000041939318,
+          "wall_ms": 5.1651999820023775
+        },
+        {
+          "submit_ms": 0.4034999874420464,
+          "wall_ms": 5.181799991987646
+        },
+        {
+          "submit_ms": 0.34389999927952886,
+          "wall_ms": 5.112599988933653
+        },
+        {
+          "submit_ms": 0.41560002136975527,
+          "wall_ms": 5.1862000254914165
+        },
+        {
+          "submit_ms": 0.40149997221305966,
+          "wall_ms": 5.182099994271994
+        },
+        {
+          "submit_ms": 0.4324999754317105,
+          "wall_ms": 5.522899969946593
+        },
+        {
+          "submit_ms": 0.8293999708257616,
+          "wall_ms": 5.630499974358827
+        },
+        {
+          "submit_ms": 0.3779999678954482,
+          "wall_ms": 5.166199989616871
+        },
+        {
+          "submit_ms": 0.3780000261031091,
+          "wall_ms": 5.196300044190139
+        },
+        {
+          "submit_ms": 0.361100013833493,
+          "wall_ms": 5.1235000137239695
+        },
+        {
+          "submit_ms": 0.36559998989105225,
+          "wall_ms": 4.688699962571263
+        },
+        {
+          "submit_ms": 0.46449998626485467,
+          "wall_ms": 4.760699986945838
+        },
+        {
+          "submit_ms": 0.3437999985180795,
+          "wall_ms": 4.684499988798052
+        },
+        {
+          "submit_ms": 0.48990000505000353,
+          "wall_ms": 4.781499970704317
+        },
+        {
+          "submit_ms": 0.35669998032972217,
+          "wall_ms": 4.62689995765686
+        },
+        {
+          "submit_ms": 0.33350003650411963,
+          "wall_ms": 4.5977000263519585
+        },
+        {
+          "submit_ms": 0.3370000049471855,
+          "wall_ms": 4.640099999960512
+        },
+        {
+          "submit_ms": 0.41660002898424864,
+          "wall_ms": 4.673300019931048
+        },
+        {
+          "submit_ms": 0.3548000240698457,
+          "wall_ms": 4.634600016288459
+        },
+        {
+          "submit_ms": 0.33950002398341894,
+          "wall_ms": 4.573300015181303
+        },
+        {
+          "submit_ms": 0.31869998201727867,
+          "wall_ms": 4.584199981763959
+        }
+      ],
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.148,
+          "blur_fbo": 0.254,
+          "gbuffer": 0.024,
+          "gpu_draw:gbuffer": 3.402,
+          "hdr_fbo": 0.134,
+          "ldr_fbo": 0.057,
+          "start": 0.001,
+          "target": 0.089
+        },
+        "gpu_total_ms": 4.108,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gpu_draw:gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gpu_draw:gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 927611.0,
+        "tris_by_pass": {
+          "gpu_draw:gbuffer": 0.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gpu_draw:gbuffer": 23958.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "gpu_submit": {
+          "path": "gpu cached",
+          "mode": "coalesced",
+          "compute_dispatches": 0
+        },
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044,
+      "paths": {
+        "gpu cached": 32
+      },
+      "diagnostic_after_timing": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      },
+      "gpu_submit_status": {
+        "path": "gpu cached",
+        "mode": "coalesced",
+        "compute_dispatches": 0
+      },
+      "probe_geometry_counters_complete": false,
+      "probe_geometry_note": "GPU commands are not counted by GlProbe; use diagnostic. Native compact draws bypass its draw wrappers; GPU elapsed queries still cover them."
+    },
+    {
+      "variant": "coalesced",
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "orbit",
+      "submit_ms": 0.9841500141192228,
+      "wall_ms": 7.820150029147044,
+      "wall_p95_ms": 8.000124979298562,
+      "samples": [
+        {
+          "submit_ms": 1.0652999626472592,
+          "wall_ms": 7.924899982754141
+        },
+        {
+          "submit_ms": 1.049000013154,
+          "wall_ms": 7.936500012874603
+        },
+        {
+          "submit_ms": 0.9932999964803457,
+          "wall_ms": 7.91619997471571
+        },
+        {
+          "submit_ms": 0.9654000168666244,
+          "wall_ms": 7.842400053050369
+        },
+        {
+          "submit_ms": 0.9628999978303909,
+          "wall_ms": 7.831200025975704
+        },
+        {
+          "submit_ms": 0.9732000180520117,
+          "wall_ms": 7.789499999489635
+        },
+        {
+          "submit_ms": 0.976799987256527,
+          "wall_ms": 7.802799984347075
+        },
+        {
+          "submit_ms": 1.0041000205092132,
+          "wall_ms": 7.794099976308644
+        },
+        {
+          "submit_ms": 0.9722000104375184,
+          "wall_ms": 7.77989998459816
+        },
+        {
+          "submit_ms": 1.046899997163564,
+          "wall_ms": 7.840300037059933
+        },
+        {
+          "submit_ms": 0.9736000210978091,
+          "wall_ms": 7.727199990767986
+        },
+        {
+          "submit_ms": 0.9669000282883644,
+          "wall_ms": 7.789400056935847
+        },
+        {
+          "submit_ms": 0.9517999715171754,
+          "wall_ms": 7.763799978420138
+        },
+        {
+          "submit_ms": 1.117900013923645,
+          "wall_ms": 7.990899961441755
+        },
+        {
+          "submit_ms": 0.9857999975793064,
+          "wall_ms": 7.798600010573864
+        },
+        {
+          "submit_ms": 1.0473000002093613,
+          "wall_ms": 7.80510000186041
+        },
+        {
+          "submit_ms": 0.9519000304862857,
+          "wall_ms": 8.38290003594011
+        },
+        {
+          "submit_ms": 1.054599997587502,
+          "wall_ms": 7.9889000044204295
+        },
+        {
+          "submit_ms": 0.9825000306591392,
+          "wall_ms": 7.896299997810274
+        },
+        {
+          "submit_ms": 0.9868000051937997,
+          "wall_ms": 7.841199985705316
+        },
+        {
+          "submit_ms": 0.9722000104375184,
+          "wall_ms": 7.8091000323183835
+        },
+        {
+          "submit_ms": 0.9993999847210944,
+          "wall_ms": 7.725900039076805
+        },
+        {
+          "submit_ms": 0.9364000288769603,
+          "wall_ms": 7.6923000160604715
+        },
+        {
+          "submit_ms": 1.0477000032551587,
+          "wall_ms": 7.910599990282208
+        },
+        {
+          "submit_ms": 1.032999949529767,
+          "wall_ms": 7.887199986726046
+        },
+        {
+          "submit_ms": 0.972700014244765,
+          "wall_ms": 7.7883999911136925
+        },
+        {
+          "submit_ms": 0.986300001386553,
+          "wall_ms": 7.7757000108249485
+        },
+        {
+          "submit_ms": 0.985999999102205,
+          "wall_ms": 7.793600030709058
+        },
+        {
+          "submit_ms": 0.9438000270165503,
+          "wall_ms": 7.767600007355213
+        },
+        {
+          "submit_ms": 0.9690999868325889,
+          "wall_ms": 7.836699951440096
+        },
+        {
+          "submit_ms": 0.957900017965585,
+          "wall_ms": 7.91919999755919
+        },
+        {
+          "submit_ms": 1.046599994879216,
+          "wall_ms": 8.011400001123548
+        }
+      ],
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.134,
+          "blur_fbo": 0.251,
+          "gbuffer": 0.033,
+          "gpu_box_test:occ_fbo": 0.001,
+          "gpu_box_test:occ_small": 0.305,
+          "gpu_commands:gbuffer": 0.041,
+          "gpu_draw:gbuffer": 3.538,
+          "gpu_draw:occ_fbo": 2.293,
+          "hdr_fbo": 0.134,
+          "ldr_fbo": 0.056,
+          "occ_fbo": 0.005,
+          "occ_small": 0.013,
+          "start": 0.001,
+          "target": 0.088
+        },
+        "gpu_total_ms": 6.904,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gpu_box_test:occ_small": 2.0,
+          "gpu_draw:gbuffer": 1.0,
+          "gpu_draw:occ_fbo": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gpu_draw:gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 927611.0,
+        "tris_by_pass": {
+          "gpu_draw:gbuffer": 0.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gpu_draw:gbuffer": 23958.0,
+          "gpu_draw:occ_fbo": 23958.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "gpu_submit": {
+          "path": "gpu current boxes",
+          "mode": "coalesced",
+          "candidates": 23730,
+          "near_candidates": 0,
+          "candidate_triangles": 90259433,
+          "compute_dispatches": 4,
+          "box_tests": 1,
+          "final": false
+        },
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044,
+      "paths": {
+        "gpu current boxes": 32
+      },
+      "diagnostic_after_timing": {
+        "active": true,
+        "selected_pieces": 5470,
+        "selected_triangles": 19319419,
+        "nonzero_draws": 673,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      },
+      "gpu_submit_status": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "probe_geometry_counters_complete": false,
+      "probe_geometry_note": "GPU commands are not counted by GlProbe; use diagnostic. Native compact draws bypass its draw wrappers; GPU elapsed queries still cover them."
+    }
+  ],
+  "replay": [
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "00_cold_all"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 15.345899970270693,
+      "first_frame_wall_ms": 16.17169997189194,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "01_same_refine"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.4928000271320343,
+      "first_frame_wall_ms": 5.086500023026019,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "02_same_final"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.4876000457443297,
+      "first_frame_wall_ms": 4.822199989575893,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "03_orbit_first",
+        "yaw": -0.017453292519943295
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.449600004591048,
+      "first_frame_wall_ms": 9.264899999834597,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "04_orbit_next",
+        "yaw": -0.03490658503988659
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.385199979878962,
+      "first_frame_wall_ms": 9.192599973175675,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "05_camera_jump_first",
+        "yaw": 2.6,
+        "pitch": 0.22
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.516699991654605,
+      "first_frame_wall_ms": 9.835400036536157,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "06_camera_jump_replay",
+        "yaw": 2.6,
+        "pitch": 0.22
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.443200014065951,
+      "first_frame_wall_ms": 8.562900009565055,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "07_near_eye_first",
+        "yaw": 0.4,
+        "distance": 0.01
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.6348000024445355,
+      "first_frame_wall_ms": 4.9727000296115875,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "08_near_eye_replay",
+        "yaw": 0.4,
+        "distance": 0.01
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.44319999869912863,
+      "first_frame_wall_ms": 4.87139995675534,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "09_hide_first",
+        "state": "hidden"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 9.924500016495585,
+      "first_frame_wall_ms": 10.819799965247512,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "10_show_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.442400007974356,
+      "first_frame_wall_ms": 9.272600000258535,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "11_show_replay"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 3.927100042346865,
+      "first_frame_wall_ms": 8.917000028304756,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "12_ghost_first",
+        "state": "ghost_focus"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.9897000272758305,
+      "first_frame_wall_ms": 12.766100000590086,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "13_ghost_off_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.639400037471205,
+      "first_frame_wall_ms": 5.574300012085587,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "14_opacity_first",
+        "state": "opacity"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 3.416899999137968,
+      "first_frame_wall_ms": 12.005599972326308,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "15_opacity_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 8.804800047073513,
+      "first_frame_wall_ms": 9.6925999969244,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "16_clip_first",
+        "clip": true
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.226099990773946,
+      "first_frame_wall_ms": 8.364000008441508,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "17_clip_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.149799991864711,
+      "first_frame_wall_ms": 9.097700007259846,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "18_selection_first",
+        "state": "selected"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.43739996990189,
+      "first_frame_wall_ms": 10.427000001072884,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "19_hover_first",
+        "state": "selected",
+        "hover": true
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.5073999636806548,
+      "first_frame_wall_ms": 7.781699998304248,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "20_resize_odd_first",
+        "odd": true
+      },
+      "size": [
+        3839,
+        2159
+      ],
+      "first_frame_submit_ms": 14.853400003630668,
+      "first_frame_wall_ms": 20.99750004708767,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "21_resize_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 15.298200014512986,
+      "first_frame_wall_ms": 21.3901000097394,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "22_occlusion_off",
+        "occlusion": false
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.6077000289224088,
+      "first_frame_wall_ms": 15.493700047954917,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "23_occlusion_on_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 4.371199989691377,
+      "first_frame_wall_ms": 9.139000030700117,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "baseline",
+      "case": {
+        "name": "24_all_final_replay"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.46259997179731727,
+      "first_frame_wall_ms": 5.390400008764118,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "00_cold_all"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1468000011518598,
+      "first_frame_wall_ms": 16.160300001502037,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "01_same_refine"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.8070999756455421,
+      "first_frame_wall_ms": 17.138099996373057,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": true
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "02_same_final"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.38570002652704716,
+      "first_frame_wall_ms": 4.6236999914981425,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu cached",
+        "mode": "coalesced",
+        "compute_dispatches": 0
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "03_orbit_first",
+        "yaw": -0.017453292519943295
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1425999691709876,
+      "first_frame_wall_ms": 8.364500012248755,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5448,
+        "selected_triangles": 19014786,
+        "nonzero_draws": 624,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "04_orbit_next",
+        "yaw": -0.03490658503988659
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.2617000029422343,
+      "first_frame_wall_ms": 9.14149999152869,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5421,
+        "selected_triangles": 18910621,
+        "nonzero_draws": 607,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "05_camera_jump_first",
+        "yaw": 2.6,
+        "pitch": 0.22
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1022999533452094,
+      "first_frame_wall_ms": 9.50749998446554,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 6057,
+        "selected_triangles": 21791048,
+        "nonzero_draws": 765,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "06_camera_jump_replay",
+        "yaw": 2.6,
+        "pitch": 0.22
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.7716999971307814,
+      "first_frame_wall_ms": 8.346299990080297,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": true
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 4045,
+        "selected_triangles": 14344247,
+        "nonzero_draws": 620,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "07_near_eye_first",
+        "yaw": 0.4,
+        "distance": 0.01
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.6132999551482499,
+      "first_frame_wall_ms": 4.90409997291863,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline full lists",
+        "reason": "no eligible covered call"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline full lists",
+          "reason": "no eligible covered call"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "08_near_eye_replay",
+        "yaw": 0.4,
+        "distance": 0.01
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.678999989759177,
+      "first_frame_wall_ms": 5.187999980989844,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline full lists",
+        "reason": "no eligible covered call"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline full lists",
+          "reason": "no eligible covered call"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "09_hide_first",
+        "state": "hidden"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 17.768300021998584,
+      "first_frame_wall_ms": 18.684700015001,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline",
+        "reason": "requires all nonempty structures visible, non-ghosted, unit opacity"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline",
+          "reason": "requires all nonempty structures visible, non-ghosted, unit opacity"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "10_show_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1622000019997358,
+      "first_frame_wall_ms": 17.655199975706637,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "11_show_replay"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.7735000108368695,
+      "first_frame_wall_ms": 19.24450002843514,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": true
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "12_ghost_first",
+        "state": "ghost_focus"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.6178999901749194,
+      "first_frame_wall_ms": 12.010999955236912,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline full lists",
+        "reason": "no eligible covered call"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline full lists",
+          "reason": "no eligible covered call"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "13_ghost_off_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.0543999960646033,
+      "first_frame_wall_ms": 17.726599995512515,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "14_opacity_first",
+        "state": "opacity"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 9.185000031720847,
+      "first_frame_wall_ms": 14.773400034755468,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline",
+        "reason": "requires all nonempty structures visible, non-ghosted, unit opacity"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline",
+          "reason": "requires all nonempty structures visible, non-ghosted, unit opacity"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "15_opacity_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1030000168830156,
+      "first_frame_wall_ms": 17.63240003492683,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "16_clip_first",
+        "clip": true
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 26.58900001551956,
+      "first_frame_wall_ms": 27.675700024701655,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline",
+        "reason": "active clipping uses baseline"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline",
+          "reason": "active clipping uses baseline"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "17_clip_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1882000253535807,
+      "first_frame_wall_ms": 18.06069997837767,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "18_selection_first",
+        "state": "selected"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.1110000195913017,
+      "first_frame_wall_ms": 20.9051999845542,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": true
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "19_hover_first",
+        "state": "selected",
+        "hover": true
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.4416999872773886,
+      "first_frame_wall_ms": 6.590300006791949,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu cached",
+        "mode": "coalesced",
+        "compute_dispatches": 0
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "20_resize_odd_first",
+        "odd": true
+      },
+      "size": [
+        3839,
+        2159
+      ],
+      "first_frame_submit_ms": 1.3093000161461532,
+      "first_frame_wall_ms": 20.830900000873953,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5370,
+        "selected_triangles": 18691456,
+        "nonzero_draws": 598,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "21_resize_restore_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 2.007699979003519,
+      "first_frame_wall_ms": 21.277999971061945,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "22_occlusion_off",
+        "occlusion": false
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.7731000077910721,
+      "first_frame_wall_ms": 15.534300007857382,
+      "timing_instrumented": false,
+      "path": {
+        "path": "baseline full lists",
+        "reason": "no eligible covered call"
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": false,
+        "last": {
+          "path": "baseline full lists",
+          "reason": "no eligible covered call"
+        }
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "23_occlusion_on_first"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 1.112000027205795,
+      "first_frame_wall_ms": 17.71570002892986,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": false
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 23730,
+        "selected_triangles": 90259433,
+        "nonzero_draws": 2,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    },
+    {
+      "variant": "coalesced",
+      "case": {
+        "name": "24_all_final_replay"
+      },
+      "size": [
+        3840,
+        2160
+      ],
+      "first_frame_submit_ms": 0.7255999953486025,
+      "first_frame_wall_ms": 19.17330001015216,
+      "timing_instrumented": false,
+      "path": {
+        "path": "gpu current boxes",
+        "mode": "coalesced",
+        "candidates": 23730,
+        "near_candidates": 0,
+        "candidate_triangles": 90259433,
+        "compute_dispatches": 4,
+        "box_tests": 1,
+        "final": true
+      },
+      "parity": {
+        "color_changed_pixels": 0,
+        "color_max_channel_delta": 0,
+        "color_mean_channel_delta": 0.0,
+        "id_changed_pixels": 0,
+        "raw_id_changed_pixels": 0,
+        "depth_changed_pixels": 0,
+        "depth_max_abs": 0.0,
+        "depth_max_ulps": 0,
+        "finite_depth": true,
+        "picks_equal": true,
+        "single_picks_equal": true,
+        "pick_depths_equal": true,
+        "world_equal": true,
+        "exact": true
+      },
+      "commands": {
+        "active": true,
+        "selected_pieces": 5377,
+        "selected_triangles": 18735288,
+        "nonzero_draws": 595,
+        "submitted_slots": 23958,
+        "commands_equal_cpu_oracle": true,
+        "selected_equals_current_need": true,
+        "entrypoint": "ModernGL render_indirect"
+      }
+    }
+  ],
+  "baseline_only": false,
+  "prototype_tested": true,
+  "replay_cases": [
+    "00_cold_all",
+    "01_same_refine",
+    "02_same_final",
+    "03_orbit_first",
+    "04_orbit_next",
+    "05_camera_jump_first",
+    "06_camera_jump_replay",
+    "07_near_eye_first",
+    "08_near_eye_replay",
+    "09_hide_first",
+    "10_show_first",
+    "11_show_replay",
+    "12_ghost_first",
+    "13_ghost_off_first",
+    "14_opacity_first",
+    "15_opacity_restore_first",
+    "16_clip_first",
+    "17_clip_restore_first",
+    "18_selection_first",
+    "19_hover_first",
+    "20_resize_odd_first",
+    "21_resize_restore_first",
+    "22_occlusion_off",
+    "23_occlusion_on_first",
+    "24_all_final_replay"
+  ],
+  "trace_gl": false,
+  "moderngl_version": "5.12.0",
+  "limitations": [
+    "GPU eligibility restricted to heavy all-visible unit-opacity uncut static scenes",
+    "moving cost hint/start-cost fallback and loose-seed extra test omitted inside eligibility",
+    "CPU wall/readback and GPU time overlap; do not add them",
+    "geometry counters from GlProbe incomplete for GPU submission",
+    "baseline and variant run sequentially; repeat in fresh processes for timing confidence"
+  ],
+  "load_geometry_s": 1.3564750000368804,
+  "renderer_init_s": 1.3184728000196628,
+  "pieces": 23958,
+  "active_stage": "coalesced/24_all_final_replay/complete",
+  "comparison": [
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "still",
+      "wall_ratio_baseline_over_variant": 1.0241381292837672,
+      "baseline_wall_ms": 5.216549994656816,
+      "variant_wall_ms": 5.093600018881261,
+      "variant_paths": {
+        "gpu cached": 32
+      }
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "orbit",
+      "wall_ratio_baseline_over_variant": 1.0457024461586768,
+      "baseline_wall_ms": 8.177550014806911,
+      "variant_wall_ms": 7.820150029147044,
+      "variant_paths": {
+        "gpu current boxes": 32
+      }
+    }
+  ],
+  "replay_all_exact": true,
+  "gpu_frames_executed": 99,
+  "commands_all_valid": true,
+  "prototype_unavailable": null,
+  "completed": true
+}

@@ -1,0 +1,140 @@
+{
+  "reference_revision": "594d09796f74228e54dcbcb313c616bc210c4df1",
+  "reference_sha256": {
+    "app/gpu/oit.py": "31df1f504ce5a4dd7c316812e5fd318e739096a2d2eebf45bad68fc57c99a003",
+    "app/gpu/wgsl/oit.wgsl": "cf883cafae8849beb1959533a203972995779b01d73c824f99299b0fe64343ef",
+    "app/gpu/wgsl/shading.wgsl": "f95ec34a894240c7fdb32cb093a27b95802741d05dfb127e4582c224c1b1e300",
+    "app/gpu/wgsl/vertex.wgsl": "8037747b13c209868bea368cd3655f1c932313090faf55b6df5f825797da7a20",
+    "app/gpu/wgsl/geom.wgsl": "5d13ddf33f294b0864a9908f86a73f784b3bce6cb87729a3143e0d8370926336"
+  },
+  "source_sha256": {
+    "app/gpu/oit.py": "c1aad491dd227ffea45e6432d3883328c2444d53fcddcb2246c0c71dc0699d1b",
+    "app/gpu/wgsl/oit.wgsl": "d8890337a822e2c6cd100d77ebb352b3f5ace5f273005bbae8c5d990b84d39de",
+    "app/gpu/wgsl/shading.wgsl": "1579da5cc803b1a1df57a2f8c3d4348f3cd929c34f0c39e6bb8c7cd2962ea648",
+    "app/gpu/wgsl/vertex.wgsl": "d514947c952316bc897a2b580e12561f0b61c443c8fbffe7f2543957743f4dcd",
+    "app/gpu/wgsl/geom.wgsl": "b2edc0a8f9c85d10b2e0fcd8df6c3228a74c88be8e2ac3182bdb4908706bf69f"
+  },
+  "model": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\nerv.glb",
+  "prepare_s": 7.302913399995305,
+  "requested_stage": 0,
+  "size": [
+    3840,
+    2160
+  ],
+  "samples_requested": 4,
+  "gpu": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+  "cases": [
+    "authored",
+    "stripes_off",
+    "stripes_on",
+    "custom_colour",
+    "restore_colour",
+    "hidden",
+    "hidden_stripes_off",
+    "shown",
+    "xray",
+    "ghost_zero_source",
+    "ghost_zero_alpha",
+    "selection",
+    "cut",
+    "corner",
+    "opaque_override",
+    "restore",
+    "direct_authored",
+    "direct_alpha_test_detail_nonzero",
+    "direct_features_off",
+    "direct_restore"
+  ],
+  "parity_bounce": 0.0,
+  "validation": [],
+  "direct_validation": [],
+  "exercise_checks": [],
+  "transition_timing": [],
+  "timing": [
+    {
+      "run": 0,
+      "variant": "baseline",
+      "wall_ms": 169.33804997825064,
+      "wall_p95_ms": 214.7569249937078,
+      "submit_ms": 2.5080000050365925,
+      "gpu_ms": {
+        "backdrop_ms": 0.0,
+        "vis_ms": 1.4361394875255125,
+        "geom_ms": 0.5305122936720901,
+        "ssao_ms": 1.7021674757199552,
+        "shade_ms": 1.4196735385463595,
+        "composite_ms": 0.4805998858290321,
+        "final_ms": 0.057630821427035975,
+        "caps_ms": 0.0,
+        "oit_ms": 183.37046800181088,
+        "resolve_ms": 2.0649329141669233,
+        "total_ms": 189.46904385496472
+      },
+      "oit_draws": 525,
+      "pipelines": 1
+    },
+    {
+      "run": 1,
+      "variant": "features",
+      "wall_ms": 134.7770000284072,
+      "wall_p95_ms": 152.99870001035742,
+      "submit_ms": 2.6233999815303832,
+      "gpu_ms": {
+        "backdrop_ms": 0.0,
+        "vis_ms": 1.4551782410326584,
+        "geom_ms": 0.5320559763888857,
+        "ssao_ms": 1.7093713283983347,
+        "shade_ms": 1.2977226039195064,
+        "composite_ms": 0.48471637307382043,
+        "final_ms": 0.058659943238233044,
+        "caps_ms": 0.0,
+        "oit_ms": 147.04606999289348,
+        "resolve_ms": 1.8292640194027936,
+        "total_ms": 152.5916215127553
+      },
+      "oit_draws": 525,
+      "pipelines": 1
+    },
+    {
+      "run": 2,
+      "variant": "baseline",
+      "wall_ms": 166.20425001019612,
+      "wall_p95_ms": 196.9011750043137,
+      "submit_ms": 2.5444499915465713,
+      "gpu_ms": {
+        "backdrop_ms": 0.00012864022639963386,
+        "vis_ms": 1.4417996574870964,
+        "geom_ms": 0.5387452681616667,
+        "ssao_ms": 1.6995946711919627,
+        "shade_ms": 1.2864022639963386,
+        "composite_ms": 0.48214356854582774,
+        "final_ms": 0.057630821427035975,
+        "caps_ms": 0.0,
+        "oit_ms": 184.77110278685012,
+        "resolve_ms": 1.8241184103468082,
+        "total_ms": 190.4258698589252
+      },
+      "oit_draws": 525,
+      "pipelines": 1
+    }
+  ],
+  "latency_notes": "Transition timings finish before capture/texture/pick reads with GPU queries disabled. completion_ms includes submit and the queue fence. Pipeline counts cover only the OIT draw/resolve caches. Creation-inclusive timings are separate from cached timings; driver/compiler cache coldness is uncontrolled. Variants share renderer resources; baseline initializes the renderer first. Steady GPU query timing is unchanged.",
+  "upload_s": 8.414508800022304,
+  "stage": 0,
+  "parts": 577,
+  "triangles": 40325768,
+  "distance_scale": 0.35,
+  "procedural_animation": false,
+  "timestamp_period_ns": 1.0050017687471395,
+  "exact": false,
+  "render_ok": true,
+  "visual_review_needed": false,
+  "status": "not_run",
+  "counts": {
+    "renderer_comparisons": 0,
+    "direct_comparisons": 0,
+    "exercise_checks": 0,
+    "transition_timing_samples": 0
+  },
+  "actual_samples": 4
+}

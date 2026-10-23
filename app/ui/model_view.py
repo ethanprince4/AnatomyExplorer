@@ -96,6 +96,10 @@ def make_viewport(model, state, settings, entry, parent):
             if not _wgpu_fallback_logged:
                 _wgpu_fallback_logged = True
                 _LOG.warning("wgpu renderer unavailable, using OpenGL: %s", exc)
+    if getattr(model, "_gpu_page_attempt", None) is not None:
+        # A failed wgpu start or a backend switch can leave the worker's mappings unconsumed.
+        from ..gpu.prep import discard_pages
+        discard_pages(model)
     view = ModelViewport(model, state, settings, entry, parent=parent)
     view.renderer_label, view.renderer_note = "Standard renderer", note
     return view

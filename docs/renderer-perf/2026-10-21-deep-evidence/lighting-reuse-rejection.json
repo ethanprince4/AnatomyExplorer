@@ -1,0 +1,493 @@
+{
+  "source": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\nerv.glb",
+  "source_size": 968374272,
+  "mesh_instances": 577,
+  "triangles": 40325768,
+  "seed": 20261021,
+  "size": [
+    3840,
+    2160
+  ],
+  "authored_materials": [],
+  "primitive_has_vertex_color": 0,
+  "direct_lighting_assumption": "default no-material Look: rough=.5 base=.8 metal=0 f0=.04 wrap=.02; default rig; unit source normals; both facing signs; world barycentric centroid; float64",
+  "rows": [
+    {
+      "distance_scale": 1.0,
+      "yaw": 0.2,
+      "sampled": 24000,
+      "fully_inside": 24000,
+      "geometric_candidates": 167,
+      "candidate_fraction_inside": 0.006958333333333334,
+      "candidate_area_fraction_inside": 0.0005700529505524905,
+      "inside_diameter_percentiles": [
+        0.7604462405412244,
+        0.9798281830506319,
+        1.3508845856619875,
+        7.623970216647625,
+        9.73651263089751
+      ],
+      "normal_pair_angle_percentiles_deg": [
+        6.1033276435372175,
+        13.334886983019043,
+        25.784725003530124,
+        64.27360758255989,
+        110.06882678647108
+      ],
+      "guard_sweep": [
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.006958333333333334,
+          "area_fraction_inside": 0.0005700529505524905
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.008,
+          "area_fraction_inside": 0.0013102676091582182
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.010083333333333333,
+          "area_fraction_inside": 0.007471908471312629
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.05570833333333333,
+          "area_fraction_inside": 0.004928968376781493
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.058791666666666666,
+          "area_fraction_inside": 0.007866801511745842
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.07345833333333333,
+          "area_fraction_inside": 0.061676810592626204
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.12641666666666668,
+          "area_fraction_inside": 0.01183251904373327
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.132625,
+          "area_fraction_inside": 0.01833695238934523
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.16683333333333333,
+          "area_fraction_inside": 0.14220513035824076
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.30391666666666667,
+          "area_fraction_inside": 0.0279547623015309
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.317625,
+          "area_fraction_inside": 0.0414956449312476
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.38675,
+          "area_fraction_inside": 0.2937698469327908
+        }
+      ],
+      "direct_light_centroid_error_linear_rgb": {
+        "all_inside": {
+          "count": 24000,
+          "percentiles_50_95_99_max": [
+            0.003806280957054542,
+            0.10335737428060364,
+            0.23973476722114198,
+            0.7150350451695111
+          ],
+          "both_signs_stress_max": 0.7150350451695111
+        },
+        "guarded": {
+          "count": 167,
+          "percentiles_50_95_99_max": [
+            6.037726661745069e-06,
+            7.741895696385935e-05,
+            0.0003808575452615224,
+            0.0006430744567892388
+          ],
+          "both_signs_stress_max": 0.005160119534128704
+        }
+      }
+    },
+    {
+      "distance_scale": 1.0,
+      "yaw": 0.4,
+      "sampled": 24000,
+      "fully_inside": 24000,
+      "geometric_candidates": 165,
+      "candidate_fraction_inside": 0.006875,
+      "candidate_area_fraction_inside": 0.0006775761931188622,
+      "inside_diameter_percentiles": [
+        0.7547392622853096,
+        0.9683500514508663,
+        1.3461992098191968,
+        7.666443661519667,
+        9.893261615993787
+      ],
+      "normal_pair_angle_percentiles_deg": [
+        6.1033276435372175,
+        13.334886983019043,
+        25.784725003530124,
+        64.27360758255989,
+        110.06882678647108
+      ],
+      "guard_sweep": [
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.006875,
+          "area_fraction_inside": 0.0006775761931188622
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.008041666666666667,
+          "area_fraction_inside": 0.0020632059040327187
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.01,
+          "area_fraction_inside": 0.009138319559412713
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.05529166666666667,
+          "area_fraction_inside": 0.004978183063003926
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.058625,
+          "area_fraction_inside": 0.008316457379481312
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.07358333333333333,
+          "area_fraction_inside": 0.06744223969702424
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.12591666666666668,
+          "area_fraction_inside": 0.011685906230468843
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.13245833333333334,
+          "area_fraction_inside": 0.01877732748849371
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.16679166666666667,
+          "area_fraction_inside": 0.14976834133540004
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.30254166666666665,
+          "area_fraction_inside": 0.02705523634263615
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.31766666666666665,
+          "area_fraction_inside": 0.04291246687186843
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.3864166666666667,
+          "area_fraction_inside": 0.3028121845738812
+        }
+      ],
+      "direct_light_centroid_error_linear_rgb": {
+        "all_inside": {
+          "count": 24000,
+          "percentiles_50_95_99_max": [
+            0.0037480831234629752,
+            0.1071227961010355,
+            0.24518030767168003,
+            0.7191348883837019
+          ],
+          "both_signs_stress_max": 0.7191348883837019
+        },
+        "guarded": {
+          "count": 165,
+          "percentiles_50_95_99_max": [
+            6.088524023062369e-06,
+            3.083616350481038e-05,
+            9.347784588496374e-05,
+            0.0001966990186548223
+          ],
+          "both_signs_stress_max": 0.0014857614166934189
+        }
+      }
+    },
+    {
+      "distance_scale": 0.35,
+      "yaw": 0.2,
+      "sampled": 24000,
+      "fully_inside": 22964,
+      "geometric_candidates": 15,
+      "candidate_fraction_inside": 0.0006531963072635429,
+      "candidate_area_fraction_inside": 2.5907235739249974e-05,
+      "inside_diameter_percentiles": [
+        2.0039680233276402,
+        2.5618575156825245,
+        3.500496241335032,
+        21.917542999586512,
+        31.023129073792056
+      ],
+      "normal_pair_angle_percentiles_deg": [
+        6.1033276435372175,
+        13.334886983019043,
+        25.784725003530124,
+        64.27360758255989,
+        110.06882678647108
+      ],
+      "guard_sweep": [
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.0006531963072635429,
+          "area_fraction_inside": 2.5907235739249974e-05
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.0067061487545723745,
+          "area_fraction_inside": 0.0004279324311941338
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.007533530743772862,
+          "area_fraction_inside": 0.0007547446122137991
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.012454276258491551,
+          "area_fraction_inside": 0.0004900777023818393
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.05382337571851594,
+          "area_fraction_inside": 0.003877727449103559
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.058003832085002614,
+          "area_fraction_inside": 0.00521321432746927
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.029829298031701795,
+          "area_fraction_inside": 0.0011905556713644337
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.12314927712941996,
+          "area_fraction_inside": 0.009670621055828048
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.13085699355512978,
+          "area_fraction_inside": 0.012479731707541216
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.07781745340533008,
+          "area_fraction_inside": 0.002912448411369008
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.2921093886082564,
+          "area_fraction_inside": 0.022805417936450044
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.309919874586309,
+          "area_fraction_inside": 0.029371227985928852
+        }
+      ],
+      "direct_light_centroid_error_linear_rgb": {
+        "all_inside": {
+          "count": 22964,
+          "percentiles_50_95_99_max": [
+            0.003979814494972367,
+            0.10224087637751694,
+            0.23558631360344412,
+            0.6587318507191201
+          ],
+          "both_signs_stress_max": 0.692250692969937
+        },
+        "guarded": {
+          "count": 15,
+          "percentiles_50_95_99_max": [
+            5.3130820778513055e-06,
+            4.002525739774748e-05,
+            5.78607471379221e-05,
+            6.231961957296576e-05
+          ],
+          "both_signs_stress_max": 0.0007631510846224376
+        }
+      }
+    },
+    {
+      "distance_scale": 0.35,
+      "yaw": 0.4,
+      "sampled": 24000,
+      "fully_inside": 22695,
+      "geometric_candidates": 15,
+      "candidate_fraction_inside": 0.0006609385327164573,
+      "candidate_area_fraction_inside": 2.6632526269696385e-05,
+      "inside_diameter_percentiles": [
+        1.9875049238234312,
+        2.5560559570094905,
+        3.5203820750568777,
+        22.09107508942981,
+        31.350221641114164
+      ],
+      "normal_pair_angle_percentiles_deg": [
+        6.1033276435372175,
+        13.334886983019043,
+        25.784725003530124,
+        64.27360758255989,
+        110.06882678647108
+      ],
+      "guard_sweep": [
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.0006609385327164573,
+          "area_fraction_inside": 2.6632526269696385e-05
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.006653447896012338,
+          "area_fraction_inside": 0.0005101826053443122
+        },
+        {
+          "normal_degrees": 1,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.007182198722185503,
+          "area_fraction_inside": 0.0006750013249288806
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.012381581846221635,
+          "area_fraction_inside": 0.0004597535677216941
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.05327164573694646,
+          "area_fraction_inside": 0.0039372025831185715
+        },
+        {
+          "normal_degrees": 3,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.056752588675919806,
+          "area_fraction_inside": 0.0050045190715944585
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.029742233972240583,
+          "area_fraction_inside": 0.0010961787906552298
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.12161269001982816,
+          "area_fraction_inside": 0.009503786395453951
+        },
+        {
+          "normal_degrees": 5,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.12831020048468825,
+          "area_fraction_inside": 0.011804992440946072
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 2,
+          "triangle_fraction_inside": 0.08006168759638686,
+          "area_fraction_inside": 0.0028505240422774425
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 4,
+          "triangle_fraction_inside": 0.2912095175148711,
+          "area_fraction_inside": 0.02218573340256442
+        },
+        {
+          "normal_degrees": 10,
+          "diameter_pixels": 8,
+          "triangle_fraction_inside": 0.3070279797312183,
+          "area_fraction_inside": 0.0274874274558518
+        }
+      ],
+      "direct_light_centroid_error_linear_rgb": {
+        "all_inside": {
+          "count": 22695,
+          "percentiles_50_95_99_max": [
+            0.003995831176908493,
+            0.10516101515738653,
+            0.2398199892302336,
+            0.6592011474776952
+          ],
+          "both_signs_stress_max": 0.686957905877645
+        },
+        "guarded": {
+          "count": 15,
+          "percentiles_50_95_99_max": [
+            2.8477076825517145e-06,
+            2.998665967610669e-05,
+            3.412509100876981e-05,
+            3.5159698841935594e-05
+          ],
+          "both_signs_stress_max": 3.5159698841935594e-05
+        }
+      }
+    }
+  ],
+  "limitations": "source geometry sample; no compressed decoding, depth occlusion, material eligibility, raster quad cost, MSAA or radiance error; not image quality evidence"
+}

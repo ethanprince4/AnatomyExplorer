@@ -30,12 +30,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mmap
 import os
 import time
 from pathlib import Path
 
 import numpy as np
 
+from app.load_control import LoadCancelled, checkpoint
 from app.viewer import prepared_cache as _prep
 
 from . import cluster_cache
@@ -101,6 +103,22 @@ def make_key(model, page_bytes, max_pages=None, cluster_order=False, compress=Fa
 
 
 # ---------------------------------------------------------------------------------------------------- writing
+def _flush_page(handle):
+    """Flush the whole mapping, including its NPY header, without one page-sized GIL hold.
+
+    CPython 3.12's mmap.flush holds the GIL during the OS call. Aligned, bounded
+    ranges and an explicit yield let the GUI run between calls; an individual OS
+    call can still stall. The caller must fsync the file afterwards for durability.
+    """
+    mapping = handle._mmap
+    step = max(1, CHUNK // mmap.ALLOCATIONGRANULARITY) * mmap.ALLOCATIONGRANULARITY
+    for at in range(0, len(mapping), step):
+        checkpoint()
+        mapping.flush(at, min(step, len(mapping) - at))
+        time.sleep(0.001)                  # Sleep(0) can immediately reacquire the GIL and starve Qt on Windows
+    checkpoint()
+
+
 class _FileSink:
     """A build_geometry sink whose buffers are the entry's page files, mapped for writing: what the build writes goes to
     the file through the system's file cache and no page is ever held as an array in RAM. Before a file is made the
@@ -111,9 +129,10 @@ class _FileSink:
         self.maps, self.paths, self.total = [], [], 0
 
     def create(self, size, label=""):
+        checkpoint()
         size = max(int(size), 4)
         if self.maps:
-            self.maps[-1].flush()                      # the page before is complete: its bytes count as used disk now
+            _flush_page(self.maps[-1])                 # the page before is complete: its bytes count as used disk now
         if self.total + size > cap_bytes():
             raise _Refused("larger than the cache size limit")
         if not _prep.disk_allows(self.root, size):
@@ -126,6 +145,7 @@ class _FileSink:
         return handle
 
     def write(self, handle, offset, arr):
+        checkpoint()                       # also hear cancellation within a single large page
         raw = np.ascontiguousarray(arr).view(np.uint8).reshape(-1)
         handle[offset:offset + raw.size] = raw
 
@@ -134,24 +154,25 @@ class _FileSink:
         return np.array(handle[offset:end])
 
     def finish(self):
-        pass
+        checkpoint()
 
     def destroy(self, handle):
         pass
 
-    def unmap(self):
-        """Flush and let go of every mapping (a mapped file can be neither renamed with its folder nor deleted). The
-        files close when the last reference to a mapping goes, so the caller must hold none (Page.buffer)."""
+    def flush(self):
+        """Flush completed pages before sync/commit; failures and cancellation must abort the save."""
         for handle in self.maps:
-            try:
-                handle.flush()
-            except Exception:
-                pass
+            _flush_page(handle)
+
+    def unmap(self):
+        """Let go of every mapping, including incomplete pages after failure/cancellation. The files close when the
+        last reference goes, so the caller must hold none (Page.buffer). Only completed saves explicitly flush."""
         self.maps = []
 
     def sync(self):
         """Every page file on the disk before the call returns."""
         for path in self.paths:
+            checkpoint()
             with open(path, "r+b") as fh:
                 os.fsync(fh.fileno())
 
@@ -262,8 +283,10 @@ def _write(key, model, root, temp, final, sink, passed, build, page_bytes):
         scalars, arrays = _tables(geom, model)
         for page in geom.pages:
             page.buffer = None
+        sink.flush()
         sink.unmap()
         sink.sync()
+        checkpoint()
         _write_file(temp / "tables.npz", lambda fh: np.savez(fh, **arrays))
         _write_file(temp / "tables.json", lambda fh: fh.write(json.dumps(scalars, default=_plain).encode("utf-8")))
         meta = {"version": PAGES_VERSION, "key": key, "code": _prep.code_id(SHAPING_MODULES), "created": time.time(),
@@ -274,6 +297,7 @@ def _write(key, model, root, temp, final, sink, passed, build, page_bytes):
                 "stage": int(geom.stage), "pages": len(geom.pages), "bytes": int(sink.total),
                 "seconds": round(time.perf_counter() - started, 3)}
         _prep.write_meta(temp, meta)
+        checkpoint()
         if not _prep.commit(temp, final, valid):
             return "the entry could not be put in place"
         if temp.exists():                   # another writer's good entry was there first: it stays, this one is dropped
@@ -283,6 +307,8 @@ def _write(key, model, root, temp, final, sink, passed, build, page_bytes):
         return dict(meta, fresh=True)
     except _Refused as exc:
         return str(exc)
+    except LoadCancelled as exc:
+        return exc.with_traceback(None)     # cancellation is never a refused key
     except Exception as exc:
         if passed and exc is passed[-1]:
             passed.clear()
@@ -316,13 +342,16 @@ def _open(folder, key, model):
     model in hand, else None. meta.json must name this key and version and list every file with the byte size and digest it has
     on disk; the tables must have the model's part count and array sizes; every page file must hold the bytes its record
     says; a stage-2 entry must have been quantised with the budget the model gives now."""
+    maps, complete = [], False
     try:
+        checkpoint()
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         if meta.get("version") != PAGES_VERSION or meta.get("key") != key:
             return None
         count = int(meta["pages"])
         if not _prep.files_match(folder, meta, ["tables.json", "tables.npz"] + [f"page{i}.npy" for i in range(count)]):
             return None
+        checkpoint()
         t = json.loads((folder / "tables.json").read_text(encoding="utf-8"))
         with np.load(folder / "tables.npz", allow_pickle=False) as z:
             a = {name: z[name] for name in z.files}
@@ -339,21 +368,109 @@ def _open(folder, key, model):
         if int(t["stage"]) >= 2:
             if any("quant_" + name not in a for name in _QUANT_ARRAYS) or not _budget_fits(model, t["quant"], a["quant_budget"]):
                 return None
-        maps = []
         for i, record in enumerate(t["pages"]):
+            checkpoint()
             if int(record["index"]) != i:
                 return None
             data = np.load(folder / f"page{i}.npy", mmap_mode="r", allow_pickle=False)
+            maps.append(data)
             if data.dtype != np.uint8 or data.shape != (int(record["words"]) * 4,):
                 return None
-            maps.append(data)
+        complete = True
         return meta, t, a, maps
+    except LoadCancelled:
+        raise
     except Exception:
         return None
+    finally:
+        if not complete:
+            _close_maps(maps)
+
+
+def _close_maps(maps):
+    for data in maps:
+        data._mmap.close()
+    maps.clear()
+
+
+def _file_stamps(folder, meta):
+    """Cheap handoff guard; the worker already checked the store's digests. No page bytes read on the GUI."""
+    stamps = {}
+    for name in ["meta.json", *meta["files"]]:
+        st = (folder / name).stat()
+        stamps[name] = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+    return stamps
+
+
+class PreparedPages:
+    """One validated entry, owning only read-only page mappings and small tables. Never GPU objects."""
+
+    def __init__(self, folder, key, found):
+        self.folder, self.key, self.found = folder, key, found
+        self.stamps = _file_stamps(folder, found[0])
+
+    def matches(self, model, key):
+        try:
+            if self.found is None or key != self.key or self.folder.parent != cache_root():
+                return False
+            meta, t, a, _maps = self.found
+            return (self.stamps == _file_stamps(self.folder, meta)
+                    and (int(t["stage"]) < 2 or _budget_fits(model, t["quant"], a["quant_budget"])))
+        except Exception:
+            return False
+
+    def close(self):
+        if self.found is not None:
+            _close_maps(self.found[3])
+            self.found = None
+
+    def __del__(self):
+        self.close()
+
+
+def _preread(maps):
+    """Touch all bytes in bounded chunks. Keep no extra pages; OS residency is only a hint, never guaranteed."""
+    scratch = np.empty(min(CHUNK, max((len(data) for data in maps), default=0)), np.uint8)
+    for data in maps:
+        for at in range(0, len(data), CHUNK):
+            checkpoint()
+            count = min(CHUNK, len(data) - at)
+            np.copyto(scratch[:count], data[at:at + count])
+    checkpoint()
+
+
+def prepare(model, page_bytes, max_pages=None, cluster_order=False, compress=False, key=None):
+    """Worker-only open/bake, validation and bounded preread; same atomic/refusal protocol as synchronous loads."""
+    root = cache_root()
+    key = key or make_key(model, page_bytes, max_pages, cluster_order, compress)
+    if root is None or key is None:
+        return None
+    folder = root / key
+    found = _open(folder, key, model)
+    if found is None:
+        def progress(_done, _total):
+            checkpoint()
+        if bake(model, page_bytes, max_pages, cluster_order, compress,
+                progress=progress, cluster_progress=progress, key=key) is None:
+            return None
+        found = _open(folder, key, model)
+    if found is None:
+        return None
+    try:
+        _prep.mark_opened(folder)
+        entry = PreparedPages(folder, key, found)
+        _preread(found[3])
+        if not entry.matches(model, key):
+            entry.close()
+            return None
+        return entry
+    except BaseException:
+        _close_maps(found[3])
+        raise
 
 
 def load(model, sink, page_bytes, max_pages=None, cluster_order=False, compress=False, progress=None,
-         cluster_progress=None, cluster_cache_use=True, key=None):
+         cluster_progress=None, cluster_cache_use=True, key=None, prepared=None):
     """The GpuGeometry build_geometry would return for these arguments, with every page written to ``sink`` from the
     store, or None when the store has no entry that is whole and fits the model (the caller then builds).
 
@@ -368,9 +485,17 @@ def load(model, sink, page_bytes, max_pages=None, cluster_order=False, compress=
     if key is None:
         return None
     folder = root / key
-    found = _open(folder, key, model)
+    found = (prepared.found if prepared.matches(model, key) else None) if prepared is not None else _open(folder, key, model)
     if found is None:
         return None
+    try:
+        return _upload(model, sink, page_bytes, found, folder, progress, cluster_progress, cluster_cache_use)
+    finally:
+        if prepared is None:
+            _close_maps(found[3])
+
+
+def _upload(model, sink, page_bytes, found, folder, progress, cluster_progress, cluster_cache_use):
     meta, t, a, maps = found
     clusters0 = None
     if t["ordered"]:

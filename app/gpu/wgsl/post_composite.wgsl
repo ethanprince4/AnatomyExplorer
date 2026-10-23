@@ -78,6 +78,34 @@ fn edge_id(v_uv: vec2<f32>, target_id: f32) -> f32 {
     return clamp(e / 4.0, 0.0, 1.0) * k;
 }
 
+
+// Same scalar predicates, per-channel accumulation order and nearest coordinates.
+// Only the common center/ring texture reads are shared; .x = hover, .y = selection.
+fn edge_pair(v_uv: vec2<f32>, target_id: f32) -> vec2<f32> {
+    let center = textureSampleLevel(t_id, s_near, v_uv, 0.0).rg;
+    var ch = 0.0;
+    if (abs(center.r - target_id) < 0.5) { ch = 1.0; }
+    let cs = fmod_gl(floor(center.g + 0.5), 2.0);
+    var eh = 0.0;
+    var es = 0.0;
+    for (var i: i32 = 0; i < 12; i++) {
+        let a = f32(i) * 0.5235988;
+        let o = vec2<f32>(cos(a), sin(a)) * u.outline_px * u.texel;
+        let tap = textureSampleLevel(t_id, s_near, v_uv + o, 0.0).rg;
+        var th = 0.0;
+        if (abs(tap.r - target_id) < 0.5) { th = 1.0; }
+        let ts = fmod_gl(floor(tap.g + 0.5), 2.0);
+        eh += abs(th - ch);
+        es += abs(ts - cs);
+    }
+    var kh = 1.0;
+    if (ch > 0.5) { kh = 0.6; }
+    var ks = 1.0;
+    if (cs > 0.5) { ks = 0.6; }
+    return vec2<f32>(clamp(eh / 4.0, 0.0, 1.0) * kh,
+                     clamp(es / 4.0, 0.0, 1.0) * ks);
+}
+
 @fragment
 fn fs_composite(@builtin(position) frag: vec4<f32>, @location(0) v_uv: vec2<f32>) -> @location(0) vec4<f32> {
     var col = textureSampleLevel(t_opaque, s_lin, v_uv, 0.0).rgb;
@@ -90,9 +118,16 @@ fn fs_composite(@builtin(position) frag: vec4<f32>, @location(0) v_uv: vec2<f32>
     col *= exp2(u.exposure);
     if (u.tonemap == 1) { col = pbr_neutral(col); }
     col = srgb(col);
-    let eh = edge_id(v_uv, u.hover);
+    var eh = 0.0;
     var es = 0.0;
-    if (u.has_sel == 1) { es = edge_sel(v_uv); }
+    if ((u.has_sel == 1) && !(u.hover < 0.5)) {
+        let edges = edge_pair(v_uv, u.hover);
+        eh = edges.x;
+        es = edges.y;
+    } else {
+        eh = edge_id(v_uv, u.hover);
+        if (u.has_sel == 1) { es = edge_sel(v_uv); }
+    }
     col = mix(col, u.hover_outline, eh * 0.55);
     col = mix(col, u.outline, es);
     col += (ign(frag.xy) - 0.5) / 255.0;

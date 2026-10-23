@@ -1,0 +1,52 @@
+{
+  "model": "liver_lobule",
+  "triangles": 44183704,
+  "gpu": "NVIDIA GeForce RTX 3080 - wgpu Vulkan (DiscreteGPU)",
+  "size": [
+    3840,
+    2160
+  ],
+  "os_pages": "not flushed; independent empty page-cache directories",
+  "rows": [
+    {
+      "mode": "baseline_miss",
+      "main_thread": 17044,
+      "gui_set_model_s": 4.285963499976788,
+      "first_frame_s": 0.2905960999778472,
+      "max_heartbeat_gap_ms": 4582.84350001486,
+      "worker_heartbeat_gap_ms": 0,
+      "heartbeat_samples": 13,
+      "color_sha256": "600bc001f4f4dbaf8dfcc28aa388f30740e9a6d3c1d5dc3b2b12805104bbdfff"
+    },
+    {
+      "mode": "worker_miss",
+      "main_thread": 17044,
+      "worker_s": 3.7748549000243656,
+      "worker_thread": 39468,
+      "prepared_pages": true,
+      "gui_set_model_s": 0.2602080999640748,
+      "first_frame_s": 0.1132715999847278,
+      "max_heartbeat_gap_ms": 374.62169997161254,
+      "worker_heartbeat_gap_ms": 23.392000002786517,
+      "heartbeat_samples": 391,
+      "color_sha256": "600bc001f4f4dbaf8dfcc28aa388f30740e9a6d3c1d5dc3b2b12805104bbdfff",
+      "color_exact": true,
+      "color_max_delta": 0
+    },
+    {
+      "mode": "worker_hit",
+      "main_thread": 17044,
+      "worker_s": 0.3017890999908559,
+      "worker_thread": 39468,
+      "prepared_pages": true,
+      "gui_set_model_s": 0.46922969998558983,
+      "first_frame_s": 0.13511660002404824,
+      "max_heartbeat_gap_ms": 606.4703000010923,
+      "worker_heartbeat_gap_ms": 10.508399980608374,
+      "heartbeat_samples": 43,
+      "color_sha256": "600bc001f4f4dbaf8dfcc28aa388f30740e9a6d3c1d5dc3b2b12805104bbdfff",
+      "color_exact": true,
+      "color_max_delta": 0
+    }
+  ]
+}

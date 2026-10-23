@@ -1,0 +1,112 @@
+{
+  "dataset": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\app\\anatomy",
+  "renderer": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+  "focus": "Cerebellar pia interface",
+  "rows": [
+    {
+      "scene": "all",
+      "counters": {
+        "occ.depth_vao": {
+          "vertices": 56205864,
+          "primitives": 18735288,
+          "vertex_invocations": 24553528,
+          "fragment_invocations": 4063387,
+          "clip_input": 18735288,
+          "clip_output": 18735288
+        },
+        "occ.reduce_vao": {
+          "vertices": 3,
+          "primitives": 1,
+          "vertex_invocations": 3,
+          "fragment_invocations": 518400,
+          "clip_input": 1,
+          "clip_output": 1
+        },
+        "occ.vao": {
+          "vertices": 862488,
+          "primitives": 287496,
+          "vertex_invocations": 862488,
+          "fragment_invocations": 800831,
+          "clip_input": 287496,
+          "clip_output": 284760
+        },
+        "vao_opaque": {
+          "vertices": 57044358,
+          "primitives": 19014786,
+          "vertex_invocations": 24904634,
+          "fragment_invocations": 3996085,
+          "clip_input": 19014786,
+          "clip_output": 19014786
+        },
+        "vao_transparent": {
+          "vertices": 2782833,
+          "primitives": 927611,
+          "vertex_invocations": 1210780,
+          "fragment_invocations": 396,
+          "clip_input": 927611,
+          "clip_output": 927611
+        }
+      },
+      "stats": {
+        "opaque": [
+          37750074,
+          1219
+        ],
+        "covered": [
+          90259433,
+          18735288,
+          19014786,
+          23730,
+          5448
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      }
+    },
+    {
+      "scene": "ghost_focus",
+      "counters": {
+        "vao_opaque": {
+          "vertices": 22468116,
+          "primitives": 7489372,
+          "vertex_invocations": 8982576,
+          "fragment_invocations": 19843,
+          "clip_input": 7489372,
+          "clip_output": 7489372
+        },
+        "vao_mask": {
+          "vertices": 22468116,
+          "primitives": 7489372,
+          "vertex_invocations": 8982576,
+          "fragment_invocations": 19486,
+          "clip_input": 7489372,
+          "clip_output": 7489372
+        },
+        "vao_transparent": {
+          "vertices": 251093016,
+          "primitives": 83697672,
+          "vertex_invocations": 99796329,
+          "fragment_invocations": 4130472,
+          "clip_input": 83697672,
+          "clip_output": 83697672
+        }
+      },
+      "stats": {
+        "opaque": [
+          7489372,
+          1
+        ],
+        "mask": [
+          7489372,
+          1
+        ],
+        "transparent": [
+          83697672,
+          2
+        ]
+      }
+    }
+  ]
+}

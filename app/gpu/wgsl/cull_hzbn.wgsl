@@ -1,4 +1,7 @@
-// Next level of the depth pyramid: max of 2x2 texels of the level below (clamped at the edge).
+// Preserve cull_test.wgsl's dyadic pixel-coordinate contract.
+// Mips are floor-sized. The final output texel owns the entire remaining tail.
+// Every interior output still reads 2x2; odd edges read <=3x2 / 2x3 / 3x3.
+// Do not combine this partition with normalized-UV query coordinates.
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<r32float, write>;
 
@@ -9,11 +12,13 @@ fn hzbn(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let sd = vec2<i32>(textureDimensions(src));
+    let begin = vec2<i32>(gid.xy) * 2;
+    // Exclusive bounds. Both axes expand, so the odd/odd corner is included.
+    let end = select(min(begin + vec2<i32>(2), sd), sd, gid.xy == o - vec2<u32>(1));
     var m = 0.0;
-    for (var dy = 0; dy < 2; dy = dy + 1) {
-        for (var dx = 0; dx < 2; dx = dx + 1) {
-            let p = min(vec2<i32>(gid.xy) * 2 + vec2<i32>(dx, dy), sd - vec2<i32>(1));
-            m = max(m, textureLoad(src, p, 0).r);
+    for (var y = begin.y; y < end.y; y = y + 1) {
+        for (var x = begin.x; x < end.x; x = x + 1) {
+            m = max(m, textureLoad(src, vec2<i32>(x, y), 0).r);
         }
     }
     textureStore(dst, gid.xy, vec4<f32>(m, 0.0, 0.0, 0.0));

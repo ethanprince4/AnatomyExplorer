@@ -1,0 +1,108 @@
+{
+  "model": "liver_lobule",
+  "triangles": 44183704,
+  "parts": 26,
+  "prepare_s": 15.642409199965186,
+  "rows": [
+    {
+      "mode": "first",
+      "set_model_s": 3.9807853999664076,
+      "stage": 0,
+      "pages": 1,
+      "stats": {
+        "app.gpu.page_cache._open": [
+          0.0012378999963402748,
+          2
+        ],
+        "app.gpu.page_cache.load": [
+          0.4759020999772474,
+          2
+        ],
+        "app.gpu.geometry.build_geometry": [
+          2.610776800021995,
+          1
+        ],
+        "app.gpu.page_cache.bake": [
+          3.4330935000325553,
+          1
+        ],
+        "GpuSink.write": [
+          0.39566229993943125,
+          70
+        ],
+        "GpuSink.finish": [
+          0.04982950002886355,
+          18
+        ]
+      }
+    },
+    {
+      "mode": "warm1",
+      "set_model_s": 0.49890309997135773,
+      "stage": 0,
+      "pages": 1,
+      "stats": {
+        "app.gpu.page_cache._open": [
+          0.0012864000163972378,
+          1
+        ],
+        "GpuSink.write": [
+          0.36635299993213266,
+          70
+        ],
+        "GpuSink.finish": [
+          0.01809660001890734,
+          18
+        ],
+        "app.gpu.page_cache.load": [
+          0.45170739997411147,
+          1
+        ]
+      }
+    },
+    {
+      "mode": "warm2",
+      "set_model_s": 0.49006879999069497,
+      "stage": 0,
+      "pages": 1,
+      "stats": {
+        "app.gpu.page_cache._open": [
+          0.0018220000201836228,
+          1
+        ],
+        "GpuSink.write": [
+          0.3635592002538033,
+          70
+        ],
+        "GpuSink.finish": [
+          0.01661680021788925,
+          18
+        ],
+        "app.gpu.page_cache.load": [
+          0.4437470999546349,
+          1
+        ]
+      }
+    },
+    {
+      "mode": "off",
+      "set_model_s": 2.5507562999846414,
+      "stage": 0,
+      "pages": 1,
+      "stats": {
+        "GpuSink.write": [
+          0.13416919915471226,
+          244
+        ],
+        "GpuSink.finish": [
+          0.016160600120201707,
+          17
+        ],
+        "app.gpu.geometry.build_geometry": [
+          2.477687500009779,
+          1
+        ]
+      }
+    }
+  ]
+}

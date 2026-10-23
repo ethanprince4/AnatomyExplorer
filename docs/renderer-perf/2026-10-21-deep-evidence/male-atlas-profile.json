@@ -1,0 +1,1482 @@
+{
+  "dataset": "E:\\Full Body Handoff 10-11-26\\pipeline\\out\\male\\app\\anatomy",
+  "counts": {
+    "vertices": 45714588,
+    "triangles": 91187044
+  },
+  "gl": "NVIDIA GeForce RTX 3080/PCIe/SSE2",
+  "quality": {
+    "color_mode": 0,
+    "ssao": true,
+    "ssao_strength": 1.0,
+    "fxaa": true,
+    "render_scale": 1.0,
+    "fast_renderer": true,
+    "dark_background": true,
+    "custom_background": false,
+    "bg_top": "#1d2127",
+    "bg_bottom": "#090a0d",
+    "selection_color": "#4dc7ff",
+    "hover_color": "#ffd966",
+    "ui_scale": 1.0,
+    "details_scale": 1.0,
+    "label_size": 8.6,
+    "max_landmarks": 60,
+    "show_gizmo": false,
+    "show_hover_tooltip": true,
+    "hover_outline": true,
+    "show_perf": true,
+    "show_status_bar": false,
+    "ghost_alpha": 0.1,
+    "xray_on_search": true,
+    "show_landmarks": true,
+    "show_structure_labels": false,
+    "section_labels": true,
+    "max_section_labels": 22,
+    "fov": 32.0,
+    "orbit_sensitivity": 0.35,
+    "pan_sensitivity": 1.0,
+    "zoom_sensitivity": 1.0,
+    "invert_orbit_x": false,
+    "invert_orbit_y": false,
+    "invert_zoom": false,
+    "zoom_to_cursor": true,
+    "orbit_around_cursor": false,
+    "orbit_button": "Left",
+    "pan_button": "Right",
+    "key_orbit_step": 15.0,
+    "camera_duration": 0.55,
+    "auto_rotate_speed": 20.0,
+    "trackpad_mode": "Auto",
+    "trackpad_swipe": "Orbit",
+    "trackpad_swipe_sensitivity": 1.0,
+    "trackpad_pinch_sensitivity": 1.0,
+    "trackpad_invert": false,
+    "click_action": "Select",
+    "double_click_action": "Focus",
+    "select_both_sides": false,
+    "restore_session": true,
+    "review_shot_folder": ""
+  },
+  "load_geometry_s": 1.3294003999908455,
+  "renderer_init_s": 1.1243055000086315,
+  "focus": "Cerebellar pia interface",
+  "rows": [
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "default",
+      "motion": "still",
+      "submit_ms": 0.46725000720471144,
+      "wall_ms": 5.256049975287169,
+      "wall_p95_ms": 5.703225001343526,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.151,
+          "blur_fbo": 0.256,
+          "gbuffer": 3.43,
+          "hdr_fbo": 0.149,
+          "ldr_fbo": 0.057,
+          "start": 0.001,
+          "target": 0.09
+        },
+        "gpu_total_ms": 4.135,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 19701269.0,
+        "tris_by_pass": {
+          "gbuffer": 18773658.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 582.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          18773658,
+          582
+        ],
+        "covered": [
+          90241843,
+          0,
+          18773658,
+          23719,
+          5392
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91169454
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "default",
+      "motion": "orbit",
+      "submit_ms": 3.8312500109896064,
+      "wall_ms": 8.048149989917874,
+      "wall_p95_ms": 8.481254999060184,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.141,
+          "blur_fbo": 0.253,
+          "gbuffer": 3.421,
+          "hdr_fbo": 0.145,
+          "ldr_fbo": 0.056,
+          "occ_fbo": 2.254,
+          "occ_small": 0.8,
+          "start": 0.001,
+          "target": 0.089
+        },
+        "gpu_total_ms": 7.236,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "occ_fbo": 1.0,
+          "occ_small": 2.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 19815827.0,
+        "tris_by_pass": {
+          "gbuffer": 18888216.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 597.5,
+          "hdr_fbo": 1.0,
+          "occ_fbo": 592.5
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 1.0,
+        "readback_ms": 2.559,
+        "readback_bytes": 95832.0,
+        "readbacks_by_pass": {
+          "occ_small": 1.0
+        },
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          38179310,
+          1214
+        ],
+        "covered": [
+          90241843,
+          19017286,
+          19162024,
+          23719,
+          5446
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91169454
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "still",
+      "submit_ms": 0.47465000534430146,
+      "wall_ms": 4.655149998143315,
+      "wall_p95_ms": 4.725119969225489,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.147,
+          "blur_fbo": 0.252,
+          "gbuffer": 3.37,
+          "hdr_fbo": 0.146,
+          "ldr_fbo": 0.056,
+          "start": 0.001,
+          "target": 0.088
+        },
+        "gpu_total_ms": 4.063,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 19662899.0,
+        "tris_by_pass": {
+          "gbuffer": 18735288.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 595.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          18735288,
+          595
+        ],
+        "covered": [
+          90259433,
+          0,
+          18735288,
+          23730,
+          5377
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "all",
+      "motion": "orbit",
+      "submit_ms": 3.7620000075548887,
+      "wall_ms": 7.959349983138964,
+      "wall_p95_ms": 8.41911000024993,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.14,
+          "blur_fbo": 0.252,
+          "gbuffer": 3.402,
+          "hdr_fbo": 0.143,
+          "ldr_fbo": 0.056,
+          "occ_fbo": 2.185,
+          "occ_small": 0.745,
+          "start": 0.001,
+          "target": 0.088
+        },
+        "gpu_total_ms": 7.04,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "occ_fbo": 1.0,
+          "occ_small": 2.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 19811495.0,
+        "tris_by_pass": {
+          "gbuffer": 18883884.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 600.0,
+          "hdr_fbo": 1.0,
+          "occ_fbo": 594.5
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 1.0,
+        "readback_ms": 2.631,
+        "readback_bytes": 95832.0,
+        "readbacks_by_pass": {
+          "occ_small": 1.0
+        },
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          38174742,
+          1219
+        ],
+        "covered": [
+          90259433,
+          19016731,
+          19158011,
+          23730,
+          5446
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "ghost_focus",
+      "motion": "still",
+      "submit_ms": 0.45289998524822295,
+      "wall_ms": 11.280200007604435,
+      "wall_p95_ms": 11.479335019248538,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.059,
+          "blur_fbo": 0.252,
+          "gbuffer": 0.897,
+          "hdr_fbo": 8.096,
+          "ldr_fbo": 0.259,
+          "mask_fbo": 0.897,
+          "start": 0.001,
+          "target": 0.09
+        },
+        "gpu_total_ms": 10.569,
+        "draws_total": 8.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "mask_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 3.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "mask_fbo": 1.0
+        },
+        "tris_submitted": 98676416.0,
+        "tris_by_pass": {
+          "gbuffer": 7489372.0,
+          "hdr_fbo": 83697672.0,
+          "mask_fbo": 7489372.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "mask_fbo": 1.0
+        },
+        "geometry_passes": 3.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          7489372,
+          1
+        ],
+        "mask": [
+          7489372,
+          1
+        ],
+        "transparent": [
+          83697672,
+          2
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "ghost_focus",
+      "motion": "orbit",
+      "submit_ms": 0.6534999993164092,
+      "wall_ms": 11.47135000792332,
+      "wall_p95_ms": 11.58777499513235,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.059,
+          "blur_fbo": 0.253,
+          "gbuffer": 0.899,
+          "hdr_fbo": 8.119,
+          "ldr_fbo": 0.259,
+          "mask_fbo": 0.903,
+          "start": 0.001,
+          "target": 0.09
+        },
+        "gpu_total_ms": 10.582,
+        "draws_total": 8.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "mask_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 3.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "mask_fbo": 1.0
+        },
+        "tris_submitted": 98676416.0,
+        "tris_by_pass": {
+          "gbuffer": 7489372.0,
+          "hdr_fbo": 83697672.0,
+          "mask_fbo": 7489372.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "mask_fbo": 1.0
+        },
+        "geometry_passes": 3.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          7489372,
+          1
+        ],
+        "mask": [
+          7489372,
+          1
+        ],
+        "transparent": [
+          83697672,
+          2
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "nervous_only",
+      "motion": "still",
+      "submit_ms": 0.4254000086802989,
+      "wall_ms": 4.051299998536706,
+      "wall_p95_ms": 4.140734957763925,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.059,
+          "blur_fbo": 0.25,
+          "gbuffer": 2.992,
+          "hdr_fbo": 0.051,
+          "ldr_fbo": 0.054,
+          "start": 0.0,
+          "target": 0.085
+        },
+        "gpu_total_ms": 3.495,
+        "draws_total": 6.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 1.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0
+        },
+        "tris_submitted": 23073459.0,
+        "tris_by_pass": {
+          "gbuffer": 23073459.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 488.0
+        },
+        "geometry_passes": 1.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          23073459,
+          488
+        ],
+        "covered": [
+          46716227,
+          0,
+          23073459,
+          11838,
+          5869
+        ],
+        "transparent": [
+          0,
+          0
+        ]
+      },
+      "visible_triangles": 46716227
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "nervous_only",
+      "motion": "orbit",
+      "submit_ms": 0.611750001553446,
+      "wall_ms": 7.064200006425381,
+      "wall_p95_ms": 7.1628099685767666,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.059,
+          "blur_fbo": 0.25,
+          "gbuffer": 5.826,
+          "hdr_fbo": 0.052,
+          "ldr_fbo": 0.054,
+          "start": 0.001,
+          "target": 0.086
+        },
+        "gpu_total_ms": 6.327,
+        "draws_total": 6.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 1.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0
+        },
+        "tris_submitted": 46716227.0,
+        "tris_by_pass": {
+          "gbuffer": 46716227.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 6.0
+        },
+        "geometry_passes": 1.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          46716227,
+          6
+        ],
+        "transparent": [
+          0,
+          0
+        ]
+      },
+      "visible_triangles": 46716227
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "torso_close",
+      "motion": "still",
+      "submit_ms": 0.4192999913357198,
+      "wall_ms": 3.800500009674579,
+      "wall_p95_ms": 3.9186550362501293,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.361,
+          "blur_fbo": 0.255,
+          "gbuffer": 2.319,
+          "hdr_fbo": 0.147,
+          "ldr_fbo": 0.056,
+          "start": 0.001,
+          "target": 0.092
+        },
+        "gpu_total_ms": 3.232,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 6803337.0,
+        "tris_by_pass": {
+          "gbuffer": 5875726.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 294.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          5875726,
+          294
+        ],
+        "covered": [
+          10561930,
+          0,
+          5875726,
+          3163,
+          1719
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        3840,
+        2160
+      ],
+      "scene": "torso_close",
+      "motion": "orbit",
+      "submit_ms": 0.5826999549753964,
+      "wall_ms": 5.32789999851957,
+      "wall_p95_ms": 5.482610024046153,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.339,
+          "blur_fbo": 0.255,
+          "gbuffer": 3.638,
+          "hdr_fbo": 0.143,
+          "ldr_fbo": 0.056,
+          "start": 0.001,
+          "target": 0.091
+        },
+        "gpu_total_ms": 4.52,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 12885869.0,
+        "tris_by_pass": {
+          "gbuffer": 11958258.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 130.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          11958258,
+          130
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "default",
+      "motion": "still",
+      "submit_ms": 0.4293500096537173,
+      "wall_ms": 4.212600004393607,
+      "wall_p95_ms": 4.313260022900067,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.026,
+          "blur_fbo": 0.032,
+          "gbuffer": 3.492,
+          "hdr_fbo": 0.092,
+          "ldr_fbo": 0.009,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 3.663,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 30116056.0,
+        "tris_by_pass": {
+          "gbuffer": 29188445.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 708.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          29188445,
+          708
+        ],
+        "covered": [
+          90241843,
+          0,
+          29188445,
+          23719,
+          8158
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91169454
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "default",
+      "motion": "orbit",
+      "submit_ms": 4.933100019115955,
+      "wall_ms": 8.729150024009869,
+      "wall_p95_ms": 9.233375015901402,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.025,
+          "blur_fbo": 0.031,
+          "gbuffer": 3.433,
+          "hdr_fbo": 0.092,
+          "ldr_fbo": 0.009,
+          "occ_fbo": 3.305,
+          "occ_small": 0.755,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 7.659,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "occ_fbo": 1.0,
+          "occ_small": 2.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 29277405.0,
+        "tris_by_pass": {
+          "gbuffer": 28349794.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 687.5,
+          "hdr_fbo": 1.0,
+          "occ_fbo": 688.5
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 1.0,
+        "readback_ms": 3.603,
+        "readback_bytes": 95832.0,
+        "readbacks_by_pass": {
+          "occ_small": 1.0
+        },
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          57063730,
+          1369
+        ],
+        "covered": [
+          90241843,
+          28422410,
+          28641320,
+          23719,
+          7925
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91169454
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "all",
+      "motion": "still",
+      "submit_ms": 0.681100005749613,
+      "wall_ms": 4.535899992333725,
+      "wall_p95_ms": 7.805499993264674,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.026,
+          "blur_fbo": 0.032,
+          "gbuffer": 3.491,
+          "hdr_fbo": 0.092,
+          "ldr_fbo": 0.009,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 3.663,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 30108826.0,
+        "tris_by_pass": {
+          "gbuffer": 29181215.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 713.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          29181215,
+          713
+        ],
+        "covered": [
+          90259433,
+          0,
+          29181215,
+          23730,
+          8154
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "all",
+      "motion": "orbit",
+      "submit_ms": 4.891300020972267,
+      "wall_ms": 8.640749991172925,
+      "wall_p95_ms": 10.257000013370998,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.025,
+          "blur_fbo": 0.032,
+          "gbuffer": 3.433,
+          "hdr_fbo": 0.093,
+          "ldr_fbo": 0.009,
+          "occ_fbo": 3.266,
+          "occ_small": 0.655,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 7.527,
+        "draws_total": 10.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "occ_fbo": 1.0,
+          "occ_small": 2.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 29281976.0,
+        "tris_by_pass": {
+          "gbuffer": 28354365.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 685.0,
+          "hdr_fbo": 1.0,
+          "occ_fbo": 685.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 1.0,
+        "readback_ms": 3.5,
+        "readback_bytes": 95832.0,
+        "readbacks_by_pass": {
+          "occ_small": 1.0
+        },
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          57041690,
+          1365
+        ],
+        "covered": [
+          90259433,
+          28405871,
+          28635819,
+          23730,
+          7925
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "ghost_focus",
+      "motion": "still",
+      "submit_ms": 0.44920004438608885,
+      "wall_ms": 9.957750007743016,
+      "wall_p95_ms": 10.025364987086505,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.013,
+          "blur_fbo": 0.032,
+          "gbuffer": 0.886,
+          "hdr_fbo": 7.39,
+          "ldr_fbo": 0.033,
+          "mask_fbo": 0.883,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 9.258,
+        "draws_total": 8.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "mask_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 3.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "mask_fbo": 1.0
+        },
+        "tris_submitted": 98676416.0,
+        "tris_by_pass": {
+          "gbuffer": 7489372.0,
+          "hdr_fbo": 83697672.0,
+          "mask_fbo": 7489372.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "mask_fbo": 1.0
+        },
+        "geometry_passes": 3.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          7489372,
+          1
+        ],
+        "mask": [
+          7489372,
+          1
+        ],
+        "transparent": [
+          83697672,
+          2
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "ghost_focus",
+      "motion": "orbit",
+      "submit_ms": 0.6610499694943428,
+      "wall_ms": 10.132449999218807,
+      "wall_p95_ms": 10.346879990538582,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.013,
+          "blur_fbo": 0.032,
+          "gbuffer": 0.891,
+          "hdr_fbo": 7.447,
+          "ldr_fbo": 0.033,
+          "mask_fbo": 0.889,
+          "start": 0.001,
+          "target": 0.014
+        },
+        "gpu_total_ms": 9.314,
+        "draws_total": 8.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "mask_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 3.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "mask_fbo": 1.0
+        },
+        "tris_submitted": 98676416.0,
+        "tris_by_pass": {
+          "gbuffer": 7489372.0,
+          "hdr_fbo": 83697672.0,
+          "mask_fbo": 7489372.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "mask_fbo": 1.0
+        },
+        "geometry_passes": 3.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          7489372,
+          1
+        ],
+        "mask": [
+          7489372,
+          1
+        ],
+        "transparent": [
+          83697672,
+          2
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "nervous_only",
+      "motion": "still",
+      "submit_ms": 0.4327000060584396,
+      "wall_ms": 4.813450010260567,
+      "wall_p95_ms": 4.935200014733709,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.013,
+          "blur_fbo": 0.032,
+          "gbuffer": 4.194,
+          "hdr_fbo": 0.009,
+          "ldr_fbo": 0.009,
+          "start": 0.0,
+          "target": 0.013
+        },
+        "gpu_total_ms": 4.271,
+        "draws_total": 6.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 1.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0
+        },
+        "tris_submitted": 35837071.0,
+        "tris_by_pass": {
+          "gbuffer": 35837071.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 358.0
+        },
+        "geometry_passes": 1.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          35837071,
+          358
+        ],
+        "covered": [
+          46716227,
+          0,
+          35837071,
+          11838,
+          9077
+        ],
+        "transparent": [
+          0,
+          0
+        ]
+      },
+      "visible_triangles": 46716227
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "nervous_only",
+      "motion": "orbit",
+      "submit_ms": 0.5728499963879585,
+      "wall_ms": 6.22784998267889,
+      "wall_p95_ms": 6.4261549996444955,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.013,
+          "blur_fbo": 0.032,
+          "gbuffer": 5.476,
+          "hdr_fbo": 0.009,
+          "ldr_fbo": 0.009,
+          "start": 0.001,
+          "target": 0.013
+        },
+        "gpu_total_ms": 5.553,
+        "draws_total": 6.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 1.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0
+        },
+        "tris_submitted": 46716227.0,
+        "tris_by_pass": {
+          "gbuffer": 46716227.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 6.0
+        },
+        "geometry_passes": 1.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          46716227,
+          6
+        ],
+        "transparent": [
+          0,
+          0
+        ]
+      },
+      "visible_triangles": 46716227
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "torso_close",
+      "motion": "still",
+      "submit_ms": 0.4068500129505992,
+      "wall_ms": 1.7960499972105026,
+      "wall_p95_ms": 1.9261849956819785,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.038,
+          "blur_fbo": 0.031,
+          "gbuffer": 1.11,
+          "hdr_fbo": 0.092,
+          "ldr_fbo": 0.01,
+          "start": 0.001,
+          "target": 0.014
+        },
+        "gpu_total_ms": 1.296,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 7163869.0,
+        "tris_by_pass": {
+          "gbuffer": 6236258.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 291.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          6236258,
+          291
+        ],
+        "covered": [
+          10561930,
+          0,
+          6236258,
+          3163,
+          1837
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    },
+    {
+      "size": [
+        1280,
+        720
+      ],
+      "scene": "torso_close",
+      "motion": "orbit",
+      "submit_ms": 0.5592000088654459,
+      "wall_ms": 2.7286499680485576,
+      "wall_p95_ms": 2.8245349880307913,
+      "probe": {
+        "gpu_ms": {
+          "ao_fbo": 0.036,
+          "blur_fbo": 0.031,
+          "gbuffer": 1.878,
+          "hdr_fbo": 0.092,
+          "ldr_fbo": 0.009,
+          "start": 0.001,
+          "target": 0.014
+        },
+        "gpu_total_ms": 2.061,
+        "draws_total": 7.0,
+        "draws_by_pass": {
+          "ao_fbo": 1.0,
+          "blur_fbo": 1.0,
+          "gbuffer": 1.0,
+          "hdr_fbo": 2.0,
+          "ldr_fbo": 1.0,
+          "target": 1.0
+        },
+        "model_draws": 2.0,
+        "model_draws_by_pass": {
+          "gbuffer": 1.0,
+          "hdr_fbo": 1.0
+        },
+        "tris_submitted": 12885869.0,
+        "tris_by_pass": {
+          "gbuffer": 11958258.0,
+          "hdr_fbo": 927611.0
+        },
+        "indirect_ranges_by_pass": {
+          "gbuffer": 130.0,
+          "hdr_fbo": 1.0
+        },
+        "geometry_passes": 2.0,
+        "readbacks": 0.0,
+        "readback_ms": 0.0,
+        "readback_bytes": 0.0,
+        "readbacks_by_pass": {},
+        "framebuffer_copies": 0.0,
+        "shadow_rerendered": 0
+      },
+      "draw_stats": {
+        "opaque": [
+          11958258,
+          130
+        ],
+        "transparent": [
+          927611,
+          1
+        ]
+      },
+      "visible_triangles": 91187044
+    }
+  ]
+}

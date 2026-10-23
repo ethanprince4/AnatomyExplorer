@@ -1,6 +1,7 @@
 // Depth pyramid from this frame's real MSAA depth. Level 0 is half the render size (ceil) and holds the FARTHEST of all
 // samples of a 2x2 block of pixels (a background sample counts as 1.0, so a pixel that is not fully covered never
-// occludes); every further level is the max of 2x2 texels with clamped reads, so odd edges are never dropped.
+// occludes). Further levels use dyadic 2x2 reductions, folding each odd tail into the final output texel
+// (up to 3x3 inputs). This matches cull_test.wgsl pixel / 2^(level+1), clamped to actual mip dimensions.
 // One thread per PIXEL reads all its samples (adjacent threads read adjacent pixels: the multisample depth surface is
 // fetched in cache-line order, ~6x faster than one thread per 2x2 block on Intel UHD 770); the quad max is taken in
 // workgroup memory. A 16x16 pixel tile makes an 8x8 texel tile of level 0; edge pixels are clamped like before.

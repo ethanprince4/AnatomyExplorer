@@ -1,0 +1,422 @@
+{
+  "status": "isolated_probe_complete_not_viewer_accepted",
+  "adapter": {
+    "vendor": "",
+    "architecture": "",
+    "device": "Apple M5",
+    "description": "",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 0,
+    "device_id": 0,
+    "adapter_type": "IntegratedGPU",
+    "backend_type": "Metal"
+  },
+  "float32_filterable": true,
+  "origin": [
+    -12,
+    -13,
+    -9
+  ],
+  "shape": [
+    48,
+    35,
+    36
+  ],
+  "lattice_bytes": 241920,
+  "query_count": 61440,
+  "nominal_octaves_covered": 2,
+  "shader_sha256": {
+    "fill": "7c933f37c7e486a571cd4af5634e26bea0fa96f0fce55941f2dc59b6489a33ff",
+    "compute": "eee7689f2e47f698ac36b7afba702535fc2f3ca115cd527c79e6c6aa5c645a5d",
+    "fragment": "32910796827220b981783003b948d70802a0fc5dea126c032f9842bbcd6d8a3e"
+  },
+  "scope": "isolated GPU arithmetic/stage parity only; no viewer 4K image or speed acceptance",
+  "metrics": {
+    "compute": {
+      "boundary": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 12288
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 12288
+        },
+        "first_query_hit_fraction": 0.6934407353401184
+      },
+      "broad_fbm": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 8192
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0018162131309509277,
+          "mean_abs": 0.0002797091437969357,
+          "p99_abs": 0.000964702689088881,
+          "bit_different": 8192,
+          "count": 8192
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave0": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0025898218154907227,
+          "mean_abs": 0.0004552545724436641,
+          "p99_abs": 0.0015600949991494417,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave1": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0032407641410827637,
+          "mean_abs": 0.0004529997240751982,
+          "p99_abs": 0.0016353189712390304,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave2": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.001572936773300171,
+          "mean_abs": 1.6331556253135204e-05,
+          "p99_abs": 0.0006558850291185081,
+          "bit_different": 141,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.034423828125
+      },
+      "broad_octave3": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.0
+      },
+      "n_fbm": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 8192
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0015075653791427612,
+          "mean_abs": 0.000275358441285789,
+          "p99_abs": 0.0009537589503452182,
+          "bit_different": 8191,
+          "count": 8192
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave0": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0023055672645568848,
+          "mean_abs": 0.0004634787328541279,
+          "p99_abs": 0.0016203552950173616,
+          "bit_different": 4094,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave1": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0029324889183044434,
+          "mean_abs": 0.0004580053791869432,
+          "p99_abs": 0.0016357466811314225,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave2": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0019526481628417969,
+          "mean_abs": 7.729051139904186e-05,
+          "p99_abs": 0.0011579111451283097,
+          "bit_different": 674,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.16455078125
+      },
+      "n_octave3": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0016140341758728027,
+          "mean_abs": 6.618149200221524e-06,
+          "p99_abs": 0.00022157878265716136,
+          "bit_different": 65,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.015869140625
+      }
+    },
+    "fragment": {
+      "boundary": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 12288
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 12288
+        },
+        "first_query_hit_fraction": 0.6934407353401184
+      },
+      "broad_fbm": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 8192
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0018162131309509277,
+          "mean_abs": 0.0002797091437969357,
+          "p99_abs": 0.000964702689088881,
+          "bit_different": 8192,
+          "count": 8192
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave0": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0025898218154907227,
+          "mean_abs": 0.0004552545724436641,
+          "p99_abs": 0.0015600949991494417,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave1": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0032407641410827637,
+          "mean_abs": 0.0004529997240751982,
+          "p99_abs": 0.0016353189712390304,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "broad_octave2": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.001572936773300171,
+          "mean_abs": 1.6331556253135204e-05,
+          "p99_abs": 0.0006558850291185081,
+          "bit_different": 141,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.034423828125
+      },
+      "broad_octave3": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.0
+      },
+      "n_fbm": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 8192
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0015075653791427612,
+          "mean_abs": 0.000275358441285789,
+          "p99_abs": 0.0009537589503452182,
+          "bit_different": 8191,
+          "count": 8192
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave0": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0023055672645568848,
+          "mean_abs": 0.0004634787328541279,
+          "p99_abs": 0.0016203552950173616,
+          "bit_different": 4094,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave1": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0029324889183044434,
+          "mean_abs": 0.0004580053791869432,
+          "p99_abs": 0.0016357466811314225,
+          "bit_different": 4096,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 1.0
+      },
+      "n_octave2": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0019526481628417969,
+          "mean_abs": 7.729051139904186e-05,
+          "p99_abs": 0.0011579111451283097,
+          "bit_different": 674,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.16455078125
+      },
+      "n_octave3": {
+        "manual_vs_procedural": {
+          "max_abs": 0.0,
+          "mean_abs": 0.0,
+          "p99_abs": 0.0,
+          "bit_different": 0,
+          "count": 4096
+        },
+        "linear_vs_procedural": {
+          "max_abs": 0.0016140341758728027,
+          "mean_abs": 6.618149200221524e-06,
+          "p99_abs": 0.00022157878265716136,
+          "bit_different": 65,
+          "count": 4096
+        },
+        "first_query_hit_fraction": 0.015869140625
+      }
+    }
+  },
+  "stage_baseline_delta": {
+    "max_abs": 0.0,
+    "mean_abs": 0.0,
+    "p99_abs": 0.0,
+    "bit_different": 0,
+    "count": 61440
+  }
+}

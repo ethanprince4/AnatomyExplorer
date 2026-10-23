@@ -1,0 +1,26 @@
+{
+  "verification": "Completed update: all 10 new source hashes and sizes matched a final read; extracted counts, requested/actual RTX stages, triangle array exactness and local report links checked. Prior report, AO summary and continuation-update.json hashes unchanged. No runtime/GPU tests rerun. Earlier nine-source extraction verification is retained as historical evidence, not rerun here.",
+  "preserved_files": {
+    "docs/renderer-perf/2026-10-21-deep-investigation.md": "132c8ea14242171ae362a22772d44a41afaa85920b14faf2ca097b5ae87b5b5e",
+    "docs/renderer-perf/2026-10-22-evidence/ao-summary.json": "18fa3b51073e01255dfff82077499eac3d1ee314f8dc63ff3b357809ce3060dc",
+    "docs/renderer-perf/2026-10-22-evidence/continuation-update.json": "66a44630d56367d0206666effb1882039bbb608f88441b10facfab1fe88dbf30"
+  },
+  "artifacts": [
+    {
+      "path": "docs/renderer-perf/2026-10-22-continuation.md",
+      "bytes": 25647,
+      "sha256": "e7d69050f85416b54804fe18a48601986b2d84e3df5fbc5be00b2569186d4120"
+    },
+    {
+      "path": "docs/renderer-perf/2026-10-22-evidence/continuation-update.json",
+      "bytes": 136384,
+      "sha256": "66a44630d56367d0206666effb1882039bbb608f88441b10facfab1fe88dbf30"
+    },
+    {
+      "path": "docs/renderer-perf/2026-10-22-evidence/continuation-completed-evidence.json",
+      "bytes": 93699,
+      "sha256": "c12e19416788f8e192b523bff627037308fdac819c40ee7667521cdc3a0949b4"
+    }
+  ],
+  "new_source_files_verified": 10
+}
