@@ -2,7 +2,8 @@
 
 Patch-list JSON is {"app/path.py": {"sha256": "...", "size": 123}, ...}.
 Existing app Python and app/gpu/wgsl/*.wgsl files may be patched; only
-app/gpu/gpu_facts.py and app/gpu/program_cache.py may be added. No discovery,
+app/gpu/gpu_facts.py and app/gpu/program_cache.py may be added. An empty list
+({}) builds a metadata-only release. No discovery,
 compilation, network access, publication, or local activation is performed.
 The publish directory contains complete manifests and NEW packs only: prior
 immutable remote packs must remain hosted. Root orchestrates publication.
@@ -43,7 +44,8 @@ def require_native(platform):
 
 def load_patches(path, source_root, previous):
     raw, mapping = read_json(path, 2 * 1024**2)
-    if not isinstance(mapping, dict) or not mapping:
+    # {} is a metadata-only release: new version, channel and outer signature, same sources.
+    if not isinstance(mapping, dict):
         raise ValueError("Patch list must map source paths to SHA-256/size descriptors")
     source_root = Path(source_root).resolve(strict=True)
     if not source_root.is_dir():

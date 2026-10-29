@@ -26,12 +26,25 @@ LayeredHuman.exe. Only 46.8 MB of new packs; 4.1 GB reused. Details in `signed-b
   `check_runtime.py` on the installed exe: frozen, version 4.0.15, wgpu 0.32, moderngl 5.12.
 - Quiet uninstall removed the folder, the key and both shortcuts; its temp copy deleted itself.
 
+## Channel publication (both platforms, 2026-10-29)
+- Mac 4.0.15 was built on the Mac (`build_viewer_snapshot.py`, empty patch list `{}` = metadata-only).
+  It changes only Info.plist, Contents/MacOS/LayeredHuman (outer ad-hoc re-sign, sections unchanged),
+  VERSION, UPDATE_CHANNEL.json and CodeResources. The new pack is 2,981,754 bytes; the rest is reused.
+  `codesign --verify --deep --strict` passes. `check_runtime.py` shows darwin 4.0.15 with wgpu 0.32.
+  Details in `macos-build.json`.
+- `cloudflare_updates.py stage` on both manifests made the Windows catalog/manifest keys already live
+  (a04e25c9 / 74300d24), so the Windows release did not change. `updates/channels/stable.json` is now
+  v4.0.15 (Mac catalog a5a81ca9, Windows a04e25c9), no-store. The previous pointer is in `prior-channel.json`.
+- Existing installs updated through the app's own updater: on Windows (this PC) prepare downloaded 46.8 MB,
+  and the launch activated `4.0.15-74300d24336b98b4` (trial false); the running exe is Valid, signed.
+  On the Mac (/Applications/Layered Human.app) prepare downloaded 3.0 MB, and the launch activated
+  `4.0.15-a0487c40c310122d` (trial false). 4.0.14 is kept as previous on both for rollback.
+
 ## Not done
-- `updates/channels/stable.json` is still 4.0.14: it names one version for both platforms, so existing
-  installs stay on unsigned 4.0.14 until Mac 4.0.15 is built (ad-hoc, `build_viewer_snapshot.py`, on
-  the Mac) and both platforms are staged with `cloudflare_updates.py stage`, reusing the Windows objects.
-  The Mac was unreachable (ssh aeq-mac timed out).
-- Mac download still uses the v4.0.12 cf-only-1 DMG chain.
+- Existing Windows installs keep their original outer launcher (`Programs\Anatomy Explorer\AnatomyExplorer.exe`
+  from the 4.0.11 seed), which is unsigned; it only starts the signed version in the update store.
+  It is never downloaded again, so SmartScreen does not apply. Only Mac has base replacement.
+- The Mac download still uses the v4.0.12 cf-only-1 DMG chain; it now ends at 4.0.15 through the updater.
 - Legacy names (AnatomyExplorer.exe, AnatomyExplorer-Windows-update.json) remain, hidden, because
   current updaters require them. Removing them needs an updater release plus a user-data move.
 - Uninstall deletes `Layered Human.lnk` by name. If someone also has the old Inno install, its
