@@ -395,7 +395,8 @@ def _open(folder, key, model):
     """(meta, scalars, arrays, [every page file memory mapped]) of the entry in ``folder`` when it is whole and fits the
     model in hand, else None. meta.json must name this key and version and list every file with the byte size and digest it has
     on disk; the tables must have the model's part count and array sizes; every page file must hold the bytes its record
-    says; a stage-2 entry must have been quantised with the budget the model gives now."""
+    says, every byte with the checksum meta.json records (all pages checked together, cluster_cache.payload_crc32s); a
+    stage-2 entry must have been quantised with the budget the model gives now."""
     maps, complete = [], False
     try:
         checkpoint()
@@ -442,9 +443,9 @@ def _open(folder, key, model):
             maps.append(data)
             if data.dtype != np.uint8 or data.shape != (size,) or data.offset + size != meta["files"][path.name]:
                 return None
-            if cluster_cache.payload_crc32(data) != meta["page_crc32"][i]:
-                return None
         if sum(data.nbytes for data in maps) != meta["bytes"]:
+            return None
+        if cluster_cache.payload_crc32s(maps) != meta["page_crc32"]:
             return None
         complete = True
         return meta, t, a, maps

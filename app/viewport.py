@@ -1,4 +1,5 @@
 import math
+import os
 import re
 import sys
 import time
@@ -284,7 +285,14 @@ class Overlay(QWidget):
             p.end()
 
 
-class Viewport(QOpenGLWidget):
+class AtlasViewportCore:
+    """The whole-body atlas view apart from drawing: camera, input, picking, labels, sections, overlay painting.
+
+    Mixed in front of the widget that draws: Viewport (OpenGL, below) or app.gpu.atlas_viewport.WgpuAtlasViewport
+    (wgpu, GpuWidget). Each supplies the renderer (``_attach_renderer``) and the frame target (``_frame_target``);
+    make_atlas_viewport chooses between them."""
+    _scene_paints_overlay = False      # OpenGL needs a separate child update after paintGL
+
     structureClicked = Signal(int, object)
     structureDoubleClicked = Signal(int)
     labelsOpenChanged = Signal(bool)
@@ -379,30 +387,31 @@ class Viewport(QOpenGLWidget):
         state.render_changed.connect(self._on_state)
         self.reset_view(animate=False)
 
-    # ------------------------------------------------------------------ GL lifecycle
-    def initializeGL(self):
-        self.ctx = moderngl.create_context()
-        vertices, indices = self.ds.load_geometry()
-        self._section_geometry = (vertices, indices)      # kept: sections and label anchors reuse it
-        self.renderer = Renderer(self.ctx, self.ds, vertices, indices, cap_depth=getattr(self.ds, "cap_depth", False))
+    # ------------------------------------------------------------------ renderer lifecycle
+    def _attach_renderer(self, renderer, geometry, info):
+        """Start drawing with ``renderer``, made from ``geometry`` (vertices, indices), described by ``info``."""
+        self._section_geometry = geometry      # kept: sections and label anchors reuse it
+        self.renderer = renderer
         # Qt can recreate the context after reparenting the widget.
         self._fbo = self._pick_frame_key = None
         self._state_dirty = True
         self._landmark_depths = self._atlas_hits = self._cut_label_pixels = None
         self._reference_key = self._on_body_search_key = None
-        self.gl_info = f"{self.ctx.info['GL_RENDERER']} · OpenGL {self.ctx.info['GL_VERSION'].split(' ')[0]}"
-        self.glReady.emit()
+        self.gl_info = info
 
     def _physical_size(self):
         dpr = self.devicePixelRatioF()
         return round(self.width() * dpr), round(self.height() * dpr)
 
+    def _render_size(self):
+        """The rendered frame: the widget's pixels times the render_scale setting."""
+        w, h = self._physical_size()
+        scale = float(self.settings.get("render_scale", 1.0))
+        return max(int(w * scale), 2), max(int(h * scale), 2)
+
     def _frame_key(self, size=None, clip=None):
         """Inputs to the ID/depth buffers, including changes awaiting Qt's next paint."""
-        if size is None:
-            w, h = self._physical_size()
-            scale = float(self.settings.get("render_scale", 1.0))
-            size = max(int(w * scale), 2), max(int(h * scale), 2)
+        size = self._render_size() if size is None else size
         clip = self.clip_uniforms() if clip is None else clip
         # OrbitCamera's complete pose is cheaper to snapshot than rebuilding
         # its basis, view and projection. Copy mutable inputs by value.
@@ -422,22 +431,16 @@ class Viewport(QOpenGLWidget):
             self.camera.yaw += math.radians(float(self.settings.get("auto_rotate_speed", 20.0))) * dt
             animating = True
         w, h = self._physical_size()
-        scale = float(self.settings.get("render_scale", 1.0))
-        size = max(int(w * scale), 2), max(int(h * scale), 2)
+        size = self._render_size()
         self.renderer.resize(*size)
         self.renderer.screen_size = (w, h)
         if self._state_dirty:
             self.renderer.update_state(self.state.build_texture())
             self._state_dirty = False
-        fbo_id = self.defaultFramebufferObject()
-        # detect_framebuffer records the widget size at that moment (it is a small one on the first paint), so it is
-        # detected again when the size changes.
-        if self._fbo is None or (fbo_id, w, h) != self._fbo_id:
-            self._fbo = self.ctx.detect_framebuffer(fbo_id)
-            self._fbo_id = (fbo_id, w, h)
+        target = self._frame_target(w, h)
         from .ui.wall_background import viewport_background
         clip = self.clip_uniforms()
-        self.renderer.render(self._fbo, self.camera, viewport_background(self, self.settings), clip,
+        self.renderer.render(target, self.camera, viewport_background(self, self.settings), clip,
                              hover_id=self.state.hovered, has_selection=bool(self.state.selected),
                              radiology_slice=self.radiology_slice)
         self._pick_frame_key = self._frame_key(size, clip) if self.renderer.frame_ok else None
@@ -450,7 +453,7 @@ class Viewport(QOpenGLWidget):
             reserve_caption_space(self)
         self._update_on_body_search()
         self.frameTimed.emit((time.perf_counter() - t0) * 1000.0)
-        if self._overlay_drawn or self._overlay_visible():
+        if not self._scene_paints_overlay and (self._overlay_drawn or self._overlay_visible()):
             self.overlay.update()
         if animating:
             self.update()
@@ -1866,3 +1869,58 @@ class Viewport(QOpenGLWidget):
         p.setFont(small)
         p.drawText(QRectF(x + 11, y + 5 + fm.height(), w, fm2.height()), Qt.AlignLeft | Qt.AlignVCenter, sub)
         p.restore()
+
+
+class Viewport(AtlasViewportCore, QOpenGLWidget):
+    """The atlas view on OpenGL: moderngl in a QOpenGLWidget (app/renderer.py)."""
+
+    def initializeGL(self):
+        self.ctx = moderngl.create_context()
+        vertices, indices = self.ds.load_geometry()
+        renderer = Renderer(self.ctx, self.ds, vertices, indices, cap_depth=getattr(self.ds, "cap_depth", False))
+        self._attach_renderer(renderer, (vertices, indices),
+                              f"{self.ctx.info['GL_RENDERER']} · OpenGL {self.ctx.info['GL_VERSION'].split(' ')[0]}")
+        self.glReady.emit()
+
+    def _frame_target(self, w, h):
+        fbo_id = self.defaultFramebufferObject()
+        # detect_framebuffer records the widget size at that moment (it is a small one on the first paint), so it is
+        # detected again when the size changes.
+        if self._fbo is None or (fbo_id, w, h) != self._fbo_id:
+            self._fbo = self.ctx.detect_framebuffer(fbo_id)
+            self._fbo_id = (fbo_id, w, h)
+        return self._fbo
+
+
+def atlas_backend(settings):
+    """"opengl", "wgpu" or "auto" for the atlas view: ANATOMY_ATLAS_RENDERER, then the atlas_renderer setting, else
+    "auto" prefers wgpu on macOS, integrated graphics and discrete Windows GPUs with direct presentation.
+    Discrete GPUs without that path stay on OpenGL. A missing cluster cache or renderer failure also falls
+    back to OpenGL (app/gpu/atlas_viewport.try_create)."""
+    for value in (os.environ.get("ANATOMY_ATLAS_RENDERER"), settings.get("atlas_renderer")):
+        value = str(value or "").strip().lower()
+        if value in ("opengl", "wgpu", "auto"):
+            return value
+    return "auto"
+
+
+def make_atlas_viewport(ds, state, settings):
+    """The atlas view: WgpuAtlasViewport when atlas_backend chooses wgpu and it starts (the adapter, the cluster cache and
+    a first frame work), else the OpenGL Viewport. The view carries renderer_label, renderer_note (why the fast renderer
+    did not start; empty when OpenGL was the choice) and atlas_lod_cold (the cluster cache is still to be built:
+    app/__main__.py builds it in the background after start-up, for the next launch)."""
+    note, cold = "", False
+    backend = atlas_backend(settings)
+    if backend != "opengl":
+        try:
+            from .gpu.atlas_viewport import try_create
+        except ImportError as exc:
+            view, note = None, str(exc)
+        else:
+            view, note, cold = try_create(ds, state, settings, auto=backend == "auto")
+        if view is not None:
+            view.renderer_label, view.renderer_note, view.atlas_lod_cold = "Fast renderer", "", False
+            return view
+    view = Viewport(ds, state, settings)
+    view.renderer_label, view.renderer_note, view.atlas_lod_cold = "Standard renderer", note, cold
+    return view

@@ -114,13 +114,28 @@ def prepare_model(entry, token):
         raise
 
 
+_label_support_warmed = False
+
+
+def warm_label_support():
+    """Import what label placement needs (scipy.ndimage), once per process.
+
+    The first import takes a few hundred milliseconds and nothing in reading, preparing or drawing a model needs it. The
+    load thread calls this after it has handed a model over, while the GUI thread uploads that model, so the first
+    label pass finds the module imported, or waits only for the rest of the import, and no open waits for it.
+    """
+    global _label_support_warmed
+    if _label_support_warmed:
+        return
+    _label_support_warmed = True
+    try:
+        from scipy.ndimage import distance_transform_edt  # noqa: F401
+    except Exception:
+        pass  # the label pass imports it itself and reports its own failure there; the load thread must live on
+
+
 def _prepare_model(entry, token):
     from ..variants.catalog import DeferredVariantEntry, VariantPreferenceCommit
-    if not isinstance(entry, VariantPreferenceCommit):
-        # This first import can take hundreds of milliseconds. Do it while
-        # the loading indicator is present, on the existing CPU worker.
-        from scipy.ndimage import distance_transform_edt  # noqa: F401
-        checkpoint()
     if isinstance(entry, (DeferredVariantEntry, VariantPreferenceCommit)):
         return entry.prepare_cpu(token)
     from ..variants.anatomy_runtime_adapters import VariantEntry
@@ -271,10 +286,14 @@ no Qt objects or source writes. Derived page writes use the cache's atomic proto
                 result = LoadResult(request.key, request.serial, seconds=perf_counter() - start,
                                     error=f'{type(error).__name__}: {error}')
             with self._condition:
-                if not self._closed and not request.token.cancelled:
+                posted = not self._closed and not request.token.cancelled
+                if posted:
                     self._result = result
                 else:
                     self._discard_result(result)
                 self._active = None
                 self._condition.notify_all()
+            warm = posted and result.model is not None
             result = request = None
+            if warm:
+                warm_label_support()

@@ -123,6 +123,10 @@ def main():
                 pass
             from .variants.readiness import start_dataset_readiness
             start_dataset_readiness(win)
+            if getattr(win.viewport, "atlas_lod_cold", False):
+                # The fast atlas renderer needs its cluster cache: built now, in the background, for the next start.
+                from .gpu.atlas_lod import warm_cache
+                QTimer.singleShot(15000, lambda: warm_cache(ds))
         else:
             QTimer.singleShot(500, confirm_ready)
     QTimer.singleShot(500, confirm_ready)

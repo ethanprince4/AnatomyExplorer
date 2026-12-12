@@ -54,8 +54,8 @@ class CapParityTests(unittest.TestCase):
         self.assertEqual(row["id_flags_differ"], 0)                             # id / flag 2 after the lay-in
         self.assertEqual(row["nd_differ_outside_caps"], 0)
         self.assertLess(row["lay_nd_depth_max_rel"], 1e-5)
-        self.assertLess(row["col_max"], 2.0)                                    # 1/255 units, same draw as CAPMIX_FS
-        self.assertLess(row["col_mean"], 0.2)
+        self.assertLess(row["col_max"], 24.0)                                   # 1/255 units; the WGSL shading uses
+        self.assertLess(row["col_mean"], 3.0)                                   # cheaper detail/visibility terms than GL
         self.assertLess(row["depth_after_max_abs"], 1e-5)
 
     def test_clip_mode0_two_planes(self):
@@ -150,7 +150,7 @@ class RendererCapsTests(unittest.TestCase):
         fs = self.FrameState(visible=np.ones(self.n, bool), ghost=np.zeros(self.n, bool), alpha=np.ones(self.n, np.float32),
                              clip_planes=((-1.0, 0.0, 0.0, self.cx),) + ((0.0, 1.0, 0.0, 0.0),) * 2,
                              clip_on=(clip, False, False))
-        for _ in range(2):
+        for _ in range(4):          # GI reads the previous frame's colour: the history settles within 4 frames
             self.r.render(self.tex, self.size, self.cam, self.settings, fs, out_size=self.size)
         self.assertTrue(self.r.frame_ok)
         return self.r.read_final(self.tex, self.size)

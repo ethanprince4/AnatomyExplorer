@@ -1,0 +1,225 @@
+{
+  "version": "4.1.1",
+  "codesign_deep_strict": true,
+  "files": 2158,
+  "bundle_bytes": 1110609022,
+  "feed_bytes": 1447507289,
+  "new_packs": {
+    "AnatomyExplorer-macOS-pack-0066.bin": {
+      "sha256": "eb815228f7e80bfa8bb57c3e91fdd8085748997c5cc834af01e097ddbb4bbd5f",
+      "size": 65344644
+    },
+    "AnatomyExplorer-macOS-pack-0067.bin": {
+      "sha256": "9f9f3fc2ce3bfe272a356609dd64915eb9e5385cd46372dd989172d2905f6739",
+      "size": 66176806
+    },
+    "AnatomyExplorer-macOS-pack-0068.bin": {
+      "sha256": "1b24fa628b0f770eeade0c089602330f5ff842d01408f262458a08229079989c",
+      "size": 64049405
+    },
+    "AnatomyExplorer-macOS-pack-0069.bin": {
+      "sha256": "bd4ca934860cb981b5148184ec3c80c952ec15a1bc1cafbcd07eed76ed21e50d",
+      "size": 66938818
+    },
+    "AnatomyExplorer-macOS-pack-0070.bin": {
+      "sha256": "9daed8bb9353145b253aa1337f5cc3a7745e98ab019a184f49f96ecfc5c1e65a",
+      "size": 66381811
+    },
+    "AnatomyExplorer-macOS-pack-0071.bin": {
+      "sha256": "e039955d1ebff664613552af915902b52b8f07743156109e50d972e0e07e4d85",
+      "size": 63013344
+    },
+    "AnatomyExplorer-macOS-pack-0072.bin": {
+      "sha256": "939c000a786801df411a61ceb58458d0ef62b526d5f0ed2b42016197b2264d8e",
+      "size": 65535466
+    },
+    "AnatomyExplorer-macOS-pack-0073.bin": {
+      "sha256": "bd3e9fd4a8701b8ab3fa628f5c614060a350db06a3ee3abf37dbb9da3e5a9677",
+      "size": 66941567
+    },
+    "AnatomyExplorer-macOS-pack-0074.bin": {
+      "sha256": "332d7ff3be497ea532e01a2adbcecd5c01d9628bd2c54c0e7a49fc762f649c55",
+      "size": 64778895
+    },
+    "AnatomyExplorer-macOS-pack-0075.bin": {
+      "sha256": "8d87f71229d70513241511b0a892f1a539a08493ebfc9a1cd54c2719e4f5d4b9",
+      "size": 64430759
+    },
+    "AnatomyExplorer-macOS-pack-0076.bin": {
+      "sha256": "ebfda739a95af173d06284535c141261a57a3c58513ccf4ee0fd3eb1279d7941",
+      "size": 67102905
+    },
+    "AnatomyExplorer-macOS-pack-0077.bin": {
+      "sha256": "74d482156504f378448340c6422b638eb6eba584819b24b63bf406e70a960c81",
+      "size": 63350298
+    },
+    "AnatomyExplorer-macOS-pack-0078.bin": {
+      "sha256": "0b8352411d03729c02fbf063b9b21d4620e5270ec8149535b54a38ac95fe28e9",
+      "size": 65690209
+    },
+    "AnatomyExplorer-macOS-pack-0079.bin": {
+      "sha256": "9575a6effa6f23799db7db1b0bfe0f4f23b4f7b615e49200512e03ba32f41a0a",
+      "size": 19382625
+    }
+  },
+  "new_pack_bytes": 869117552,
+  "reused_pack_bytes": 578389737,
+  "canonical_manifest_sha256": "aa08934f375da5986ead8e528a469615b9a42fbbb6cfd03bc72daba74df9cef1",
+  "files_changed_added_removed_vs_4015": [
+    778,
+    512,
+    784
+  ],
+  "fresh_install_from_feed_identical": true,
+  "fresh_install_codesign": true,
+  "fresh_install_remote_range_bytes": 125333289,
+  "update": {
+    "user_app_version": "4.0.11",
+    "base_version": "4.0.11",
+    "first_launch": true,
+    "next_launch_activation": true,
+    "healthy_ui": true,
+    "no_update": true,
+    "rollback": true,
+    "user_data_and_qt_settings_preserved": true,
+    "base_and_candidate_still_sealed": true,
+    "user_install_and_store_untouched": true
+  },
+  "smoke": {
+    "allmodels": {
+      "exit": 0,
+      "shots": [],
+      "checks": {
+        "versions": [],
+        "models_prepared": 40,
+        "models_failed": []
+      }
+    },
+    "cold": {
+      "exit": 0,
+      "shots": [
+        "01_cold_first_start_atlas.png"
+      ],
+      "checks": {
+        "versions": [
+          "4.1.1"
+        ],
+        "first_start": {
+          "class": "app.viewport.Viewport",
+          "renderer_label": "Standard renderer",
+          "renderer_note": "the atlas cluster cache is not ready yet"
+        },
+        "cache_seen_at": "cold-20s"
+      }
+    },
+    "model": {
+      "exit": 0,
+      "shots": [
+        "09_model_whole_heart.png",
+        "10_model_whole_heart_turning_045.png",
+        "10_model_whole_heart_turning_090.png",
+        "10_model_whole_heart_turning_135.png",
+        "11_model_whole_heart_after_turn.png",
+        "12_model_whole_heart_labels.png",
+        "13_model_whole_heart_labels_turning_045.png",
+        "13_model_whole_heart_labels_turning_090.png",
+        "13_model_whole_heart_labels_turning_135.png",
+        "14_model_spleen.png"
+      ],
+      "checks": {
+        "versions": [],
+        "whole_heart": {
+          "view_class": "app.gpu.viewport.WgpuModelViewport",
+          "renderer_label": "Fast renderer",
+          "renderer_note": "",
+          "renderer_class": "WgpuRenderer",
+          "frame_ok": true,
+          "triangles": 3759203,
+          "drawn_tris": 2794118,
+          "moonshot": {
+            "mode": "auto",
+            "env": null,
+            "eligible": false,
+            "ready": false,
+            "last_active": false,
+            "drawn_tris": 0
+          }
+        },
+        "spleen": {
+          "view_class": "app.gpu.viewport.WgpuModelViewport",
+          "renderer_label": "Fast renderer",
+          "renderer_note": "",
+          "renderer_class": "WgpuRenderer",
+          "frame_ok": true,
+          "triangles": 15722308,
+          "drawn_tris": 7502926,
+          "moonshot": {
+            "mode": "auto",
+            "env": null,
+            "eligible": false,
+            "ready": false,
+            "last_active": false,
+            "drawn_tris": 0
+          }
+        },
+        "turn_ticks_per_s": {
+          "10_model_whole_heart": 6.2,
+          "13_model_whole_heart_labels": 14.3
+        }
+      }
+    },
+    "warm": {
+      "exit": 0,
+      "shots": [
+        "02_warm_start_atlas.png",
+        "03_atlas_labels.png",
+        "04_atlas_labels_orbit60.png",
+        "05_atlas_labels_orbit120.png",
+        "06_atlas_labels_turning_045.png",
+        "06_atlas_labels_turning_090.png",
+        "06_atlas_labels_turning_135.png",
+        "07_atlas_labels_after_turn.png",
+        "08_atlas_search_femur.png"
+      ],
+      "checks": {
+        "versions": [
+          "4.1.1"
+        ],
+        "warm_start": {
+          "class": "app.gpu.atlas_viewport.WgpuAtlasViewport",
+          "renderer_label": "Fast renderer",
+          "renderer_note": "",
+          "atlas_lod_cold": false
+        },
+        "label_rects": {
+          "warm-start": 0,
+          "labels-on": 0,
+          "labels-orbit60": 0,
+          "labels-orbit120": 0,
+          "labels-after-turn": 0,
+          "femur": 1
+        },
+        "label_rects_while_turning": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "prior_bundle_bytes": 4942835468,
+  "upgrade_from_4015": {
+    "downloaded": 891213271,
+    "local_feed_bytes": 869117552,
+    "remote_range_bytes": 22095719,
+    "reused": 144810458,
+    "status": "ready",
+    "version": "4.1.1"
+  },
+  "rollback_to": "4.0.15",
+  "model_loads": {
+    "versions": [],
+    "models_prepared": 40,
+    "models_failed": []
+  }
+}

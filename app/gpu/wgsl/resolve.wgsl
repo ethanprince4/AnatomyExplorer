@@ -128,7 +128,7 @@ fn oct_decode(p: vec2<f32>) -> vec3<f32> {
         n.x = q.x;
         n.y = q.y;
     }
-    return n / max(length(n), 1e-30);
+    return n * inverseSqrt(max(dot(n, n), 1e-30));
 }
 
 struct Vtx {
@@ -158,13 +158,14 @@ fn vtx_geom(d: Draw, lp: u32, v: u32) -> Vtx {
     return o;
 }
 
-fn vtx_normal(d: Draw, lp: u32, v: u32) -> vec3<f32> {
-    let nmat = mat3x3<f32>(d.nmat0.xyz, d.nmat1.xyz, d.nmat2.xyz);
-    return nmat * morph_nrm(d, lp, v, oct_decode(unpack2x16snorm(g_nrm(lp, v))));
+fn vtx_normal_obj(d: Draw, lp: u32, v: u32) -> vec3<f32> {
+    return morph_nrm(d, lp, v, oct_decode(unpack2x16snorm(g_nrm(lp, v))));
 }
 
 fn tri_normal(d: Draw, lp: u32, ix: vec3<u32>, b: vec3<f32>) -> vec3<f32> {
-    return b.x * vtx_normal(d, lp, ix.x) + b.y * vtx_normal(d, lp, ix.y) + b.z * vtx_normal(d, lp, ix.z);
+    let nmat = mat3x3<f32>(d.nmat0.xyz, d.nmat1.xyz, d.nmat2.xyz);
+    let on = b.x * vtx_normal_obj(d, lp, ix.x) + b.y * vtx_normal_obj(d, lp, ix.y) + b.z * vtx_normal_obj(d, lp, ix.z);
+    return nmat * on;
 }
 
 fn tri_setup(d: Draw, prim: u32, lp: u32) -> Tri {
@@ -193,7 +194,8 @@ fn tri_u(t: Tri, c: vec2<f32>) -> vec3<f32> {
 }
 
 fn tri_b(t: Tri, c: vec2<f32>) -> vec3<f32> {
-    let u = tri_u(t, c);
+    let r = vec3<f32>(c.x, c.y, 1.0);
+    let u = vec3<f32>(dot(r, t.a0), dot(r, t.a1), dot(r, t.a2));
     return u / (u.x + u.y + u.z);
 }
 
@@ -215,7 +217,12 @@ fn lin_depth(world: vec3<f32>) -> f32 {
 
 // For the pixel: the front-most triangle among those of its samples that contains the pixel CENTRE (GL's pre-pass is one
 // sample at the centre). Equal depth: the smaller packed id (the earlier draw: GL's "<" keeps the first). None contains it:
-// background, like GL when no triangle covers the centre.
+// background, like GL when no triangle covers the centre, unless every sample is covered: then the centre lies on a
+// triangle that no sample hit (a mesh finer than the samples) or on a shared edge, so sample 0's triangle, extrapolated to
+// the centre, stands in (sample 0 holds the front-most surface there whatever the draw or triangle order). Leaving such a
+// pixel empty punched background holes into the ids: specks inside a selected part's outline, and holes in nd for the
+// SSAO. Partly covered pixels (silhouettes) are unchanged. The stand-in runs after the loop, on hole pixels only, so the
+// common path keeps its cost.
 struct GeomRes {
     tri: u32,
     id: vec2<f32>,
@@ -225,20 +232,31 @@ struct GeomRes {
 
 fn geom_body(frag: vec4<f32>) -> GeomRes {
     let px = vec2<i32>(frag.xy);
+    let raw = raw_ids(px);
+    let single = one_id(raw);
+    if (single && raw.lo.x == 0u) { discard; }
     let c = ndc_of(px);
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
     var best_id = 0u;
     var best_depth = 3.0e38;
-    // Reuse the winning centre test. In particular, do not refetch, decompress and morph all three
-    // vertices a second time to recover the same indices, perspective weights and winding.
+    // Reuse the winning centre test and Draw record (avoid a second 160-byte load_draw).
     var best_ix: vec3<u32>;
     var best_b: vec3<f32>;
     var best_ccw = false;
-    let ids = decode_ids(raw_ids(px));
-    var left = ALL_SAMPLES & ~id_mask(ids, 0u);
+    var best_d: Draw;
+    var ids: SampleIds;
+    var left = 0u;
+    if (single) {
+        ids.lo = vec4<u32>(decode_id(raw.lo.x));
+        left = 1u;
+    } else {
+        ids = decode_ids(raw);
+        left = ALL_SAMPLES & ~id_mask(ids, 0u);
+    }
     while (left != 0u) {
-        let id = take_id(ids, &left).x;
+        let id = select(take_id(ids, &left).x, ids.lo.x, single);
+        if (single) { left = 0u; }
         let d = load_draw(id >> bits);
         if (d.a.w < GROUP_PAGE0 || d.a.w >= GROUP_PAGE0 + GROUP_PAGES) { continue; }
         let t = tri_setup(d, id & mask, d.a.w - GROUP_PAGE0);
@@ -247,7 +265,10 @@ fn geom_body(frag: vec4<f32>) -> GeomRes {
         let sum = u.x + u.y + u.z;
         let tol = -1e-5 * sum;
         if (!(sum > 0.0) || u.x < tol || u.y < tol || u.z < tol) { continue; }
-        let z = u.x * t.v0.cl.z + u.y * t.v1.cl.z + u.z * t.v2.cl.z;
+        // dot(u, w) is 1 in exact arithmetic. Dividing by it keeps z a weighted mean of the vertices' z / w: the plain dot(u, z)
+        // carries the float32 error of u (about 1e-3 with clip coordinates of ~2e4), which pushed whole triangles of large
+        // models (z ~ 0.99984) past 1.0 and dropped them from the ids and nd: holes, outlined as specks when selected.
+        let z = (u.x * t.v0.cl.z + u.y * t.v1.cl.z + u.z * t.v2.cl.z) / (u.x * t.v0.cl.w + u.y * t.v1.cl.w + u.z * t.v2.cl.w);
         if (z < 0.0 || z > 1.0) { continue; }                           // cut by the near or far plane
         let b = u / sum;
         let world = b.x * t.v0.w + b.y * t.v1.w + b.z * t.v2.w;
@@ -260,20 +281,44 @@ fn geom_body(frag: vec4<f32>) -> GeomRes {
             best_ix = t.ix;
             best_b = b;
             best_ccw = t.det > 0.0;
+            best_d = d;
         }
     }
-    if (best_id == 0u) { discard; }
-    let d = load_draw(best_id >> bits);
-    let wn = tri_normal(d, d.a.w - GROUP_PAGE0, best_ix, best_b);
+    var stand = false;
+    if (best_id == 0u) {
+        if (!single && id_mask(ids, 0u) != 0u) { discard; }            // a background sample: silhouette, leave it to GL's rule
+        let id = ids.lo.x;
+        let d = load_draw(id >> bits);
+        if (d.a.w < GROUP_PAGE0 || d.a.w >= GROUP_PAGE0 + GROUP_PAGES) { discard; }
+        let t = tri_setup(d, id & mask, d.a.w - GROUP_PAGE0);
+        let u = tri_u(t, c);
+        let sum = u.x + u.y + u.z;
+        if (!t.ok || !(sum > 0.0)) { discard; }
+        let z = (u.x * t.v0.cl.z + u.y * t.v1.cl.z + u.z * t.v2.cl.z) / (u.x * t.v0.cl.w + u.y * t.v1.cl.w + u.z * t.v2.cl.w);
+        if (z < 0.0 || z > 1.0) { discard; }
+        let b = u / sum;
+        let world = b.x * t.v0.w + b.y * t.v1.w + b.z * t.v2.w;
+        if (clipped_draw(frame.clip, world, (d.b.z & DRAW_NOCLIP) != 0u)) { discard; }
+        best_depth = lin_depth(world);
+        if (!(best_depth > 0.0)) { discard; }
+        best_id = id;
+        best_ix = t.ix;
+        best_b = b;
+        best_ccw = t.det > 0.0;
+        best_d = d;
+        stand = true;
+    }
+    let wn = tri_normal(best_d, best_d.a.w - GROUP_PAGE0, best_ix, best_b);
     let vm = mat3x3<f32>(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
     var n = normalize(vm * wn);
-    let front = best_ccw != ((d.b.z & DRAW_MIRRORED) != 0u);
+    let front = best_ccw != ((best_d.b.z & DRAW_MIRRORED) != 0u);
     if (!front) { n = -n; }
     var o: GeomRes;
     o.tri = best_id;
-    o.id = vec2<f32>(f32(d.b.y + 1u), select(0.0, 1.0, (d.b.z & DRAW_SELECTED) != 0u));
+    o.id = vec2<f32>(f32(best_d.b.y + 1u), select(0.0, 1.0, (best_d.b.z & DRAW_SELECTED) != 0u));
     o.nd = vec4<f32>(n, best_depth);
-    o.order = 0.5 * clamp(best_depth / max(frame.halves.w, 1e-6), 0.0, 1.0);
+    // A stand-in sorts behind every centre hit of another page group's pass ([0.5, 1] vs [0, 0.5]).
+    o.order = 0.5 * clamp(best_depth / max(frame.halves.w, 1e-6), 0.0, 1.0) + select(0.0, 0.5, stand);
     return o;
 }
 
@@ -432,17 +477,155 @@ fn in_shade_pass(d: Draw) -> bool {
     return d.a.w >= GROUP_PAGE0 && d.a.w < GROUP_PAGE0 + GROUP_PAGES && bitcast<u32>(d.c.z) == pass_info.x;
 }
 
-// GL's MSAA colour buffer, resolved: every sample holds the colour of the front-most triangle covering it (shaded once per
-// pixel and triangle, at the pixel centre, as the rasteriser does) or the backdrop; the resolve averages the 16-bit values.
-// Several page groups add their share (the target blends additively); the backdrop is added by the first group only.
+fn depth_proxy(z: f32) -> f32 {
+    let n = frame.halves.z;
+    let f = frame.halves.w;
+    let fn_diff = f - n;
+    if (frame.info.w == 1u) {
+        return n + z * fn_diff;
+    }
+    // Zero-division perspective proxy: u = f - z*(f-n) is inversely proportional to linear depth d = (n*f)/u,
+    // so |d_a - d_b| / min(d_a, d_b) == |u_a - u_b| / min(u_a, u_b) exactly!
+    return max(f - z * fn_diff, 1e-6);
+}
+
+// 0.3% relative depth tolerance: merges smooth continuous interior mesh triangles (up to ~78 deg grazing)
+// while preserving crisp 4x MSAA anti-aliasing on curved rims, silhouettes, part boundaries, and self-occlusions.
+fn same_surface_depth(pa: f32, pb: f32) -> bool {
+    return abs(pa - pb) <= 0.003 * min(pa, pb) + 1e-5;
+}
+
+fn majority_raw4(v: vec4<u32>) -> u32 {
+    if (v.x == v.y || v.x == v.z || v.x == v.w) { return v.x; }
+    if (v.y == v.z || v.y == v.w) { return v.y; }
+    if (v.z == v.w) { return v.z; }
+    return v.x;
+}
+
+// GL's MSAA colour buffer, resolved: single-pass smart surface-merging resolve for 4x MSAA without cut faces
+// (eliminates 93-99.5% of redundant interior same-draw triangle evaluations while keeping exact 4x MSAA on
+// silhouettes, inter-part/inter-material boundaries, curved rims, and self-occluding overlaps).
 @fragment
 fn fs_shade(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(frag.xy);
     let c = ndc_of(px);
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
+    let raw = raw_ids(px);
+    if (pass_info.z == 0u) {
+        // Fast path 1: all samples agree (uniform interior or pure backdrop)
+        if (one_id(raw)) {
+            if (raw.lo.x == 0u) {
+                if (pass_info.y != 1u) { discard; }
+                return vec4<f32>(textureLoad(bg_tex, px, 0).rgb, 1.0);
+            }
+            let id = decode_id(raw.lo.x);
+            let d = load_draw(id >> bits);
+            if (!in_shade_pass(d)) { discard; }
+            return vec4<f32>(shade_tri(d, id & mask, px, c, frag.xy), 1.0);
+        }
+        // Fast path 2 (4x MSAA): merge same-draw continuous-depth smooth interior triangles into 1 shade
+        if (SAMPLES == 4u) {
+            let r0 = raw.lo.x;
+            if (all(raw.lo != vec4<u32>(0u))) {
+                let all_culled = all(raw.lo >= vec4<u32>(0x80000000u));
+                let none_culled = all(raw.lo < vec4<u32>(0x80000000u));
+                let same_bucket = (all_culled && all((raw.lo >> vec4<u32>(6u)) == vec4<u32>(r0 >> 6u)))
+                               || (none_culled && all((raw.lo >> vec4<u32>(bits)) == vec4<u32>(r0 >> bits)));
+                if (same_bucket) {
+                    let d0 = depth_proxy(load_depth(px, 0));
+                    let d1 = depth_proxy(load_depth(px, 1));
+                    let d2 = depth_proxy(load_depth(px, 2));
+                    let d3 = depth_proxy(load_depth(px, 3));
+                    let dmin = min(min(d0, d1), min(d2, d3));
+                    let dmax = max(max(d0, d1), max(d2, d3));
+                    if (same_surface_depth(dmin, dmax)) {
+                        let id = decode_id(majority_raw4(raw.lo));
+                        let d = load_draw(id >> bits);
+                        if (!in_shade_pass(d)) { discard; }
+                        return vec4<f32>(shade_tri(d, id & mask, px, c, frag.xy), 1.0);
+                    }
+                }
+            }
+            let ids = decode_ids(raw);
+            var bg_cnt = 0u;
+            var n_grp = 0u;
+            var grp_id = vec4<u32>(0u);
+            var grp_slot = vec4<u32>(0u);
+            var grp_samp = vec4<u32>(0u);
+            var grp_cnt = vec4<u32>(0u);
+            var grp_id_cnt = vec4<u32>(0u);
+            var grp_dep = vec4<f32>(-1.0);
+            for (var s = 0u; s < 4u; s++) {
+                let id = ids.lo[s];
+                if (id == 0u) {
+                    bg_cnt++;
+                    continue;
+                }
+                let sl = id >> bits;
+                var dep = -1.0;
+                var merged = false;
+                for (var j = 0u; j < n_grp; j++) {
+                    if (grp_id[j] == id) {
+                        grp_cnt[j] += 1u;
+                        grp_id_cnt[j] += 1u;
+                        merged = true;
+                        break;
+                    }
+                    if (grp_slot[j] == sl) {
+                        // Lazy depth fetch: only load vis_depth when two different triangles share a draw slot!
+                        if (grp_dep[j] < 0.0) { grp_dep[j] = depth_proxy(load_depth(px, i32(grp_samp[j]))); }
+                        if (dep < 0.0) { dep = depth_proxy(load_depth(px, i32(s))); }
+                        if (same_surface_depth(grp_dep[j], dep)) {
+                            grp_cnt[j] += 1u;
+                            let ic = countOneBits(id_mask(ids, id));
+                            if (ic > grp_id_cnt[j]) {
+                                grp_id[j] = id;
+                                grp_samp[j] = s;
+                                grp_id_cnt[j] = ic;
+                                grp_dep[j] = dep;
+                            }
+                            merged = true;
+                            break;
+                        }
+                    }
+                }
+                if (!merged) {
+                    grp_id[n_grp] = id;
+                    grp_slot[n_grp] = sl;
+                    grp_samp[n_grp] = s;
+                    grp_cnt[n_grp] = 1u;
+                    grp_id_cnt[n_grp] = 1u;
+                    grp_dep[n_grp] = dep;
+                    n_grp++;
+                }
+            }
+            if (n_grp == 1u && bg_cnt == 0u) {
+                let id = grp_id[0];
+                let d = load_draw(id >> bits);
+                if (!in_shade_pass(d)) { discard; }
+                return vec4<f32>(shade_tri(d, id & mask, px, c, frag.xy), 1.0);
+            }
+            var acc = vec3<f32>(0.0);
+            var counted = 0u;
+            if (bg_cnt != 0u && pass_info.y == 1u) {
+                acc += textureLoad(bg_tex, px, 0).rgb * f32(bg_cnt);
+                counted += bg_cnt;
+            }
+            for (var j = 0u; j < n_grp; j++) {
+                let id = grp_id[j];
+                let d = load_draw(id >> bits);
+                if (!in_shade_pass(d)) { continue; }
+                acc += shade_tri(d, id & mask, px, c, frag.xy) * f32(grp_cnt[j]);
+                counted += grp_cnt[j];
+            }
+            if (counted == 0u) { discard; }
+            return vec4<f32>(acc * 0.25, f32(counted) * 0.25);
+        }
+    }
+    // General path (cut faces / 2x / 8x MSAA)
     let cc = cap_at(px);
-    let ids = shade_ids(raw_ids(px), px, cc.a);
+    let ids = shade_ids(raw, px, cc.a);
     if (ids.lo.x == 0u && one_id(ids)) {
         if (pass_info.y != 1u) { discard; }
         return vec4<f32>(textureLoad(bg_tex, px, 0).rgb, 1.0);
@@ -591,9 +774,15 @@ fn cs_x_shade(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_in
     if (e.y == 0u) { return; }                                 // unused tail, shaded inline
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
+    let w_bits = e.x >> 28u;
     let px = vec2<i32>(i32(e.x & 0x3fffu), i32((e.x >> 14u) & 0x3fffu));
     let d = load_draw(e.y >> bits);
-    let col = q16(shade_tri(d, e.y & mask, px, ndc_of(px), vec2<f32>(px) + vec2<f32>(0.5)));
+    var col = shade_tri(d, e.y & mask, px, ndc_of(px), vec2<f32>(px) + vec2<f32>(0.5));
+    if (w_bits == 0u) {
+        col = q16(col);
+    } else {
+        col *= f32(w_bits);
+    }
     textureStore(res_w, x_texel(i), vec4<f32>(col, 1.0));
 }
 

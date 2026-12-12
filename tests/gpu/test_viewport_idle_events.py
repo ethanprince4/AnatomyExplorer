@@ -148,7 +148,7 @@ class ViewportIdleEvents(unittest.TestCase):
 
     def test_motion_requests_followup_then_settles_without_duplicate_overlay(self):
         v = self.v
-        v.renderer = Mock()
+        v.renderer = Mock(needs_frame=False)    # its frame is final: no follow-up paint once the camera rests
         v.interactive_ready = True
         v.camera.update = Mock(side_effect=[True, False, False])
         v._compute_labels = Mock()

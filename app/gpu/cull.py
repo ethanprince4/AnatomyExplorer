@@ -35,8 +35,8 @@ fragment 0, cull_idx vertex 2 (cro, the page) / fragment 2 (crw, crl); the resol
 
 Capacity. Page g has ``cap[g]`` list slots, the sum over the page's cullable parts of their largest per-level cluster count. A
 cluster is drawn at most once per frame and only one level of a part is live. The two cut classes grow from opposite
-ends of this allocation, each phase in the original draw order. Together they can never exceed the capacity;
-``ST_OVERFLOW`` counts any breach (always 0).
+ends of this allocation, each phase in its draw order (auto order: view-depth slabs nearest first, see ORDER_SLABS; else the cluster
+order of the page). Together they can never exceed the capacity; ``ST_OVERFLOW`` counts any breach (always 0).
 """
 from __future__ import annotations
 
@@ -128,6 +128,9 @@ class CullResult:
 
 
 ORDER_PAGES = 96             # pages whose list direction the camera chooses (cfg.cl.y .. cl.w, 32 bits each); later pages keep the cluster order
+# Auto order also sorts each list into slabs of view depth, nearest first (cull_test.wgsl depth_slab): the visibility pass is bound by its
+# samples on integrated GPUs, and drawn front to back the early depth test rejects most hidden fragments. 1..32; fwd / rev use one slab.
+ORDER_SLABS = 32
 
 
 def order_moments(cd):
@@ -160,9 +163,9 @@ def order_mode(adapter_type=""):
     return "fwd" if adapter_class(adapter_type) == "discrete" else "auto"
 
 
-def pack_frame(view, proj, size, samples, clip=None, out_size=None, ortho=False, bits=20, n_draws=0, flip_y=True):
-    """The 240-byte Frame uniform of clip.wgsl, laid out exactly as WgpuRenderer.render does (near / far / tangents are
-    not used by the culling shaders and stay 0 unless given by the caller).
+def pack_frame(view, proj, size, samples, clip=None, out_size=None, ortho=False, bits=20, n_draws=0, flip_y=True, near=0.0, far=0.0):
+    """The 240-byte Frame uniform of clip.wgsl, laid out exactly as WgpuRenderer.render does. The culler's near / far (halves.z / w)
+    are the view-depth range of the frame's parts that its lists are sorted in (cull_test.wgsl depth_slab; near >= far: no sort).
     flip_y=True (the renderer's visbuf.wgsl rasterises bottom-up: clip y is negated, row 0 = bottom of the picture): the culler's own
     vertex shader and its pyramid projection use ``vp`` with y negated (Y_FLIP @ vp), which is exactly the clip position the
     renderer's pass writes, so culled and plain draws share one image, sample pattern and hi-Z."""
@@ -179,7 +182,7 @@ def pack_frame(view, proj, size, samples, clip=None, out_size=None, ortho=False,
     u[47] = int(clip.mode)
     f[48:52] = (w, h, ow, oh)
     P_ = np.asarray(proj, dtype=np.float64)
-    f[52:54] = (abs(1.0 / P_[0, 0]), abs(1.0 / P_[1, 1]))      # tan(half fov) x, y (orthographic: the half extents): cull_test.wgsl pixel_margin
+    f[52:56] = (abs(1.0 / P_[0, 0]), abs(1.0 / P_[1, 1]), near, far)   # tan(half fov) x, y (orthographic: the half extents): cull_test.wgsl pixel_margin
     u[56:60] = (bits, samples, n_draws, 1 if ortho else 0)
     return f
 
@@ -208,6 +211,9 @@ class ClusterCuller:
         self._size = None
         self._xf_last = None
         self._parts_key = self._parts_in = None
+        self._rbox = self._depth_rows = self._depth_world = None
+        self._active_last = self._sig = None
+        self._still = 0
         self._reset_vis = True
         self.stats = {}
         self.timings = {}
@@ -345,6 +351,7 @@ class ClusterCuller:
             self.hzb = None
         self.cd = None
         self._order_m = self._order_inputs = None
+        self._rbox = self._depth_rows = self._depth_world = None
         self._depth_view = self._mark_ids = self._mark_bg = None
         self.hzb_bytes = 0
         self.budget_slots = self.budget_tris = self.index_slots = 0
@@ -444,6 +451,8 @@ class ClusterCuller:
         self._reset_vis = True
         self._xf_last = None
         self._parts_key = self._parts_in = None
+        self._active_last = self._sig = None
+        self._still = 0
         self._hzb_key = None
         self._size = None
         self._mark_bg = None
@@ -507,25 +516,26 @@ class ClusterCuller:
         b_z = b_y + q4(R)
         b_w = b_z + G
         cro_end = b_w + q4(max(len(self.pgp), 1))
-        c_x, c_y = 0, 16 * G
-        cra_end = c_y + 16
+        c_x, c_y, c_z = 0, 16 * G, 16 * G + 16
+        cra_end = c_z + 4 * G * ORDER_SLABS        # slab totals: per (list, phase), 2 lists per page
         d_x = 0
         d_y = d_x + 64 * G                 # args: 16 words per (list, phase), 2 lists per page
         d_z = d_y
         d_w = d_z + 8 * G                  # dinfo: 2 words per (list, phase)
         k_x = d_w                          # one word per cluster: history, phase-2 candidate, class and rank
-        wg_x = k_x + C                     # per workgroup and class: survivors, then (after cull_scan) the offset in the list
-        crw_end = wg_x + 2 * max(self.wg_total, 1)
+        wg_x = k_x + C                     # wgcnt: per workgroup and key (class, slab): survivors, then (after cull_scan) the first slot
+        crw_end = wg_x + 2 * ORDER_SLABS * max(self.wg_total, 1)
         w = self._where = {}
         for name, buf, at, words in (("cl_geom", "cro", a_x * 4, 8 * C), ("cl_range", "cro", a_y * 4, C), ("rng", "cro", a_z * 4, 8 * R),
                                      ("ptab", "cro", a_w * 4, 8 * G), ("part_xf", "cro", b_x * 4, 20 * P),
                                      ("range_active", "cro", b_y * 4, R), ("pinfo", "cro", b_z * 4, 4 * G), ("pgp", "cro", b_w * 4, len(self.pgp)), ("pstate", "cra", c_x, 16 * G), ("stats", "cra", c_y, 16),
-                                     ("args", "crw", d_x, 64 * G),
-                                     ("dinfo", "crw", d_z, 8 * G), ("kflag", "crw", k_x, C), ("wgcnt", "crw", wg_x, 2 * max(self.wg_total, 1))):
+                                     ("slabs", "cra", c_z, 4 * G * ORDER_SLABS), ("args", "crw", d_x, 64 * G),
+                                     ("dinfo", "crw", d_z, 8 * G), ("kflag", "crw", k_x, C),
+                                     ("wgcnt", "crw", wg_x, 2 * ORDER_SLABS * max(self.wg_total, 1))):
             w[name] = (buf, at * 4, words * 4)
         w["slot_cluster"] = ("crl", 0, 16 * n)
         return {"cro_words": cro_end * 4, "cra_words": cra_end, "crw_words": crw_end,
-                "lay": (a_x, a_y, a_z, a_w), "lay_b": (b_x, b_y, b_z, b_w), "lay_c": (c_x, c_y, 0, 0), "lay_d": (d_x, k_x, d_z, wg_x)}
+                "lay": (a_x, a_y, a_z, a_w), "lay_b": (b_x, b_y, b_z, b_w), "lay_c": (c_x, c_y, c_z, 0), "lay_d": (d_x, k_x, d_z, wg_x)}
 
     def _bg(self, layout, entries):
         ents = []
@@ -621,14 +631,16 @@ class ClusterCuller:
             self._mark_bg = self._bg(self.bgl_mark, [(0, id_view), self.buf["cro"], self.buf["cra"], self.buf["crw"],
                                                      self.buf["lay0"], self.buf["nslots_ub"]])
 
-    def _cull_pipes(self):
-        if self._cull_pipes_c is not None:
-            return self._cull_pipes_c
-        code = _read("clip.wgsl") + "\n" + _read("cull_tables.wgsl") + "\n" + _read("cull_test.wgsl")
+    def _cull_pipes(self, slabs):
+        if self._cull_pipes_c is not None and self._cull_pipes_c[0] == slabs:
+            return self._cull_pipes_c[1]
+        code = (f"const ORDER_SLABS: u32 = {slabs}u;\n" + _read("clip.wgsl") + "\n" + _read("cull_tables.wgsl") + "\n"
+                + _read("cull_test.wgsl"))
         lay = self._pl(self.bgl_cull0, self.bgl_sel_c, self.bgl_hzb_read)
-        self._cull_pipes_c = {n: self._compute("cull_test", code, n, lay)
-                              for n in ("cull_p1", "cull_p2", "cull_scan", "cull_fill", "finalize_p1", "finalize_p2")}
-        return self._cull_pipes_c
+        pipes = {n: self._compute(("cull_test", slabs), code, n, lay)
+                 for n in ("cull_p1", "cull_p2", "cull_scan_p1", "cull_scan_p2", "cull_fill", "finalize_p1", "finalize_p2")}
+        self._cull_pipes_c = (slabs, pipes)
+        return pipes
 
     def _gather_pass(self, cp, ph, classes=1):
         """Fill the compact index buffer with the first slots of every page's list (indirect dispatch from crw)."""
@@ -680,10 +692,48 @@ class ClusterCuller:
         # The same rows feed auto order. Keep their original float64 matrices and row order
         # so even a near-zero score rounds exactly as before. Rebuilt on every parts-key miss.
         self._order_inputs = self._order_rows(m, r) if self._order_m is not None else None
+        self._depth_rows, self._depth_world = (m, r), None
         return xf, active, unculled, len(idx)
 
     def _order_rows(self, matrices, ranges):
         return matrices[:, :3, :3], self._order_m[ranges], np.asarray(self.cd.r_page[ranges], dtype=np.int64)
+
+    def _range_boxes(self):
+        """Per range: (centre, half extents) of the part-space box around its clusters (float64, (R, 2, 3)). Built once per model."""
+        if self._rbox is None:
+            cd = self.cd
+            box = np.zeros((cd.n_ranges, 2, 3))
+            rng = np.asarray(cd.cl_range, dtype=np.int64)
+            if len(rng):
+                g = np.asarray(cd.cl_geom, dtype=np.float64)
+                order = np.argsort(rng, kind="stable")
+                rs = rng[order]
+                starts = np.flatnonzero(np.r_[True, rs[1:] != rs[:-1]])
+                lo = np.minimum.reduceat((g[:, 0:3] - g[:, 4:7])[order], starts)
+                hi = np.maximum.reduceat((g[:, 0:3] + g[:, 4:7])[order], starts)
+                box[rs[starts], 0], box[rs[starts], 1] = 0.5 * (lo + hi), 0.5 * (hi - lo)
+            self._rbox = box
+        return self._rbox
+
+    def depth_range(self, view, ortho=False):
+        """(near, far): the view-depth range of the boxes of the frame's cullable ranges (the culler's list order, see ORDER_SLABS).
+        The world boxes are made once per parts-key miss; per frame only their depths are taken."""
+        if self._depth_world is None:
+            if self._depth_rows is None:
+                return 0.0, 0.0
+            m, r = self._depth_rows
+            box = self._range_boxes()[r]
+            m3 = m[:, :3, :3]
+            self._depth_world = (np.einsum("nij,nj->ni", m3, box[:, 0]) + m[:, :3, 3],
+                                 np.einsum("nij,nj->ni", np.abs(m3), box[:, 1]))
+        wc, wh = self._depth_world
+        if not len(wc):
+            return 0.0, 0.0
+        row = np.asarray(view, dtype=np.float64)[2]
+        d = -(wc @ row[:3] + row[3])
+        e = wh @ np.abs(row[:3])
+        near, far = float((d - e).min()), float((d + e).max())
+        return (near if ortho else max(near, 0.0)), far
 
     def order_flags(self, view, parts, inputs=None):
         """The three cfg words (cl.y .. cl.w): bit g set = the lists of page g are written last cluster first. Drawing in index order is
@@ -729,16 +779,22 @@ class ClusterCuller:
         self._ensure_size(w, h, samples, id_view, depth_view)
         clip = clip or ClipState()
         b, q = self.buf, self.queue
-        if parts_key is not None and parts_key is self._parts_key:
+        same_parts = parts_key is not None and parts_key is self._parts_key
+        if same_parts:
             unculled, n_cull = self._parts_in
         else:
             xf, active, unculled, n_cull = self._frame_inputs(parts)
-            if self._xf_last is None or not np.array_equal(xf, self._xf_last):
+            same_parts = self._xf_last is not None and np.array_equal(xf, self._xf_last)
+            if not same_parts:
                 q.write_buffer(b["cro"], self._where["part_xf"][1], xf)
                 self._xf_last = xf
+            same_parts = same_parts and self._active_last is not None and np.array_equal(active, self._active_last)
             q.write_buffer(b["cro"], self._where["range_active"][1], active)
+            self._active_last = active
             self._parts_key, self._parts_in = parts_key, (unculled, n_cull)
-        q.write_buffer(b["frame_ub"], 0, pack_frame(view, proj, size, samples, clip, out_size, ortho, bits))
+        slabs = ORDER_SLABS if order_mode(getattr(self.gpu, "adapter_type", "")) == "auto" else 1
+        near, far = self.depth_range(view, ortho) if slabs > 1 else (0.0, 0.0)
+        q.write_buffer(b["frame_ub"], 0, pack_frame(view, proj, size, samples, clip, out_size, ortho, bits, near=near, far=far))
         cfg = np.zeros(12, dtype=np.float32)
         cu = cfg.view(np.uint32)
         cu[0:4] = (self.hz_levels, 1 if self.collect_stats else 0, self.hz_dims[0], self.hz_dims[1])
@@ -748,12 +804,19 @@ class ClusterCuller:
         cu[9:12] = self.order_flags(view, parts, self._order_inputs)
         cfg[6] = 1.0 if accept_all else 0.0
         q.write_buffer(b["cfg_ub"], 0, cfg)
+        # A camera at rest: the inputs of the last two frames were these. The record of the last frame was made against the depth of
+        # everything visible (it held all of it), so it is exactly what phase 2 would make again and holds every visible cluster:
+        # phase 1 draws the whole picture, and the pyramid, phase 2 and pass 2 are skipped until something changes.
+        sig = (np.asarray(view, dtype=np.float64).tobytes(), np.asarray(proj, dtype=np.float64).tobytes(), w, h, samples,
+               None if out_size is None else tuple(out_size), bool(ortho), bits, np.asarray(clip.planes, dtype=np.float32).tobytes(),
+               tuple(bool(x) for x in clip.on), int(clip.mode), classify, slabs, bool(accept_all))
+        self._still = self._still + 1 if (same_parts and sig == self._sig and not self._reset_vis) else 0
+        self._sig = sig
         if self._reset_vis:
             self._clear(enc, "kflag")
             self._reset_vis = False
-        self._clear(enc, "pstate")
-        self._clear(enc, "stats")
-        pipes = self._cull_pipes()
+        enc.clear_buffer(b["cra"], 0, b["cra"].size)          # pstate, stats and slab totals
+        pipes = self._cull_pipes(slabs)
         G = self.G
         qs = self._qs() if self.profile else None
 
@@ -771,10 +834,10 @@ class ClusterCuller:
             for g, grid in self._page_dispatches:
                 cp.set_bind_group(1, self.bg_sel_c[g])
                 cp.dispatch_workgroups(*grid)
-            # the survivors of every list in cluster order: offsets of the workgroups (one scan workgroup per list), then the entries
-            cp.set_pipeline(pipes["cull_scan"])
+            # the survivors of every list in draw order: offsets of the workgroups (one scan workgroup per list and slab), then the entries
+            cp.set_pipeline(pipes["cull_scan_p2" if ph else "cull_scan_p1"])
             cp.set_bind_group(1, self.bg_sel_c[0])
-            cp.dispatch_workgroups(G * classes, 1, 1)
+            cp.dispatch_workgroups(G * classes * slabs, 1, 1)
             cp.set_pipeline(pipes["cull_fill"])
             for g, grid in self._page_dispatches:
                 cp.set_bind_group(1, self.bg_sel_c[g])
@@ -798,9 +861,10 @@ class ClusterCuller:
             draw_unculled(rp, unculled)
         rp.end()
         # In accept-all mode phase 1 also set next frame's visibility (including clip-removed
-        # clusters). The second phase could neither draw anything nor change that record.
-        self._phase_passes = 2 if accept_all else 6
-        if not accept_all:
+        # clusters). The second phase could neither draw anything nor change that record (nor at rest, see above).
+        one_phase = accept_all or self._still >= 2
+        self._phase_passes = 2 if one_phase else 6
+        if not one_phase:
             cp = enc.begin_compute_pass(timestamp_writes=tw(2))
             cp.set_pipeline(self.pipe_hzb0)
             cp.set_bind_group(0, self.bg_hzb0)
@@ -809,9 +873,9 @@ class ClusterCuller:
             cp = enc.begin_compute_pass(timestamp_writes=tw(3))
             pn = self._pipes.get((("hzbn",), "hzbn")) or self._compute(("hzbn",), _read("cull_hzbn.wgsl"), "hzbn", self._pl(self.bgl_hzbn))
             cp.set_pipeline(pn)
-            # occluded() always steps one mip finer when its search leaves level 0,
-            # so the coarsest mip is never sampled. Keep the full level count for the search.
-            for l in range(1, self.hz_levels - 1):
+            # occluded() steps two mips finer when its search leaves level 0 (at most level 1 to 0),
+            # so the two coarsest mips are never sampled. Keep the full level count for the search.
+            for l in range(1, self.hz_levels - 2):
                 dw, dh = max(1, self.hz_dims[0] >> l), max(1, self.hz_dims[1] >> l)
                 cp.set_bind_group(0, self.bg_hzbn[l - 1])
                 cp.dispatch_workgroups(-(-dw // 8), -(-dh // 8), 1)
@@ -907,10 +971,18 @@ class ClusterCuller:
 
     def stats_arm(self, tag):
         """After the frame's encoder was submitted: start mapping the counter copy encode() made (no wait). ``tag`` comes back
-        with the counters from stats_poll()."""
+        with the counters from stats_poll().
+
+        wgpu-py 0.32.0's native "READ" map first submits an empty command buffer. One extra command buffer after the frame's
+        own made the next frame's wgpuCommandEncoderFinish stall for 3-15 ms (Intel iGPU, Vulkan). The copy was submitted
+        with the frame, so READ_NOSYNC (as GPUQueue.read_buffer and device.wait_idle use) still maps after it: a counter
+        frame submits exactly what any other frame submits."""
         slot, self._sslot = self._sslot, None
         if slot is not None:
-            slot[1], slot[2] = slot[0].map_async("READ"), tag
+            mode = "READ"
+            if getattr(wgpu, "__version__", None) == "0.32.0" and type(slot[0]).__module__ == "wgpu.backends.wgpu_native._api":
+                mode = "READ_NOSYNC"
+            slot[1], slot[2] = slot[0].map_async(mode), tag
 
     def stats_poll(self):
         """[(tag, kept_clusters, pulled_clusters)] of the armed frames whose copy has finished. Never waits: a map whose callback

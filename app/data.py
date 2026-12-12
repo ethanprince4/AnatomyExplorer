@@ -1,5 +1,6 @@
 import json
 import os
+import struct
 from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
@@ -7,6 +8,198 @@ from pathlib import Path
 import numpy as np
 
 from .terminology import american_text, display_content
+
+LHAV_MAGIC = b"LHAV1\x00\x00\x00"
+LHAI_MAGIC = b"LHAI1\x00\x00\x00"
+_LHAV_HDR = struct.Struct("<8sIBBHQ")             # 24 bytes
+_LHAV_CHUNK = struct.Struct("<IIIIIIII")          # 32 bytes
+_LHAI_HDR = struct.Struct("<8sIHHQ")              # 24 bytes
+_LHAI_CHUNK = struct.Struct("<IIII")              # 16 bytes
+_ATLAS_VDTYPE = np.dtype([("pos", "<f4", 3), ("nrm", "<f4", 3), ("obj", "<u2"), ("mat", "<u2")])
+_ATLAS_RUN_DTYPE = np.dtype([("obj", "<u2"), ("pad", "<u2"), ("count", "<u4"), ("lo", "<f4", 3), ("span", "<f4", 3)])
+
+
+def _parse_lhav(stream, total_size):
+    raw = stream.read(total_size)
+    if len(raw) != total_size or total_size < _LHAV_HDR.size:
+        raise ValueError("vertices.bin is truncated or has an invalid compressed header")
+    if stream.read(1):
+        raise ValueError("vertices.bin grew while loading geometry")
+    magic, n_verts, pos_bits, nrm_bits, n_chunks, flags = _LHAV_HDR.unpack_from(raw, 0)
+    if magic != LHAV_MAGIC:
+        raise ValueError("vertices.bin has an invalid compressed magic")
+    if flags not in (0, 1):
+        raise ValueError(f"vertices.bin has unsupported compression flags: {flags}")
+    if flags == 0 and (not (8 <= pos_bits <= 16) or nrm_bits not in (8, 9, 10, 11, 12, 13, 14, 15)):
+        raise ValueError("vertices.bin has unsupported quantization parameters")
+    table_end = _LHAV_HDR.size + n_chunks * _LHAV_CHUNK.size
+    if table_end > total_size:
+        raise ValueError("vertices.bin has a truncated compressed chunk table")
+    mv = memoryview(raw)
+    chunks = []
+    cursor = table_end
+    v_cursor = 0
+    for k in range(n_chunks):
+        v_start, v_count, n_runs, meta_uncomp, meta_comp, pos_comp, nrm_comp, mat_comp = _LHAV_CHUNK.unpack_from(
+            raw, _LHAV_HDR.size + k * _LHAV_CHUNK.size
+        )
+        if v_start != v_cursor or v_start + v_count > n_verts:
+            raise ValueError("vertices.bin has invalid compressed chunk ranges")
+        need = meta_comp + pos_comp + nrm_comp + mat_comp
+        if cursor + need > total_size:
+            raise ValueError("vertices.bin is truncated in compressed payload")
+        m_buf = mv[cursor:cursor + meta_comp]; cursor += meta_comp
+        p_buf = mv[cursor:cursor + pos_comp]; cursor += pos_comp
+        n_buf = mv[cursor:cursor + nrm_comp]; cursor += nrm_comp
+        t_buf = mv[cursor:cursor + mat_comp]; cursor += mat_comp
+        chunks.append((v_start, v_count, n_runs, meta_uncomp, m_buf, p_buf, n_buf, t_buf))
+        v_cursor += v_count
+    if v_cursor != n_verts or cursor != total_size:
+        raise ValueError("vertices.bin compressed payload size mismatch")
+    return n_verts, pos_bits, nrm_bits, flags, chunks
+
+
+def _parse_lhai(stream, total_size):
+    raw = stream.read(total_size)
+    if len(raw) != total_size or total_size < _LHAI_HDR.size:
+        raise ValueError("indices.bin is truncated or has an invalid compressed header")
+    if stream.read(1):
+        raise ValueError("indices.bin grew while loading geometry")
+    magic, n_indices, n_chunks, flags, _ = _LHAI_HDR.unpack_from(raw, 0)
+    if magic != LHAI_MAGIC or flags != 0:
+        raise ValueError("indices.bin has an invalid compressed header")
+    if n_indices % 3:
+        raise ValueError("indices.bin compressed index count is not a multiple of three")
+    table_end = _LHAI_HDR.size + n_chunks * _LHAI_CHUNK.size
+    if table_end > total_size:
+        raise ValueError("indices.bin has a truncated compressed chunk table")
+    mv = memoryview(raw)
+    chunks = []
+    cursor = table_end
+    i_cursor = 0
+    for k in range(n_chunks):
+        i_start, i_count, nbytes, comp_size = _LHAI_CHUNK.unpack_from(raw, _LHAI_HDR.size + k * _LHAI_CHUNK.size)
+        if i_start != i_cursor or i_start + i_count > n_indices or nbytes not in (1, 2, 3, 4):
+            raise ValueError("indices.bin has invalid compressed chunk metadata")
+        if cursor + comp_size > total_size:
+            raise ValueError("indices.bin is truncated in compressed payload")
+        chunks.append((i_start, i_count, nbytes, mv[cursor:cursor + comp_size]))
+        cursor += comp_size
+        i_cursor += i_count
+    if i_cursor != n_indices or cursor != total_size:
+        raise ValueError("indices.bin compressed payload size mismatch")
+    return n_indices, chunks
+
+
+def _decode_atlas_compressed(vf, vsize, v_comp, ix, isize, i_comp, expected_verts, expected_tris, tail_v, tail_i):
+    from concurrent.futures import ThreadPoolExecutor
+    from .gltf_data import (decode_oct_normals_into, decode_u16_cols_into,
+                            decode_u32_deltas_into, zstd_decompress)
+
+    tasks = []
+    if v_comp:
+        n_verts, pos_bits, nrm_bits, v_flags, v_chunks = _parse_lhav(vf, vsize)
+        v_raw_bytes = n_verts * 28
+    else:
+        if vsize % 28:
+            raise ValueError("vertices.bin is truncated or has an invalid vertex stride")
+        v_raw_bytes = vsize
+        v_chunks = None
+
+    if i_comp:
+        n_indices, i_chunks = _parse_lhai(ix, isize)
+        i_raw_bytes = n_indices * 4
+    else:
+        if isize % 4:
+            raise ValueError("indices.bin is truncated or has an invalid index stride")
+        i_raw_bytes = isize
+        i_chunks = None
+
+    if v_raw_bytes + len(tail_v) != expected_verts * 28:
+        raise ValueError("vertices.bin and findings do not match the anatomy vertex count")
+    if i_raw_bytes + len(tail_i) != expected_tris * 12:
+        raise ValueError("indices.bin and findings do not match the anatomy triangle count")
+
+    if v_comp:
+        vertices = np.empty(v_raw_bytes + len(tail_v), dtype=np.uint8)
+        if tail_v:
+            memoryview(vertices)[v_raw_bytes:] = tail_v
+        v_struct = vertices[:v_raw_bytes].view(_ATLAS_VDTYPE)
+        if v_flags == 1:
+            for v_start, v_count, _, _, _, p_buf, _, _ in v_chunks:
+                def _job_vraw(s=v_start, c=v_count, b=p_buf):
+                    raw = zstd_decompress(b, max_output_size=c * 28)
+                    if len(raw) != c * 28:
+                        raise ValueError("vertices.bin lossless chunk size mismatch")
+                    vertices[s * 28:(s + c) * 28] = np.frombuffer(raw, dtype=np.uint8)
+                tasks.append(_job_vraw)
+        else:
+            inv_maxv = np.float32(1.0 / float((1 << pos_bits) - 1))
+            nrm_bpe = 2 if nrm_bits <= 8 else 4
+            for v_start, v_count, n_runs, meta_uncomp, m_buf, p_buf, n_buf, t_buf in v_chunks:
+                def _job_v(s=v_start, c=v_count, nr=n_runs, mu=meta_uncomp, mb=m_buf, pb=p_buf, nb=n_buf, tb=t_buf):
+                    meta_raw = zstd_decompress(mb, max_output_size=mu)
+                    if len(meta_raw) != nr * _ATLAS_RUN_DTYPE.itemsize:
+                        raise ValueError("vertices.bin run metadata size mismatch")
+                    runs = np.frombuffer(meta_raw, dtype=_ATLAS_RUN_DTYPE)
+                    if int(runs["count"].sum()) != c:
+                        raise ValueError("vertices.bin run counts do not match chunk vertex count")
+                    if len(runs) and not (np.isfinite(runs["lo"]).all() and np.isfinite(runs["span"]).all()):
+                        raise ValueError("vertices.bin contains non-finite quantized bounds")
+                    pos_raw = zstd_decompress(pb, max_output_size=c * 6)
+                    q = np.empty((c, 3), dtype=np.uint16)
+                    decode_u16_cols_into(pos_raw, c, 3, pos_bits, q)
+                    pos_f32 = q.astype(np.float32)
+                    del q
+                    cur = 0
+                    for rec in runs:
+                        cnt = int(rec["count"])
+                        sl = pos_f32[cur:cur + cnt]
+                        sl *= rec["span"] * inv_maxv
+                        sl += rec["lo"]
+                        cur += cnt
+                    dst = v_struct[s:s + c]
+                    dst["pos"] = pos_f32
+                    del pos_f32
+                    dst["obj"] = np.repeat(runs["obj"], runs["count"])
+                    nrm_raw = zstd_decompress(nb, max_output_size=c * nrm_bpe)
+                    nrm_f32 = np.empty((c, 3), dtype=np.float32)
+                    decode_oct_normals_into(nrm_raw, c, nrm_bits, nrm_f32)
+                    dst["nrm"] = nrm_f32
+                    del nrm_f32
+                    mat_raw = zstd_decompress(tb, max_output_size=c * 2)
+                    mat_u16 = np.empty(c, dtype=np.uint16)
+                    decode_u16_cols_into(mat_raw, c, 1, 16, mat_u16)
+                    dst["mat"] = mat_u16
+                tasks.append(_job_v)
+    else:
+        vertices = _read_buffer(vf, vsize, tail_v)
+
+    if i_comp:
+        indices = np.empty(i_raw_bytes + len(tail_i), dtype=np.uint8)
+        if tail_i:
+            memoryview(indices)[i_raw_bytes:] = tail_i
+        idx_i32 = indices[:i_raw_bytes].view(np.int32)
+        for i_start, i_count, nbytes, c_buf in i_chunks:
+            def _job_i(s=i_start, c=i_count, nb=nbytes, b=c_buf):
+                raw = zstd_decompress(b, max_output_size=c * nb)
+                sl = idx_i32[s:s + c]
+                decode_u32_deltas_into(raw, c, nb, sl)
+                if c and int(sl.min()) < 0:
+                    raise ValueError("atlas index refers to a vertex outside the geometry buffer")
+            tasks.append(_job_i)
+    else:
+        indices = _read_buffer(ix, isize, tail_i)
+
+    workers = min(len(tasks), min(16, max(1, os.cpu_count() or 1)))
+    if workers > 1 and (v_raw_bytes + i_raw_bytes) >= 1 << 20:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="atlas-z") as pool:
+            for _ in pool.map(lambda fn: fn(), tasks):
+                pass
+    else:
+        for fn in tasks:
+            fn()
+    return vertices, indices
 
 
 def _display_record(record, strings):
@@ -191,22 +384,34 @@ class Dataset:
     def _read_geometry(self):
         with (self.dir / "vertices.bin").open("rb", buffering=0) as vf, (
                 self.dir / "indices.bin").open("rb", buffering=0) as ix:
-            if vf.read(64).startswith(b"version https://git-lfs.github.com/spec/v1"):
+            v_head = vf.read(64)
+            if v_head.startswith(b"version https://git-lfs.github.com/spec/v1"):
                 raise ValueError("vertices.bin is a Git LFS pointer; download the dataset files before opening the atlas")
             vf.seek(0)
+            i_head = ix.read(8)
+            ix.seek(0)
             vsize = os.fstat(vf.fileno()).st_size
             isize = os.fstat(ix.fileno()).st_size
-            if vsize % 28:
-                raise ValueError("vertices.bin is truncated or has an invalid vertex stride")
-            if isize % 4:
-                raise ValueError("indices.bin is truncated or has an invalid index stride")
-            v, i = self.findings.geometry() if self.findings is not None else (b"", b"")
-            if vsize + len(v) != int(self.counts["vertices"]) * 28:
-                raise ValueError("vertices.bin and findings do not match the anatomy vertex count")
-            if isize + len(i) != int(self.counts["triangles"]) * 12:
-                raise ValueError("indices.bin and findings do not match the anatomy triangle count")
-            vertices = _read_buffer(vf, vsize, v)
-            indices = _read_buffer(ix, isize, i)
+            v_comp = v_head.startswith(LHAV_MAGIC)
+            i_comp = i_head.startswith(LHAI_MAGIC)
+            if v_comp or i_comp:
+                v, i = self.findings.geometry() if self.findings is not None else (b"", b"")
+                vertices, indices = _decode_atlas_compressed(
+                    vf, vsize, v_comp, ix, isize, i_comp,
+                    int(self.counts["vertices"]), int(self.counts["triangles"]), v, i,
+                )
+            else:
+                if vsize % 28:
+                    raise ValueError("vertices.bin is truncated or has an invalid vertex stride")
+                if isize % 4:
+                    raise ValueError("indices.bin is truncated or has an invalid index stride")
+                v, i = self.findings.geometry() if self.findings is not None else (b"", b"")
+                if vsize + len(v) != int(self.counts["vertices"]) * 28:
+                    raise ValueError("vertices.bin and findings do not match the anatomy vertex count")
+                if isize + len(i) != int(self.counts["triangles"]) * 12:
+                    raise ValueError("indices.bin and findings do not match the anatomy triangle count")
+                vertices = _read_buffer(vf, vsize, v)
+                indices = _read_buffer(ix, isize, i)
         if len(indices) and indices.view("<u4").max() >= len(vertices) // 28:
             raise ValueError("atlas index refers to a vertex outside the geometry buffer")
         return vertices, indices

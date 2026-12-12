@@ -128,8 +128,11 @@ def perf_readout(view, draw_ms, fps):
     if drawn is not None:
         parts.append(f"{drawn:,} triangles drawn")
     w, h = view._render_size()
+    rs = getattr(view, "rsettings", None)       # model views: MSAA; the atlas view: FXAA on a render-scaled frame
+    aa = (f"{rs.msaa}x anti-aliasing" if rs is not None
+          else "FXAA anti-aliasing" if view.settings.get("fxaa", True) else "no anti-aliasing")
     tip = [getattr(view, "gl_info", "") or label,
-           f"{w} × {h} pixels, {view.rsettings.msaa}x anti-aliasing",
+           f"{w} × {h} pixels, {aa}",
            f"Draw work on the processor: {draw_ms:.1f} ms a frame",
            "Frame rate is measured while the picture is changing and keeps its last reading while idle.",
            "Triangles drawn: solid parts sent to the graphics card for the last frame, after off-screen parts are "

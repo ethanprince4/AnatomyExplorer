@@ -3,9 +3,9 @@
 1. The microanatomy meshes in data/micro_cache (tools/build_micro.py; only the stale ones are rebuilt), then a
    check that every model now loads from the cache - the packaged app ships the app/micro sources, so it computes
    the same digest and never rebuilds.
-2. The atlas manifest, surface samples and depth index, stamped with the installed content identity,
-   written to packaging/build/stage/data/anatomy. The spec ships these in place
-   of the copies in data/anatomy, which carry this machine's file times and would not match after installation.
+2. The atlas manifest, surface samples and depth index, stamped with the content identity of the atlas files,
+   written to packaging/build/stage/data/anatomy. The spec ships these in place of the copies in data/anatomy, so
+   the package always carries caches rebuilt from the very bytes it ships.
 3. For legacy builds without a release library, check the in-house GLB models.
    A post-only release library replaces those assets; build.py checks its selected paths before packaging.
 
@@ -49,7 +49,6 @@ def anatomy():
     out.mkdir(parents=True, exist_ok=True)
     manifest = build_manifest(DATA_DIR)
     (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    relations.STAMP_MTIME = False
     # read nothing, write into the stage (never over the repo's own copies)
     relations.cache_candidates = lambda path: ([], out / Path(path).name)
     depth.cache_candidates = relations.cache_candidates

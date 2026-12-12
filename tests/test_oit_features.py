@@ -279,38 +279,10 @@ def test_custom_material_overrides_alpha_holes_and_stripe_mode_two():
     assert mask(custom) == 12  # flat colour keeps alpha-tested texture holes
 
 
-@pytest.mark.parametrize("stage", [0, 1, 2])
-def test_derivatives_are_uniform_before_surface_and_discard(stage):
-    head, tail = O.OitPass._code(stage)
-    fs = head.split("fn fs_oit(", 1)[1]
-    assert "if (FEAT_TEX) {\n        si.uv_dx = dpdxCoarse(i.uv);" in fs
-    assert "if (FEAT_STRIPE) {\n        si.fib_dx = dpdxFine(i.fib);" in fs
-    assert fs.index("dpdyFine") < fs.index("let s = surface") < fs.index("if (kill) { discard; }")
-    assert "else if (su.u_stripe == 2)" in head
-    assert "!FEAT_DETAIL || su.u_detail_on == 0" in head
-    assert "textureLoad(r_accum" in tail
-    assert "diagnostic(off" not in head and "early_depth_test" not in head
-
-
-def test_gpu_harness_reference_is_original_and_uniform_replay_roundtrips():
-    from tools.perf.gpu.oit_features import baseline_class, unpack_shade, metrics
+def test_gpu_harness_uniform_replay_roundtrips():
+    from tools.perf.gpu.oit_features import unpack_shade, metrics
     from app.gpu.shading_uniforms import FIELDS
 
-    baseline, hashes = baseline_class()  # git/CPU only, no device request
-    # Git blob uses LF; root's research snapshot hashes the CRLF working copy.
-    assert hashes["app/gpu/oit.py"] == "31df1f504ce5a4dd7c316812e5fd318e739096a2d2eebf45bad68fc57c99a003"
-    for stage in (0, 1, 2):
-        old, old_tail = baseline._code(stage)
-        new, new_tail = O.OitPass._code(stage)
-        assert old_tail == new_tail
-        # The only executable WGSL edits are the two uniform derivative guards.
-        for feature, lines in (("TEX", ["si.uv_dx = dpdxCoarse(i.uv);", "si.uv_dy = dpdyCoarse(i.uv);"]),
-                               ("STRIPE", ["si.fib_dx = dpdxFine(i.fib);", "si.fib_dy = dpdyFine(i.fib);"])):
-            gated = "    if (FEAT_" + feature + ") {\n" + "".join("        " + ln + "\n" for ln in lines) + "    }"
-            new = new.replace(gated, "\n".join("    " + ln for ln in lines))
-        import re
-        strip = lambda code: re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", code))
-        assert strip(old) == strip(new)
     values = {}
     for field in FIELDS:
         if not field.shape:

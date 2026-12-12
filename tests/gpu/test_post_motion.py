@@ -11,7 +11,8 @@ from tests.gpu.test_post_cache import Device, P, Texture
 @unittest.skipIf(P is None, "wgpu unavailable")
 class MotionPostTests(unittest.TestCase):
     def setUp(self):
-        self.post = P.PostPasses(Device(), ao_scale=1, gi_scale=2, far_mips=True)
+        # Records the legacy half-size path (ANATOMY_POST_FAST=0); the renderer pixel tests run the fast one.
+        self.post = P.PostPasses(Device(), ao_scale=1, gi_scale=2, far_mips=True, fast_ao=False)
         self.post._pipeline = lambda name, fmt, consts=None: ((name, fmt, consts), name)
 
     def frame(self, w=128, h=64, *, gi=1.0, ortho=0, packed=True, depth=None, reuse_prev=False):

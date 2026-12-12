@@ -43,6 +43,8 @@ SHAPING_MODULES = ("app.gpu.cluster_cache", "app.gpu.clusters")
 _ARRAYS = ("r_part", "r_ntri", "r_cfirst", "r_tfirst", "r_ccount", "level_range", "uncullable",
            "cl_geom", "cl_range", "perm", "vorder", "cl_base", "r_level", "r_slot")
 _FILES = tuple(f"{name}.npy" for name in _ARRAYS)
+CRC_STEP = 4 << 20                 # an array of at least two steps is checked as independent CRCs of this many bytes
+CRC_THREADS = min(8, max(2, os.cpu_count() or 2))   # the calling thread and the helpers of one checksum round
 
 
 def valid_key(key):
@@ -131,39 +133,53 @@ def _read_bounded(path, limit):
 
 
 def payload_crc32(array):
-    """Checksum every byte in physical order. At most one helper and one pair in flight.
+    """Checksum every byte in physical order: one CRC-32 below two ``CRC_STEP`` steps, else the ordered list of the
+    CRC-32s of every step (payload_crc32s)."""
+    return payload_crc32s([array])[0]
 
-    Large arrays use ordered, independent CRCs so two cores can scan in parallel.
-    Always join the helper before cancellation can unwind and close a mapping.
+
+def payload_crc32s(arrays):
+    """payload_crc32 of each array, computed together on up to ``CRC_THREADS`` threads.
+
+    A small array is one task, a large one a task per step. zlib releases the GIL, so the helpers and the calling thread
+    scan in parallel, a round at a time: the helpers take all but the last task of a round, the caller the last one,
+    so no task waits in a queue. The pool is joined before this returns or raises: cancellation never unwinds, and
+    closes a mapping, while a helper still reads it.
     """
-    step = 4 << 20
-    if array.nbytes < 2 * step:
-        return array_crc32(array)
-    raw = np.asarray(array).ravel(order="K").view(np.uint8)
-    checks = []
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="cache-crc") as pool:
-        for start in range(0, raw.size, 2 * step):
-            checkpoint()
-            mid = start + step
-            if mid >= raw.size:
-                checks.append(array_crc32(raw[start:]))
-                break
-            first = pool.submit(array_crc32, raw[start:mid])
-            second = array_crc32(raw[mid:mid + step])
-            checks.extend((first.result(), second))
+    raws = [np.asarray(array).ravel(order="K").view(np.uint8) for array in arrays]
+    tasks = []
+    for k, raw in enumerate(raws):
+        if raw.size < 2 * CRC_STEP:
+            tasks.append((k, raw))
+        else:
+            tasks.extend((k, raw[at:at + CRC_STEP]) for at in range(0, raw.size, CRC_STEP))
+    if len(tasks) <= 1:
+        values = [array_crc32(raw) for _k, raw in tasks]
+    else:
+        values = []
+        width = min(CRC_THREADS, len(tasks))
+        with ThreadPoolExecutor(max_workers=width - 1, thread_name_prefix="cache-crc") as pool:
+            for start in range(0, len(tasks), width):
+                checkpoint()
+                round_ = tasks[start:start + width]
+                helped = [pool.submit(array_crc32, raw) for _k, raw in round_[:-1]]
+                last = array_crc32(round_[-1][1])
+                values.extend(future.result() for future in helped)
+                values.append(last)
     checkpoint()
+    checks = [None if raw.size < 2 * CRC_STEP else [] for raw in raws]
+    for (k, _raw), value in zip(tasks, values):
+        if checks[k] is None:
+            checks[k] = value
+        else:
+            checks[k].append(value)
     return checks
-
-
-def _array_record(array):
-    """Keep shape and type as well as the checksum. Never interpret a damaged header as another layout."""
-    return [array.dtype.str, list(array.shape), payload_crc32(array)]
 
 
 def _read_entry(folder, key):
     """(meta, memory-mapped arrays) of the entry in ``folder``, or None: its meta.json must name this key and version
-    and list every array file with the byte size and digest it has on disk. An entry written before those were recorded is
-    not accepted."""
+    and list every array file with the byte size and digest it has on disk, every array the type and shape it records,
+    and every byte of every array the checksum it records. An entry written before those were recorded is not accepted."""
     try:
         checkpoint()
         meta = json.loads(_read_bounded(folder / "meta.json", 256 << 10))
@@ -183,9 +199,11 @@ def _read_entry(folder, key):
             record = meta["arrays"][name]
             if (len(record) != 3 or arr.dtype.kind not in "buif" or arr.ndim not in (1, 2)
                     or arr.offset + arr.nbytes != meta["files"][f"{name}.npy"]
-                    or [arr.dtype.str, list(arr.shape)] != record[:2] or payload_crc32(arr) != record[2]):
+                    or [arr.dtype.str, list(arr.shape)] != record[:2]):
                 return None
             arrays[name] = arr
+        if payload_crc32s(list(arrays.values())) != [meta["arrays"][name][2] for name in _ARRAYS]:
+            return None
         return meta, arrays
     except LoadCancelled:
         raise
@@ -251,11 +269,12 @@ def _write(key, cd, root):
     temp = claim.path
     try:
         temp.mkdir()
-        records = {}
-        for n in _ARRAYS:
+        arrays = [np.asarray(getattr(cd, n)) for n in _ARRAYS]
+        # Keep shape and type as well as the checksum. Never interpret a damaged header as another layout.
+        records = {n: [array.dtype.str, list(array.shape), check]
+                   for n, array, check in zip(_ARRAYS, arrays, payload_crc32s(arrays))}
+        for n, array in zip(_ARRAYS, arrays):
             checkpoint()
-            array = np.asarray(getattr(cd, n))
-            records[n] = _array_record(array)
             _prep.write_array(temp / f"{n}.npy", array)
         checkpoint()
         _prep.write_meta(temp, {"version": cl.BUILD_VERSION, "key": key, "code": _prep.code_id(SHAPING_MODULES),

@@ -39,7 +39,11 @@ class ResolveSource(unittest.TestCase):
 
     def test_geometry_does_not_set_up_the_winner_twice(self):
         body = _source(4).split("fn geom_body(", 1)[1].split("@fragment", 1)[0]
-        self.assertEqual(body.count("tri_setup("), 1)
+        loop, rest = body.split("var stand = false;", 1)
+        # One set-up per sample in the loop; the winner reuses it. The second call is the hole stand-in, which runs
+        # only when the loop found no winner.
+        self.assertEqual(loop.count("tri_setup("), 1)
+        self.assertEqual(rest.split("if (best_id == 0u) {", 1)[1].count("tri_setup("), 1)
         self.assertIn("tri_normal(", body)
         self.assertNotRegex(body, r"\b(tri_col|tri_fib|tri_uv|anim_glow)\(")
 

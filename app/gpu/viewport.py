@@ -11,6 +11,8 @@ from __future__ import annotations
 from copy import copy
 import time
 
+from PySide6.QtGui import QPainter, QPicture
+
 from ..viewer.viewport_core import ViewportCore, _smooth
 from .device import GpuUnavailable, get_gpu, wait_idle
 from .host import OUTPUT_FORMAT, OUTPUT_USAGE, GpuWidget
@@ -23,8 +25,8 @@ def default_renderer_factory(gpu):
 
 
 class WgpuModelViewport(ViewportCore, GpuWidget):
-    # GpuWidget paints with QWidget's backing store. Each new image already
-    # repaints translucent children, including the label and tooltip layer.
+    # Copying frames, GpuWidget paints with QWidget's backing store: each new image already repaints translucent
+    # children, including the label and tooltip layer. Through a swapchain _frame_shown asks for that layer.
     _scene_paints_overlay = True
 
     def __init__(self, model, state, settings, entry=None, parent=None, renderer_factory=None, present_mode=None,
@@ -32,6 +34,9 @@ class WgpuModelViewport(ViewportCore, GpuWidget):
         GpuWidget.__init__(self, parent, present_mode, gpu)
         self._renderer_factory = renderer_factory or default_renderer_factory
         self._drew = False
+        self._overlay_picture = None     # the label layer's last picture, when a frame's paint drew it (swapchain)
+        self._overlay_pending = None     # the picture a frame asked the label layer to paint
+        self._overlay_recording = False
         self._init_core(model, state, settings, entry)
         self.render_callback = self._render_into
 
@@ -136,7 +141,31 @@ class WgpuModelViewport(ViewportCore, GpuWidget):
         # the previous frame reaches the translucent child.
         return copy(self.camera), self.renderer.last_vp.copy()
 
+    def _frame_shown(self):
+        # Through a swapchain a new frame repaints neither the view nor its label layer. A repaint of the layer also
+        # repaints every panel over the view (about 9 ms a frame with the viewer's chrome), so it is asked for only when
+        # the layer's picture changed: turning a model with just the scale bar leaves it alone.
+        if self._swap is None:
+            return
+        picture = QPicture()
+        p = QPainter(picture)
+        self._overlay_recording = True
+        try:
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setRenderHint(QPainter.TextAntialiasing)
+            self.paint_overlay(p)
+        finally:
+            self._overlay_recording = False
+            p.end()
+        data = bytes(picture.data())     # a view of the picture's own buffer
+        if data != self._overlay_picture:
+            self._overlay_pending = data
+            self._request_overlay_repaint(self.overlay)
+
     def paint_overlay(self, p):
+        if not self._overlay_recording:
+            # What the layer shows from now on: the picture a frame asked for, else something no frame recorded.
+            self._overlay_picture, self._overlay_pending = self._overlay_pending, None
         slot = self._display
         renderer = self.renderer
         if slot is None or slot.overlay is None or renderer is None:

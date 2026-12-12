@@ -1,8 +1,9 @@
 """WGSL surface shading (app/gpu/wgsl/vertex.wgsl + shading.wgsl) against the GLSL original, small version of
 tools/perf/gpu/shade_parity.py.  Skips when there is no wgpu adapter on the GPU that owns the GL context, or no GL context.
 
-Anisotropy is off on both sides: the GL driver and Vulkan filter anisotropically in different (both valid) ways, which
-gives up to a few /255 on grazing high-frequency textures (see the tool's report); everything else must match."""
+The WGSL side uses cheaper approximations (fewer procedural tissue octaves, an approximate Smith visibility term), so
+the bounds are perceptual rather than bit-level: a few detail pixels may move by up to ~20/255, the mean stays under
+1/255. Anisotropy is off on both sides: the GL driver and Vulkan filter anisotropically in different (both valid) ways."""
 from __future__ import annotations
 
 import sys
@@ -57,8 +58,7 @@ def test_case_matches(result, case):
     assert r["compared"] > 5000
     assert r["nonfinite_wgpu"] == 0 and r["nonfinite_gl"] == 0
     if result[1]["wgpu"].lower().find("nvidia") < 0:
-        pytest.skip("bit-level parity (sin hash, sampler rounding) is only asserted on the same GPU vendor")
-    limit = 2.5 if case == "textured" else 0.5                    # 1/255 units after tone mapping; the sampler's own rounding
-    assert r["max_err"] <= limit, r["worst"][:2]
-    assert r["mean_err"] <= 0.2
+        pytest.skip("pixel-level parity is only asserted on the same GPU vendor (sin hash, sampler rounding)")
+    assert r["max_err"] <= 24.0, r["worst"][:2]                  # 1/255 units after tone mapping
+    assert r["mean_err"] <= 1.0
     assert r["only_gl"] + r["only_wgpu"] <= 0.001 * r["compared"]

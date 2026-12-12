@@ -16,11 +16,16 @@ class SplitCoverage(unittest.TestCase):
         self.assertTrue(coverage.supported(gpu))
         gpu.emulated = "apple7"
         self.assertFalse(coverage.supported(gpu))
-        gpu.emulated, gpu.backend = "", "D3D12"
+        gpu.emulated = ""
+        info.update(device_id=0x2216, vendor_id=0x10DE)
+        for backend in ("Vulkan", "D3D12", "Metal"):
+            gpu.backend = backend
+            self.assertTrue(coverage.supported(gpu))
+        gpu.backend = "OpenGL"
         self.assertFalse(coverage.supported(gpu))
         gpu.backend = "Vulkan"
-        info.update(device_id=0x2216, vendor_id=0x10DE)
-        self.assertFalse(coverage.supported(gpu))
+        with patch.dict("os.environ", {"ANATOMY_COVERAGE_SPLIT": "0"}):
+            self.assertFalse(coverage.supported(gpu))
 
         args = [4, 0, 1, 1, [0], False, (1920, 1080)]
         self.assertTrue(coverage.eligible(*args))
@@ -108,8 +113,17 @@ class SplitCoveragePixels(unittest.TestCase):
                                    *renderer.read_label_samples(9)))
                 self.assertEqual(fast.call_count - before, int(frame not in (2, 4, 5)))
                 self.assertTrue(trial.available)
-                for expected, actual in zip(*frames):
-                    np.testing.assert_array_equal(actual, expected, err_msg=f"frame {frame}")
+                (final, _, opaque, *_), (final_split, _, opaque_split, *_) = frames
+                # The coverage resolve shades merged same-surface samples once, so only a few multi-surface edge
+                # pixels may move; everything else, and the triangles and label samples, stays exact.
+                d = np.abs(final_split.astype(int) - final.astype(int)).max(-1)
+                self.assertLess(float((d > 2).mean()), 0.02, f"frame {frame}")
+                self.assertLess(float(d.mean()), 0.5, f"frame {frame}")
+                o = np.abs(opaque_split.astype(np.float32) - opaque.astype(np.float32)).max(-1)
+                self.assertLess(float((o > 0.01).mean()), 0.03, f"frame {frame}")
+                for k, (expected, actual) in enumerate(zip(*frames)):
+                    if k not in (0, 2):
+                        np.testing.assert_array_equal(actual, expected, err_msg=f"frame {frame}")
 
 
 if __name__ == "__main__":

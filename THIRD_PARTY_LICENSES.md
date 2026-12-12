@@ -171,20 +171,14 @@ Apache-2.0 texts of wgpu-native.
 | shiboken6 6.11 | [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html) | <https://pyside.org/> |
 | NumPy 2.4 (with OpenBLAS) | [BSD-3-Clause](https://github.com/numpy/numpy/blob/main/LICENSE.txt) and bundled permissive licences | <https://numpy.org/> |
 | SciPy 1.17 (with OpenBLAS, libgfortran) | [BSD-3-Clause](https://github.com/scipy/scipy/blob/main/LICENSE.txt); libgfortran GPL-3.0 with the GCC Runtime Library Exception | <https://scipy.org/> |
-| scikit-image 0.26 | [BSD-3-Clause](https://github.com/scikit-image/scikit-image/blob/main/LICENSE.txt) | <https://scikit-image.org/> |
-| Shapely 2.1 | [BSD-3-Clause](https://github.com/shapely/shapely/blob/main/LICENSE.txt) | <https://github.com/shapely/shapely> |
-| GEOS (inside Shapely) | [LGPL-2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html) | <https://libgeos.org/> |
 | wgpu-py 0.32 (Python bindings for WebGPU) | [BSD-2-Clause](https://github.com/pygfx/wgpu-py/blob/main/LICENSE), Copyright (c) 2019-2023, Almar Klein, Korijn van Golen; text in `packaging/licenses/wgpu-py-BSD-2-Clause.txt` | <https://github.com/pygfx/wgpu-py> |
 | wgpu-native 29.0.1.1 (`wgpu_native-release.dll` inside the wgpu wheel; the version wgpu-py 0.32 targets) | MIT or Apache-2.0 (dual licence, at your choice) | <https://github.com/gfx-rs/wgpu-native> |
 | ModernGL 5.12 | [MIT](https://github.com/moderngl/moderngl/blob/main/LICENSE) | <https://github.com/moderngl/moderngl> |
 | glcontext 3.0 | [MIT](https://github.com/moderngl/glcontext/blob/main/LICENSE) | <https://github.com/moderngl/glcontext> |
 | Pillow 12 (with libjpeg, libpng, zlib, FreeType and others) | [MIT-CMU (HPND)](https://github.com/python-pillow/Pillow/blob/main/LICENSE) | <https://python-pillow.github.io/> |
-| imageio 2.37 | [BSD-2-Clause](https://github.com/imageio/imageio/blob/master/LICENSE) | <https://github.com/imageio/imageio> |
-| tifffile | [BSD-3-Clause](https://github.com/cgohlke/tifffile/blob/master/LICENSE) | <https://github.com/cgohlke/tifffile> |
-| lazy_loader | [BSD-3-Clause](https://github.com/scientific-python/lazy-loader/blob/main/LICENSE.md) | <https://github.com/scientific-python/lazy-loader> |
-| NetworkX 3.6 | [BSD-3-Clause](https://github.com/networkx/networkx/blob/main/LICENSE.txt) | <https://networkx.org/> |
 | packaging | [Apache-2.0 or BSD-2-Clause](https://github.com/pypa/packaging/blob/main/LICENSE) | <https://github.com/pypa/packaging> |
 | certifi and Mozilla CA roots | [MPL-2.0](https://github.com/certifi/python-certifi/blob/master/LICENSE) | <https://github.com/certifi/python-certifi> |
+| python-zstandard 0.26 (with the zstd library) | [BSD-3-Clause](https://github.com/indygreg/python-zstandard/blob/main/LICENSE); bundled zstd [BSD-3-Clause or GPL-2.0](https://github.com/facebook/zstd/blob/dev/LICENSE) (dual licence, at your choice) | <https://github.com/indygreg/python-zstandard> |
 | PyInstaller bootloader | [GPL-2.0-or-later with the PyInstaller bootloader exception](https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt), which allows distributing the built app under any licence | <https://pyinstaller.org/> |
 
 **wgpu.** The wgpu wheel carries only wgpu-py's own licence file. The installers include that file and also the

@@ -29,7 +29,7 @@ from .ui import theme
 from .ui.theme import apply_theme
 from .ui.tree_panel import TreePanel
 from .ui.view_panel import DISSECTION_STOPS, ViewPanel
-from .viewport import VIEWS, Viewport
+from .viewport import VIEWS, AtlasViewportCore, make_atlas_viewport
 
 
 # Match the numeric domains offered by SettingsDialog's controls. A finite
@@ -79,6 +79,20 @@ def _validated_settings(saved):
 
 # Systems a scan section always includes: everything with tissue, not lines, attachment patches or skin regions.
 SECTION_SYSTEMS = {"skeletal", "joints", "muscular", "cardiovascular", "lymphatic", "nervous", "visceral"}
+
+
+def _repolish_widgets():
+    """Repolish every widget once, parents before children, so cached style-sheet rules follow the final hierarchy.
+
+    This leaves the widgets as re-setting the application style sheet does, without its cost: that re-parses the
+    sheet and repolishes each widget once for every ancestor holding cached rules (about 0.5 s at startup)."""
+    event = QEvent(QEvent.StyleChange)
+    stack = [w for w in reversed(QApplication.topLevelWidgets()) if w.parentWidget() is None]
+    while stack:
+        widget = stack.pop()
+        widget.style().polish(widget)
+        QApplication.sendEvent(widget, event)
+        stack.extend(reversed([c for c in widget.children() if isinstance(c, QWidget)]))
 
 
 class MainWindow(QMainWindow):
@@ -153,7 +167,7 @@ class MainWindow(QMainWindow):
         self.destroyed.connect(lambda: self._discard_model_loads())
 
         # ---------------------------------------------------------------- center
-        self.viewport = Viewport(ds, self.state, self.settings)
+        self.viewport = make_atlas_viewport(ds, self.state, self.settings)
         self.radiology_panel = None
         self.anatomy_tab = QSplitter(Qt.Horizontal)
         self.anatomy_tab.setObjectName("anatomyComparison")
@@ -333,6 +347,7 @@ class MainWindow(QMainWindow):
         self.info.set_font_scale(float(self.settings["details_scale"]))
         from .relations import RelationsIndex
         self.relations = RelationsIndex(ds)
+        self.relations.start(cached_only=True)   # a valid samples cache loads while the window is built
         self.info.relations = self.relations
         from .depth import DepthIndex
         self.depth_index = DepthIndex(ds)
@@ -425,8 +440,7 @@ class MainWindow(QMainWindow):
         # Widgets were polished while still in the legacy dock hierarchy. Qt
         # does not invalidate descendant-selector caches after objectName or
         # parent changes, so the tab stack otherwise retains its solid panel.
-        app = QApplication.instance()
-        app.setStyleSheet(app.styleSheet())
+        _repolish_widgets()
         self._ui_ready = True
         from . import live_camera
         self._live_camera = live_camera.start(self)       # opt-in (ANATOMY_CAMERA_FEED); None when off
@@ -1325,9 +1339,15 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ status
     def _on_gl_ready(self):
+        # Depth and section both start from relations' surface samples (relations.sample_points). Started together
+        # without a valid samples cache, all three computed the samples at once, and their Python loops took the GIL
+        # from this thread for over a second around the first click. They start once relations has the samples and
+        # has cached them, so the samples are computed once. A valid cache was already read while the window was
+        # built (__init__); only now may relations compute the samples when there was none.
         self.relations.start()
-        self.depth_index.start()
-        self.section_index.start()
+        self._sample_users_timer = QTimer(self)
+        self._sample_users_timer.timeout.connect(self._start_sample_users)
+        self._sample_users_timer.start(50)
         self._section_index_presented = False
         self._depth_timer = QTimer(self)
         self._depth_timer.timeout.connect(self._depth_ready)
@@ -1337,6 +1357,13 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(50, self.restore_session)
         if self._script:
             QTimer.singleShot(400, self._run_script)
+
+    def _start_sample_users(self):
+        if not (self.relations.ready or self.relations.failed):
+            return
+        self._sample_users_timer.stop()
+        self.depth_index.start()
+        self.section_index.start()
 
     def _depth_ready(self):
         """Poll the two background indices and switch their features on as they land."""
@@ -3453,7 +3480,7 @@ class MainWindow(QMainWindow):
     def active_viewport(self):
         """The 3D view the user is actually looking at - the atlas, or a microanatomy tab."""
         w = self.center.currentWidget()
-        return getattr(w, "gl_widget", w if isinstance(w, Viewport) else self.viewport)
+        return getattr(w, "gl_widget", w if isinstance(w, AtlasViewportCore) else self.viewport)
 
     def toggle_measure(self):
         vp = self._measurement_viewport()

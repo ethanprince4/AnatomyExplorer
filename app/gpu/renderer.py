@@ -8,7 +8,8 @@ The pass order, targets, formats and uniform values are those of the GL renderer
                     id = (draw_slot << prim_bits) | primitive_index, slot 0 = background. Rendered bottom-up with GL's
                     row order and sample pattern.
   geometry resolve  (resolve.wgsl fs_geom) GL's single-sample pre-pass: for each pixel the front-most triangle among those
-                    of its samples that contains the pixel CENTRE, none: background. Writes tri (r32uint), id (rg32float:
+                    of its samples that contains the pixel CENTRE; none: background, or, when every sample is covered, the
+                    triangle of sample 0 extrapolated to the centre. Writes tri (r32uint), id (rg32float:
                     item + 1, flags) and nd (rgba32float: view-space normal, linear depth).
   SSAO + blur       post.py, reading the previous frame's resolved colour (`opaque`) exactly as GL's u_prev
   shaded resolve    (resolve.wgsl fs_shade) GL's MSAA colour buffer, resolved: each distinct triangle of a pixel's samples is
@@ -49,6 +50,7 @@ from .caps import CapPasses
 from .clusters import ClusterError
 from .cull import ClipState, ClusterCuller, FrameParts
 from .cull_policy import CullGovernor
+from .moonshot import MoonshotEngine
 from .oit import OitPass
 from .post import PostPasses, depth_mip_levels, pack_backdrop
 from .program_cache import program_cache
@@ -403,6 +405,7 @@ class WgpuRenderer:
         # cut views: classify draws against the cut planes (cutclass.py); ANATOMY_CUT_CLASSIFY=0 sends every draw through the discard
         self.classify_cut = os.environ.get("ANATOMY_CUT_CLASSIFY", "1") != "0"
         self.split = CoverageSplit(self)                 # shaded resolve with the extra triangles of edge pixels in a compute pass (ANATOMY_SHADE_SPLIT)
+        self.moonshot = MoonshotEngine(self)             # Nanite cluster-LOD + 1x visbuf + temporal AO/GI + TAAU fast path (ANATOMY_MOONSHOT)
         self._cut_cache = (None, None, None)
         self._cut_boxes = None
         self.culler = None
@@ -708,6 +711,7 @@ class WgpuRenderer:
             self._anim_key = None
             self._anim_data = None
             self._tab_caps = (0, 0)
+            self.moonshot.set_model(model)
             self.frame_ok = False
         except Exception:
             self.release_model()
@@ -726,6 +730,8 @@ class WgpuRenderer:
         self._look_tex_arr = self._bg_shade = None
         self._visible_cache = self._table_inputs = self._oit_inputs = None
         self._rec = self._rec_key = self._draws = None
+        if hasattr(self, "moonshot"):
+            self.moonshot.invalidate_materials()
 
     def _wants_cluster_order(self, model):
         """Cluster-ordered geometry (and so the culler) only for static models: no procedural animation, no morph targets (the
@@ -847,6 +853,8 @@ class WgpuRenderer:
         self._tex, self._tex_slots, self._look_tex = {}, [], {}
         self._bg0_vis = self._bg0_res = None
         self._bg_shade = None
+        if hasattr(self, "moonshot"):
+            self.moonshot.release_model()
 
     def release(self):
         self.release_model()
@@ -854,6 +862,8 @@ class WgpuRenderer:
             if hasattr(tex, "destroy"):
                 tex.destroy()
         self.post.forget()                   # with its scratch textures of every size
+        if hasattr(self, "moonshot"):
+            self.moonshot.release()
         self._final_bg = None
         self._backdrop_cache = None
         self.t = {}
@@ -1701,6 +1711,12 @@ class WgpuRenderer:
         self._backdrop_inputs = key, result
         return result
 
+    @property
+    def needs_frame(self) -> bool:
+        """The last frame is not final yet: the moonshot path is still adding samples to a still view. The view
+        keeps repainting until it is."""
+        return self.moonshot.converging
+
     def render(self, target, size, camera, s, fs=None, out_size=None):
         """Render one frame into ``target`` (a wgpu texture, rgba8unorm, RENDER_ATTACHMENT). ``size`` is the render
         resolution, ``out_size`` the target's when the picture is scaled on the way."""
@@ -1736,6 +1752,16 @@ class WgpuRenderer:
         clip_planes = np.array(fs.clip_planes, dtype=np.float32)
         clip_on = tuple(int(bool(x)) for x in fs.clip_on)
         any_clip = any(clip_on)
+        self.moonshot.poll()
+        if have and not any_clip and self.moonshot.take_frame((w, h), VP):
+            lights = self._lights(V, s)
+            if self.moonshot.render_frame(target, (w, h), (ow, oh), camera, s, fs, vis, ghost, alpha,
+                                          V, Pm, VP, campos, halves, lights, near, far):
+                self._pick_clipped = False
+                return
+        # This frame takes the classic path: the readback targets and the triangle ids are its own.
+        self.moonshot.need_readback = False
+        self.moonshot.last_active = False
         draws, oit_idx = [], ()
         if m is not None:
             # part indices; the part objects only for the pass that walks them (cut faces)
@@ -1794,6 +1820,7 @@ class WgpuRenderer:
             self._draws_on_gpu = table
 
         enc = self.device.create_command_encoder()
+        ab = self.moonshot.ab_open(enc, False)              # the path arbiter times this frame (moonshot.take_frame)
         qs = self._qs
         post = self.post
         T, V_ = self.t, self.v
@@ -2001,6 +2028,7 @@ class WgpuRenderer:
             if oit_draws is None:                              # and 16, 17 (the translucent pass)
                 enc.begin_compute_pass(timestamp_writes=self._ts(qs, 16, 17)).end()
             enc.resolve_query_set(qs, 0, 18, self._qbuf, 0)
+        self.moonshot.ab_close(enc, ab)
         self.queue.submit([enc.finish()])
         if plain:
             self._plain_frame = (fd, frame_key, self._vis_bundle is None or reuse_geom)
@@ -2041,6 +2069,9 @@ class WgpuRenderer:
     def _readback_frame(self):
         # render() clears _ids_cache *before* every frame, even at the same size, camera and draw list.
         # Only detached CPU data belongs here. Reusable GPU scratch in _gather never implies a cache hit.
+        ms = getattr(self, "moonshot", None)
+        if ms is not None and ms.need_readback:
+            ms.ensure_readback()
         if self._ids_cache is None:
             self._ids_cache = {}
         return self._ids_cache
@@ -2105,6 +2136,9 @@ class WgpuRenderer:
         return g
 
     def _gather_run(self, entry, n_out, params, pts=None):
+        ms = getattr(self, "moonshot", None)
+        if ms is not None and ms.need_readback:
+            ms.ensure_readback()
         g = self._gather_buffers(max(n_out, 1), 0 if pts is None else len(pts))
         self.queue.write_buffer(g["params"], 0, np.array(params, dtype=np.uint32))
         if pts is not None and len(pts):
@@ -2200,7 +2234,9 @@ class WgpuRenderer:
         """GL's pre-pass is ONE sample at the pixel centre, so a feature thinner than the MSAA samples can still be hit
         there. Called only when the resolved buffers hold the background at (x, y): the visibility pass is drawn again
         single-sampled with a 1x1 target and the viewport translated to the pixel. Returns (item or -1, world point or None, False)."""
-        if not self.last_draws or self.id_format != "r32uint":
+        ms = getattr(self, "moonshot", None)
+        if not self.last_draws or self.id_format != "r32uint" or (ms is not None and ms.last_active):
+            # A moonshot frame has no classic draw list; its readback already samples the one-sample visibility buffer.
             return -1, None, False
         w, h = self.size
         gy = h - 1 - y
@@ -2274,6 +2310,9 @@ class WgpuRenderer:
         return plane
 
     def _read_texture(self, tex, bytes_per_px, dtype, comps, *, unpack=None, size=None, top_first=False):
+        ms = getattr(self, "moonshot", None)
+        if ms is not None and ms.need_readback and any(tex is self.t.get(k) for k in ("tri", "id", "nd")):
+            ms.ensure_readback()
         w, h = self.size if size is None else size
         bpr = _align(w * bytes_per_px)
         buf = self._readback_buffer(bpr * h)
@@ -2325,7 +2364,11 @@ class WgpuRenderer:
         """(part index, LOD level, ORIGINAL triangle) int64 arrays of packed triangle ids of the last frame (-1 where the id is
         the background or outside the table). The original triangle is the index in model.indices[part.first:...] (level 0) or
         model.lod[part.id].indices[level - 1] counted in triangles. Plain ids ((slot << bits) | primitive) of cluster-ordered
-        parts go through geom.order (stored -> original); ids with bit 31 set are raw culled ids (culler.decode_ids)."""
+        parts go through geom.order (stored -> original); ids with bit 31 set are raw culled ids (culler.decode_ids). After a moonshot
+        frame the ids are its own (MoonshotEngine.triangle_info): the level is the cluster-DAG level, the triangle -1 above level 0."""
+        ms = getattr(self, "moonshot", None)
+        if ms is not None and ms.last_active:
+            return ms.triangle_info(ids)
         ids = np.asarray(ids, dtype=np.uint32)
         part = np.full(ids.shape, -1, dtype=np.int64)
         level = np.full(ids.shape, -1, dtype=np.int64)

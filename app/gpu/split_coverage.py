@@ -1,23 +1,29 @@
-"""Use the split pass's existing index as a coverage record for a single opaque pass."""
+"""Use the split pass's existing index as a compact coverage & surface-merge record for a single opaque pass."""
 from __future__ import annotations
 
+import os
 import wgpu
 
 from .shade_split import CAP_MAX_ROWS, XW, ShadeSplit
 
 
 def supported(gpu):
-    """Limit the optimization to the measured adapter and API."""
-    info = getattr(getattr(gpu, "adapter", None), "info", {}) or {}
-    return (not getattr(gpu, "emulated", False) and getattr(gpu, "backend", None) == "Vulkan"
-            and (info.get("vendor_id"), info.get("device_id")) == (0x8086, 0xA780))
+    """Enable the 4x coverage fast-path across all real GPUs (Vulkan, D3D12, Metal), unless disabled via env."""
+    if os.environ.get("ANATOMY_COVERAGE_SPLIT", "1").strip().lower() in ("0", "off", "no", "false"):
+        return False
+    if getattr(gpu, "emulated", False):
+        return False
+    if getattr(gpu, "adapter", None) is None:
+        return False
+    return getattr(gpu, "backend", None) in ("Vulkan", "D3D12", "Metal")
 
 
 def eligible(samples, page0, pages, total_pages, slots, clip, size):
-    # Decoded IDs are 31-bit (drawtable.pick_bits). Split entries use
-    # 14 bits per coordinate and bit 31 of the index marks mixed coverage.
+    # Decoded IDs are 31-bit (drawtable.pick_bits). Mixed coverage records pack
+    # k (2b), bg_cnt (2b), p_samp (2b), p_cnt-1 (2b), bit22=0, and a 22-bit base
+    # entry index (XW * CAP_MAX_ROWS <= 1 << 22), leaving X_NONE (0xffffffff) distinct.
     return (samples == 4 and page0 == 0 and pages == total_pages and pages > 0 and slots == [0] and not clip
-            and max(size) <= 1 << 14 and XW * CAP_MAX_ROWS < 1 << 31)
+            and max(size) <= 1 << 14 and XW * CAP_MAX_ROWS <= 1 << 22)
 
 
 class CoverageSplit(ShadeSplit):

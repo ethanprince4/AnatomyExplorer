@@ -26,7 +26,8 @@ DATA_DIRS = ["data/anatomy", "data/content", "data/findings", "data/histology", 
              "data/micro_cache", "data/models", "models", "app/resources", "app/ui/resources", "app/gpu/wgsl",
              "app/variants/anatomy_runtime_adapters", "app/variants/anatomy_variants"]
 SKIP_DIRS = {"__pycache__", ".git", "model-library"}
-SKIP_SUFFIXES = {".pyc", ".tmp", ".part", ".stackdump"}
+# .icns: the macOS icon source; nothing reads it at run time (the Mac BUNDLE icon is made from icon.png)
+SKIP_SUFFIXES = {".pyc", ".tmp", ".part", ".stackdump", ".icns"}
 STAGED = {"data/anatomy/samples.npz", "data/anatomy/depth.npz", "data/anatomy/dataset-manifest.json"}
 # folders of which only these files are read at run time (models/ also holds the modellers' review notes)
 ONLY_SUFFIXES = {"models": {".glb", ".json"}, "app/variants/anatomy_runtime_adapters": {".json"},
@@ -82,8 +83,8 @@ def data_files():
 # Wheels whose code ends up in the bundle; their own licence files are copied to licenses/<name>/ (Qt/PySide6
 # wheels carry none, so their LGPL/GPL texts come from packaging/licenses; the wgpu wheel carries only wgpu-py's
 # BSD-2-Clause text, so wgpu-native's MIT/Apache-2.0 texts also come from packaging/licenses).
-BUNDLED_DISTS = ["numpy", "scipy", "scikit-image", "shapely", "moderngl", "glcontext", "pillow", "imageio",
-                 "tifffile", "lazy_loader", "networkx", "packaging", "pyinstaller", "certifi", "wgpu"]
+BUNDLED_DISTS = ["numpy", "scipy", "moderngl", "glcontext", "pillow", "packaging", "pyinstaller", "certifi", "wgpu",
+                 "zstandard"]
 
 
 def notice_files():
@@ -135,7 +136,20 @@ a = Analysis(
               "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
               "PySide6.QtWebChannel", "PySide6.QtWebSockets", "PySide6.QtQuick", "PySide6.QtQuickWidgets",
               "PySide6.QtQuickControls2", "PySide6.QtQml", "PySide6.QtPositioning", "PySide6.QtMultimedia",
-              "PySide6.QtPdf", "PySide6.QtPdfWidgets"],
+              "PySide6.QtPdf", "PySide6.QtPdfWidgets",
+              # No networking through Qt (the updater uses Python's ssl). QtOpenGLWidgets needs the Qt OpenGL
+              # library, which the binary scan still collects, but never the QtOpenGL Python binding (8.7 MB).
+              "PySide6.QtNetwork", "PySide6.QtOpenGL",
+              # Imported only by the microanatomy builders in app/micro. The installed app never runs a builder: it
+              # opens the shipped model library and cached parts. At run time it needs scipy.ndimage and
+              # scipy.spatial (with linalg, sparse and special under them), and Pillow for PNG/JPEG textures.
+              "skimage", "shapely", "networkx", "imageio", "tifffile", "lazy_loader",
+              "scipy.optimize", "scipy.interpolate", "scipy.stats", "scipy.signal", "scipy.integrate", "scipy.fft",
+              "scipy.fftpack", "scipy.io", "scipy.odr", "scipy.cluster", "scipy.datasets", "scipy.misc",
+              "scipy.differentiate", "PIL._avif", "PIL.AvifImagePlugin", "PIL.ImageTk", "PIL._imagingtk",
+              # build and test tooling that libraries reference but the app never imports (numpy.f2py stays:
+              # scipy's array-API layer runs "from numpy import *", which imports every name in numpy.__all__)
+              "setuptools", "pkg_resources", "psutil"],
     # the app package ships as plain .py files: the micro-model cache is keyed on a digest of app/micro's sources,
     # and registry.py globs its own folder, so both behave exactly as they do from source
     module_collection_mode={"app": "py"},
@@ -148,11 +162,20 @@ UNUSED_QT = re.compile(
     r"^(lib)?Qt6?(3D\w*|Charts\w*|DataVisualization\w*|Graphs\w*|Location|Multimedia\w*|Quick\w*|Qml\w*|"
     r"Sensors\w*|SpatialAudio|TextToSpeech|RemoteObjects\w*|Scxml\w*|Positioning\w*|"
     r"StateMachine\w*|VirtualKeyboard\w*|WebView\w*|WebEngine\w*|WebChannel\w*|Labs\w*|Pdf\w*|SerialPort|Sql|"
-    r"WebSockets|Wayland\w*|WlShellIntegration)"
+    r"WebSockets|Wayland\w*|WlShellIntegration|Network\w*)"
     r"(\.|_debug\.|$)")
 # Chromium's helper process, its resource packs and its translations
 WEBENGINE_FILES = re.compile(r"^(QtWebEngineProcess(\.exe|\.app)?|qtwebengine\w*\.pak|icudtl\.dat|v8_context_snapshot\w*\.bin|"
                              r"qtwebengine_locales|qtwebengine_devtools_resources\w*\.pak)$")
+
+
+# Parts of the PySide6 wheel the app never loads: Qt's own translations (the app installs no QTranslator), the
+# Direct2D platform plugin (Windows runs on qwindows; qoffscreen and qminimal stay for tests), the network plugins
+# (no QtNetwork), the TUIO touch-over-UDP input plugin (the only user of the Qt network library) and image formats
+# nothing the app shows is stored in. opengl32sw.dll stays: Qt falls back to it when a PC has no working OpenGL
+# driver.
+UNUSED_QT_FILES = re.compile(r"^PySide6/(Qt/)?(translations/|plugins/(tls|networkinformation|generic)/|"
+                             r"plugins/platforms/(lib)?qdirect2d\.|plugins/imageformats/(lib)?q(tiff|wbmp|tga|icns)\.)")
 
 
 def unused(dest):
@@ -162,6 +185,8 @@ def unused(dest):
     if "qmltooling" in parts:
         return True
     if any(WEBENGINE_FILES.match(p) for p in parts):
+        return True
+    if UNUSED_QT_FILES.match(Path(dest).as_posix()):
         return True
     # plugins that only work with the libraries dropped here
     if re.match(r"^(lib)?(qtvirtualkeyboardplugin|qpdf|qtposition_nmea)(\.|$)", parts[-1]):

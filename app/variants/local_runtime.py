@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import json
 import os
+import struct
 import uuid
 
 import numpy as np
@@ -53,6 +54,51 @@ def _json(value, root, warnings, label):
 
 _BLOCK = 128 * 1024
 _PARALLEL_BYTES = 16 << 20
+_LHP1_MAGIC = b"LHP1"
+_LHP2_MAGIC = b"LHP2"
+_LHC1_MAGIC = b"LHC1"
+_LHP1_HDR = struct.Struct("<4sIIBBBB3d3dHHHH")    # 72 bytes
+_LHP1_CHUNK = struct.Struct("<IIBBHI")            # 16 bytes
+_LHC1_HDR = struct.Struct("<4sIBBHI")             # 16 bytes
+_LHP1_HAS_NRM = 0x01
+_LHP1_HAS_COL = 0x02
+_LHP1_COL_U16 = 0x04
+_LHP1_CHECK_ZERO_NRM = 0x08
+_LHP1_LOSSLESS_POS = 0x10
+_LHP1_LOSSLESS_NRM = 0x20
+
+# LHP2 container structs & flags
+_LHP2_PREFIX = struct.Struct("<4sBBH")             # 8 bytes: magic, mode, flags, reserved
+_LHP2_MODE_MESH = 0
+_LHP2_MODE_REF_PART = 1
+_LHP2_MODE_REF_SUBSET = 2
+_LHP2_MODE_INSTANCED = 3
+_LHP2_MESH_HDR = struct.Struct("<IIBBBB3d3dHHHH")  # 68 bytes
+_LHP2_POS_CH = struct.Struct("<IIIIIIII")          # 32 bytes: v_off, v_cnt, ex, ey, ez, sm_comp, esc_comp, pflags
+_LHP2_IDX_CH = struct.Struct("<IIIIIIBBHIII")      # 40 bytes: tri_off, elem_cnt, next_v_start, n_old, n_esc, ops_comp, esc_nb, imode, pad, sm_comp, esc_comp, res
+_LHP2_NRM_CH = struct.Struct("<IIIIIII")           # 28 bytes: v_off, v_cnt, ex, ey, sm_comp, esc_comp, nflags
+_LHP2_COL_CH = struct.Struct("<IIII")              # 16 bytes: v_off, v_cnt, cflags, comp_size
+_LHP2_REF_HDR = struct.Struct("<I12fI")            # 56 bytes: src_part, mat4x3, col_len
+_LHP2_SUB_HDR = struct.Struct("<III12fIII")        # 72 bytes: src_part, nv, nt, mat4x3, vmask_comp, fmask_comp, col_len
+_LHP2_INST_HDR = struct.Struct("<IIII")            # 16 bytes: n_templates, total_v, total_t, rem_len
+_LHP2_TMPL_HDR = struct.Struct("<IIIBBH3f3fIIII")  # 56 bytes
+_LHP2_F_NRM_SMOOTH = 0x01
+_LHP2_F_NRM_RESIDUAL = 0x02
+_LHP2_F_NRM_OCT = 0x04
+_LHP2_F_HAS_COL = 0x08
+_LHP2_F_COL_CONST = 0x10
+_LHP2_F_COL_U16 = 0x20
+_LHP2_F_IDX_STRIP = 0x40
+_LHP2_F_POS_ESC = 0x80
+_LHP2_REF_HAS_COL = 0x01
+_LHP2_REF_COL_CONST = 0x02
+_LHP2_REF_FLIP = 0x04
+_LHP2_REF_USE_SRC_COL = 0x08
+_LHP2_T_SMOOTH_NRM = 0x01
+_LHP2_T_LIN_F16 = 0x02
+_LHP2_T_COL_CONST = 0x04
+_LHP2_T_COL_LINEAR = 0x08
+_LHP2_T_COL_VERT = 0x10
 
 
 def _normalize(normals, threshold, token):
@@ -98,10 +144,30 @@ def _normals(vertices, faces, token=None):
     return normals.astype(np.float32)
 
 
+def _decode_lhc1(raw, count, warnings, name):
+    from ..gltf_data import decode_srgb8_colors_into, decode_u16_colors_into, zstd_decompress
+    buf = raw.tobytes()
+    magic, n, width, mode, _, comp_size = _LHC1_HDR.unpack_from(buf, 0)
+    if magic != _LHC1_MAGIC or _LHC1_HDR.size + comp_size != len(buf) or n != count or width not in (3, 4) or mode not in (8, 16):
+        warnings.append(f"{name}: incompatible vertex colors omitted; material color retained")
+        return None
+    bpe = width if mode == 8 else width * 2
+    planes = zstd_decompress(memoryview(buf)[_LHC1_HDR.size:], max_output_size=n * bpe)
+    out = np.empty((n, width), dtype=np.float32)
+    if mode == 8:
+        decode_srgb8_colors_into(planes, n, width, out)
+    else:
+        decode_u16_colors_into(planes, n, width, out)
+    return out[:, :3].copy() if width == 4 else out
+
+
 def _colors(values, count, warnings, name):
     if values is None:
         return None
     source = np.asarray(values)
+    if (source.ndim == 1 and source.dtype == np.uint8 and len(source) >= _LHC1_HDR.size
+            and source[:4].tobytes() == _LHC1_MAGIC):
+        return _decode_lhc1(source, count, warnings, name)
     if source.shape == (count, 4):
         source = source[:, :3]
     color = np.ascontiguousarray(source, dtype=np.float32)
@@ -180,6 +246,913 @@ def _decode_part(archive, keys, i, original, token, compact):
     return (row, vertices, normals, faces, colors), warnings
 
 
+def _parse_lhp1(blob, name):
+    if blob.ndim != 1 or blob.dtype != np.uint8 or len(blob) < _LHP1_HDR.size:
+        raise ValueError(f"{name}: unreadable compressed part header")
+    buf = memoryview(blob)
+    (magic, n_verts, n_tris, flags, pos_bits, nrm_bits, _,
+     lx, ly, lz, sx, sy, sz, n_pc, n_nc, n_ic, n_cc) = _LHP1_HDR.unpack_from(buf, 0)
+    if magic != _LHP1_MAGIC:
+        raise ValueError(f"{name}: invalid compressed part magic")
+    lo = np.array([lx, ly, lz], dtype=np.float64)
+    span = np.array([sx, sy, sz], dtype=np.float64)
+    if not (np.isfinite(lo).all() and np.isfinite(span).all()):
+        raise ValueError(f"{name}: unreadable vertex positions")
+    total_chunks = n_pc + n_nc + n_ic + n_cc
+    offset = _LHP1_HDR.size
+    table_end = offset + total_chunks * _LHP1_CHUNK.size
+    if table_end > len(buf):
+        raise ValueError(f"{name}: truncated compressed part chunk table")
+    defs = [_LHP1_CHUNK.unpack_from(buf, offset + k * _LHP1_CHUNK.size) for k in range(total_chunks)]
+    cursor = table_end
+    streams = []
+    idx = 0
+    for count in (n_pc, n_nc, n_ic, n_cc):
+        group = []
+        for _ in range(count):
+            e_off, e_cnt, nbytes, cflags, _, c_size = defs[idx]
+            idx += 1
+            if cursor + c_size > len(buf):
+                raise ValueError(f"{name}: truncated compressed part payload")
+            group.append((e_off, e_cnt, nbytes, cflags, buf[cursor:cursor + c_size]))
+            cursor += c_size
+        streams.append(group)
+    if cursor != len(buf):
+        raise ValueError(f"{name}: trailing bytes in compressed part payload")
+    return {
+        "n_verts": n_verts, "n_tris": n_tris, "flags": flags,
+        "pos_bits": pos_bits, "nrm_bits": nrm_bits, "lo": lo, "span": span,
+        "pos_chunks": streams[0], "nrm_chunks": streams[1],
+        "idx_chunks": streams[2], "col_chunks": streams[3],
+    }
+
+
+def _decode_lhp1_parts(archive, parts, token, compact):
+    from ..gltf_data import (decode_oct_normals_into, decode_pos_quant_into,
+                             decode_srgb8_colors_into, decode_u16_colors_into,
+                             decode_u32_deltas_into, zstd_decompress)
+    from ..load_control import LoadToken
+
+    check = (lambda: _check(token)) if token is not None else None
+    parsed = []
+    arrays = []
+    tasks = []
+    total_comp = 0
+    for i, original in enumerate(parts):
+        _check(token)
+        row = deepcopy(original)
+        name = row.setdefault("name", f"Part {i + 1}")
+        blob = archive[f"z{i}"]
+        total_comp += len(blob)
+        info = _parse_lhp1(blob, name)
+        n_verts = info["n_verts"]
+        n_tris = info["n_tris"]
+        flags = info["flags"]
+        pos_bits = info["pos_bits"]
+        nrm_bits = info["nrm_bits"]
+        lo, span = info["lo"], info["span"]
+
+        verts = np.empty((n_verts, 3), dtype=np.float32)
+        nrms = np.empty((n_verts, 3), dtype=np.float32) if (flags & _LHP1_HAS_NRM) else None
+        faces_i32 = np.empty((n_tris, 3), dtype=np.int32)
+        faces_flat = faces_i32.ravel()
+        cols = np.empty((n_verts, 3), dtype=np.float32) if (flags & _LHP1_HAS_COL) else None
+
+        # Verify chunk coverage before scheduling decode tasks
+        for expected_len, chunks, label in (
+            (n_verts, info["pos_chunks"], "positions"),
+            (n_verts if nrms is not None else 0, info["nrm_chunks"], "normals"),
+            (n_tris * 3, info["idx_chunks"], "indices"),
+            (n_verts if cols is not None else 0, info["col_chunks"], "colors"),
+        ):
+            cur = 0
+            for e_off, e_cnt, *_ in chunks:
+                if e_off != cur or e_off + e_cnt > expected_len:
+                    raise ValueError(f"{name}: invalid compressed {label} chunks")
+                cur += e_cnt
+            if cur != expected_len:
+                raise ValueError(f"{name}: incomplete compressed {label} chunks")
+
+        for e_off, e_cnt, _, _, chunk_buf in info["pos_chunks"]:
+            if flags & _LHP1_LOSSLESS_POS:
+                def _job_pos_raw(b=chunk_buf, s=e_off, c=e_cnt, dst=verts):
+                    if check:
+                        check()
+                    raw = zstd_decompress(b, max_output_size=c * 12)
+                    planes = np.frombuffer(raw, dtype=np.uint8).reshape(12, c)
+                    dst[s:s + c] = np.ascontiguousarray(planes.T).view(np.float32).reshape(c, 3)
+                tasks.append(_job_pos_raw)
+            else:
+                def _job_pos(b=chunk_buf, s=e_off, c=e_cnt, lo_=lo, sp_=span, pb=pos_bits, dst=verts):
+                    if check:
+                        check()
+                    raw = zstd_decompress(b, max_output_size=c * 6)
+                    decode_pos_quant_into(raw, c, lo_, sp_, pb, dst[s:s + c], check=check)
+                tasks.append(_job_pos)
+
+        if nrms is not None:
+            for e_off, e_cnt, _, _, chunk_buf in info["nrm_chunks"]:
+                if flags & _LHP1_LOSSLESS_NRM:
+                    def _job_nrm_raw(b=chunk_buf, s=e_off, c=e_cnt, dst=nrms):
+                        if check:
+                            check()
+                        raw = zstd_decompress(b, max_output_size=c * 12)
+                        planes = np.frombuffer(raw, dtype=np.uint8).reshape(12, c)
+                        dst[s:s + c] = np.ascontiguousarray(planes.T).view(np.float32).reshape(c, 3)
+                    tasks.append(_job_nrm_raw)
+                else:
+                    bpe = 2 if nrm_bits <= 8 else 4
+                    def _job_nrm(b=chunk_buf, s=e_off, c=e_cnt, nb=nrm_bits, bpe_=bpe, dst=nrms):
+                        if check:
+                            check()
+                        raw = zstd_decompress(b, max_output_size=c * bpe_)
+                        decode_oct_normals_into(raw, c, nb, dst[s:s + c], check=check)
+                    tasks.append(_job_nrm)
+
+        for e_off, e_cnt, nbytes, _, chunk_buf in info["idx_chunks"]:
+            def _job_idx(b=chunk_buf, s=e_off, c=e_cnt, nb=nbytes, dst=faces_flat, nv=n_verts, nm=name):
+                if check:
+                    check()
+                raw = zstd_decompress(b, max_output_size=c * nb)
+                sl = dst[s:s + c]
+                decode_u32_deltas_into(raw, c, nb, sl, check=check)
+                if c and (int(sl.min()) < 0 or int(sl.max()) >= nv):
+                    raise ValueError(f"{nm}: triangle refers to a missing vertex")
+            tasks.append(_job_idx)
+
+        if cols is not None:
+            is_u16 = bool(flags & _LHP1_COL_U16)
+            bpe = 6 if is_u16 else 3
+            for e_off, e_cnt, _, _, chunk_buf in info["col_chunks"]:
+                def _job_col(b=chunk_buf, s=e_off, c=e_cnt, u16=is_u16, bpe_=bpe, dst=cols):
+                    if check:
+                        check()
+                    raw = zstd_decompress(b, max_output_size=c * bpe_)
+                    if u16:
+                        decode_u16_colors_into(raw, c, 3, dst[s:s + c], check=check)
+                    else:
+                        decode_srgb8_colors_into(raw, c, 3, dst[s:s + c], check=check)
+                tasks.append(_job_col)
+
+        parsed.append((row, name, info))
+        arrays.append((verts, nrms, faces_i32, cols))
+
+    workers = min(len(tasks), min(12, max(1, os.cpu_count() or 1)))
+    if workers > 1 and (token is None or type(token) is LoadToken) and total_comp >= 512 * 1024:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="npz-z") as pool:
+            for _ in pool.map(lambda fn: fn(), tasks):
+                _check(token)
+    else:
+        for fn in tasks:
+            _check(token)
+            fn()
+
+    rows = []
+    warnings = []
+    for (row, name, info), (verts, nrms, faces_i32, cols) in zip(parsed, arrays):
+        _check(token)
+        flags = info["flags"]
+        if (flags & _LHP1_LOSSLESS_POS) and not np.isfinite(verts).all():
+            raise ValueError(f"{name}: unreadable vertex positions")
+        faces = faces_i32 if (compact and len(verts) <= 2**31) else faces_i32.astype(np.int64)
+        if nrms is None:
+            warnings.append(f"{name}: missing or incompatible normals regenerated")
+            nrms = _normals(verts, faces, token)
+        elif (flags & _LHP1_LOSSLESS_NRM) and not np.isfinite(nrms).all():
+            warnings.append(f"{name}: missing or incompatible normals regenerated")
+            nrms = _normals(verts, faces, token)
+        elif flags & (_LHP1_CHECK_ZERO_NRM | _LHP1_LOSSLESS_NRM):
+            bad = _normalize(nrms, 1e-20, token)
+            if bad is not None:
+                nrms[bad] = _normals(verts, faces, token)[bad]
+                warnings.append(f"{name}: zero normals repaired")
+        rows.append((row, verts, nrms, faces, cols))
+    return rows, warnings
+
+
+def _cofactor_3x3(A):
+    """Exact cofactor matrix for (..., 3, 3) row-vector transforms: cof = det(A) * inv(A).T."""
+    cof = np.empty_like(A)
+    a0, a1, a2 = A[..., 0, :], A[..., 1, :], A[..., 2, :]
+    cof[..., 0, 0] = a1[..., 1] * a2[..., 2] - a1[..., 2] * a2[..., 1]
+    cof[..., 0, 1] = a1[..., 2] * a2[..., 0] - a1[..., 0] * a2[..., 2]
+    cof[..., 0, 2] = a1[..., 0] * a2[..., 1] - a1[..., 1] * a2[..., 0]
+    cof[..., 1, 0] = a2[..., 1] * a0[..., 2] - a2[..., 2] * a0[..., 1]
+    cof[..., 1, 1] = a2[..., 2] * a0[..., 0] - a2[..., 0] * a0[..., 2]
+    cof[..., 1, 2] = a2[..., 0] * a0[..., 1] - a2[..., 1] * a0[..., 0]
+    cof[..., 2, 0] = a0[..., 1] * a1[..., 2] - a0[..., 2] * a1[..., 1]
+    cof[..., 2, 1] = a0[..., 2] * a1[..., 0] - a0[..., 0] * a1[..., 2]
+    cof[..., 2, 2] = a0[..., 0] * a1[..., 1] - a0[..., 1] * a1[..., 0]
+    det = a0[..., 0] * cof[..., 0, 0] + a0[..., 1] * cof[..., 0, 1] + a0[..., 2] * cof[..., 0, 2]
+    return cof, det
+
+
+def _affine_apply(arr, A, t=None):
+    """Thread-safe tiled (N, 3) @ (3, 3) [+ (3,)] without calling OpenBLAS sgemm from worker threads."""
+    n = len(arr)
+    out = np.empty((n, 3), dtype=np.float32)
+    if not n:
+        return out
+    a00, a01, a02 = A[0, 0], A[0, 1], A[0, 2]
+    a10, a11, a12 = A[1, 0], A[1, 1], A[1, 2]
+    a20, a21, a22 = A[2, 0], A[2, 1], A[2, 2]
+    t0 = t[0] if t is not None else None
+    t1 = t[1] if t is not None else None
+    t2 = t[2] if t is not None else None
+    for s in range(0, n, _BLOCK):
+        sl = arr[s:s + _BLOCK]
+        o = out[s:s + _BLOCK]
+        x, y, z = sl[:, 0], sl[:, 1], sl[:, 2]
+        np.multiply(x, a00, out=o[:, 0]); o[:, 0] += y * a10; o[:, 0] += z * a20
+        np.multiply(x, a01, out=o[:, 1]); o[:, 1] += y * a11; o[:, 1] += z * a21
+        np.multiply(x, a02, out=o[:, 2]); o[:, 2] += y * a12; o[:, 2] += z * a22
+        if t is not None:
+            o[:, 0] += t0; o[:, 1] += t1; o[:, 2] += t2
+    return out
+
+
+def _unit_normals_inplace(n):
+    """Normalize (N, 3) float32 normals in place column-by-column (3x faster than broadcast divide)."""
+    if not len(n):
+        return
+    ln = np.einsum("ij,ij->i", n, n)
+    np.sqrt(ln, out=ln)
+    good = ln > np.float32(1e-20)
+    if good.all():
+        for k in range(3):
+            n[:, k] /= ln
+    else:
+        np.divide(n, ln[:, None], out=n, where=good[:, None])
+        n[~good] = (0.0, 0.0, 1.0)
+
+
+def _parse_lhp2_mesh(buf, offset, end_offset, flags, name):
+    if offset + _LHP2_MESH_HDR.size > end_offset:
+        raise ValueError(f"{name}: truncated LHP2 mesh header")
+    (n_verts, n_tris, bx, by, bz, nrm_bits,
+     lx, ly, lz, sx, sy, sz,
+     n_pc, n_ic, n_nc, n_cc) = _LHP2_MESH_HDR.unpack_from(buf, offset)
+    cur = offset + _LHP2_MESH_HDR.size
+    lo = np.array([lx, ly, lz], dtype=np.float64)
+    span = np.array([sx, sy, sz], dtype=np.float64)
+    if not (np.isfinite(lo).all() and np.isfinite(span).all()):
+        raise ValueError(f"{name}: non-finite LHP2 bounds")
+    col_const = None
+    if flags & _LHP2_F_COL_CONST:
+        if cur + 12 > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 constant color")
+        col_const = np.array(struct.unpack_from("<3f", buf, cur), dtype=np.float32)
+        cur += 12
+    tables_need = (n_pc * _LHP2_POS_CH.size + n_ic * _LHP2_IDX_CH.size
+                   + n_nc * _LHP2_NRM_CH.size + n_cc * _LHP2_COL_CH.size)
+    if cur + tables_need > end_offset:
+        raise ValueError(f"{name}: truncated LHP2 chunk table")
+    pos_defs = [_LHP2_POS_CH.unpack_from(buf, cur + k * _LHP2_POS_CH.size) for k in range(n_pc)]
+    cur += n_pc * _LHP2_POS_CH.size
+    idx_defs = [_LHP2_IDX_CH.unpack_from(buf, cur + k * _LHP2_IDX_CH.size) for k in range(n_ic)]
+    cur += n_ic * _LHP2_IDX_CH.size
+    nrm_defs = [_LHP2_NRM_CH.unpack_from(buf, cur + k * _LHP2_NRM_CH.size) for k in range(n_nc)]
+    cur += n_nc * _LHP2_NRM_CH.size
+    col_defs = [_LHP2_COL_CH.unpack_from(buf, cur + k * _LHP2_COL_CH.size) for k in range(n_cc)]
+    cur += n_cc * _LHP2_COL_CH.size
+
+    pos_chunks = []
+    for v_off, v_cnt, ex, ey, ez, sm_c, esc_c, pf in pos_defs:
+        if cur + sm_c + esc_c > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 position payload")
+        sm_b = buf[cur:cur + sm_c]; cur += sm_c
+        esc_b = buf[cur:cur + esc_c]; cur += esc_c
+        pos_chunks.append((v_off, v_cnt, (ex, ey, ez), pf, sm_b, esc_b))
+
+    idx_chunks = []
+    for tri_off, elem_cnt, nv_st, n_old, n_esc, ops_c, esc_nb, imode, _, sm_c, esc_c, _ in idx_defs:
+        if cur + ops_c + sm_c + esc_c > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 index payload")
+        ops_b = buf[cur:cur + ops_c]; cur += ops_c
+        sm_b = buf[cur:cur + sm_c]; cur += sm_c
+        esc_b = buf[cur:cur + esc_c]; cur += esc_c
+        idx_chunks.append((tri_off, elem_cnt, nv_st, n_old, n_esc, esc_nb, imode, ops_b, sm_b, esc_b))
+
+    nrm_chunks = []
+    for v_off, v_cnt, ex, ey, sm_c, esc_c, nf in nrm_defs:
+        if cur + sm_c + esc_c > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 normal payload")
+        sm_b = buf[cur:cur + sm_c]; cur += sm_c
+        esc_b = buf[cur:cur + esc_c]; cur += esc_c
+        nrm_chunks.append((v_off, v_cnt, (ex, ey), nf, sm_b, esc_b))
+
+    col_chunks = []
+    for v_off, v_cnt, cf, cs in col_defs:
+        if cur + cs > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 color payload")
+        cb = buf[cur:cur + cs]; cur += cs
+        col_chunks.append((v_off, v_cnt, cf, cb))
+
+    if cur != end_offset:
+        raise ValueError(f"{name}: trailing bytes in LHP2 mesh payload")
+    return {
+        "n_verts": n_verts, "n_tris": n_tris, "flags": flags,
+        "bits3": (bx, by, bz), "nrm_bits": nrm_bits, "lo": lo, "span": span,
+        "col_const": col_const,
+        "pos_chunks": pos_chunks, "idx_chunks": idx_chunks,
+        "nrm_chunks": nrm_chunks, "col_chunks": col_chunks,
+    }
+
+
+def _schedule_lhp2_mesh(info, name, check, *, nrm_threads=1):
+    """Arrays of one MESH part plus its decode jobs: (arrays, first, then), each job a (cost, fn) pair.
+    The ``then`` jobs (normals from decoded positions and triangles) may only start once every ``first`` job is done."""
+    from ..gltf_data import (
+        compute_smooth_normals, decode_esc_i8_deltas_into, decode_hwm_indices_into, decode_oct_normals_into,
+        decode_oct_nrm_residual_into, decode_pos_esc_i8_into, decode_pos_quant_into,
+        decode_srgb8_colors_into, decode_strip_chunk_into, decode_u16_colors_into,
+        decode_u32_deltas_into, zstd_decompress,
+    )
+    stage1 = []
+    stage2 = []
+    n_verts = info["n_verts"]
+    n_tris = info["n_tris"]
+    flags = info["flags"]
+    bits3 = info["bits3"]
+    nrm_bits = info["nrm_bits"]
+    lo, span = info["lo"], info["span"]
+
+    verts = np.empty((n_verts, 3), dtype=np.float32)
+    nrms = np.empty((n_verts, 3), dtype=np.float32)
+    faces_i32 = np.empty((n_tris, 3), dtype=np.int32)
+    faces_flat = faces_i32.ravel()
+    cols = None
+    if flags & _LHP2_F_HAS_COL:
+        if flags & _LHP2_F_COL_CONST:
+            cols = np.broadcast_to(info["col_const"], (n_verts, 3)).copy()
+        else:
+            cols = np.empty((n_verts, 3), dtype=np.float32)
+
+    # Validate chunk coverage
+    cur = 0
+    for v_off, v_cnt, *_ in info["pos_chunks"]:
+        if v_off != cur or v_off + v_cnt > n_verts:
+            raise ValueError(f"{name}: invalid LHP2 position chunks")
+        cur += v_cnt
+    if cur != n_verts:
+        raise ValueError(f"{name}: incomplete LHP2 position chunks")
+
+    cur = 0
+    for t_off, e_cnt, _nvs, _no, _ne, _enb, imode, *_ in info["idx_chunks"]:
+        if imode == 1:
+            if t_off != cur or t_off + e_cnt > n_tris:
+                raise ValueError(f"{name}: invalid LHP2 strip chunks")
+            cur += e_cnt
+        else:
+            if t_off != cur or t_off + e_cnt > n_tris * 3:
+                raise ValueError(f"{name}: invalid LHP2 index chunks")
+            cur += e_cnt
+    expected_i = n_tris if (info["idx_chunks"] and info["idx_chunks"][0][6] == 1) else n_tris * 3
+    if n_tris and cur != expected_i:
+        raise ValueError(f"{name}: incomplete LHP2 index chunks")
+
+    # Stage 1: POS
+    use_pos_esc = bool(flags & _LHP2_F_POS_ESC)
+    n_active_axes = sum(1 for b in bits3 if b > 0)
+    for v_off, v_cnt, esc_c3, pf, sm_b, esc_b in info["pos_chunks"]:
+        cost = 15 * v_cnt
+        if use_pos_esc and pf == 0:
+            def _job_p(sb=sm_b, eb=esc_b, ec=esc_c3, s=v_off, c=v_cnt, lo_=lo, sp_=span, b3=bits3, na=n_active_axes, dst=verts):
+                if check:
+                    check()
+                sm_raw = zstd_decompress(sb, max_output_size=c * na) if len(sb) else b""
+                tot_e = ec[0] + ec[1] + ec[2]
+                esc_raw = zstd_decompress(eb, max_output_size=tot_e * 2) if len(eb) else b""
+                decode_pos_esc_i8_into(sm_raw, esc_raw, ec, c, lo_, sp_, b3, dst[s:s + c], check=check)
+            stage1.append((cost, _job_p))
+        else:
+            pb = bits3[0]
+            def _job_p1(sb=sm_b, s=v_off, c=v_cnt, lo_=lo, sp_=span, b_=pb, dst=verts):
+                if check:
+                    check()
+                raw = zstd_decompress(sb, max_output_size=c * 6)
+                decode_pos_quant_into(raw, c, lo_, sp_, b_, dst[s:s + c], check=check)
+            stage1.append((cost, _job_p1))
+
+    # Stage 1: IDX
+    for t_off, e_cnt, nv_st, n_old, n_esc, esc_nb, imode, ops_b, sm_b, esc_b in info["idx_chunks"]:
+        if imode == 1:
+            def _job_strip(ob=ops_b, sb=sm_b, eb=esc_b, s=t_off, c=e_cnt, nvs=nv_st, no=n_old, ne=n_esc, enb=esc_nb, dst=faces_i32, nv=n_verts, nm=name):
+                if check:
+                    check()
+                ops_raw = zstd_decompress(ob, max_output_size=c)
+                sm_raw = zstd_decompress(sb, max_output_size=no) if len(sb) else b""
+                esc_raw = zstd_decompress(eb, max_output_size=ne * enb) if len(eb) else b""
+                sl = dst[s:s + c]
+                decode_strip_chunk_into(ops_raw, sm_raw, esc_raw, no, ne, enb, nvs, sl, check=check)
+                if c and (int(sl.min()) < 0 or int(sl.max()) >= nv):
+                    raise ValueError(f"{nm}: triangle refers to a missing vertex")
+            stage1.append((30 * e_cnt, _job_strip))
+        elif imode == 2:
+            def _job_iesc(sb=sm_b, eb=esc_b, s=t_off, c=e_cnt, ne=n_esc, enb=esc_nb, dst=faces_flat, nv=n_verts, nm=name):
+                if check:
+                    check()
+                sm_raw = zstd_decompress(sb, max_output_size=c) if len(sb) else b""
+                esc_raw = zstd_decompress(eb, max_output_size=ne * enb) if len(eb) else b""
+                sl = dst[s:s + c]
+                decode_esc_i8_deltas_into(sm_raw, esc_raw, enb, ne, sl, check=check)
+                if c and (int(sl.min()) < 0 or int(sl.max()) >= nv):
+                    raise ValueError(f"{nm}: triangle refers to a missing vertex")
+            stage1.append((5 * e_cnt, _job_iesc))
+        elif imode == 3:
+            def _job_hwm(sb=sm_b, eb=esc_b, s=t_off, c=e_cnt, st=nv_st, ne=n_esc, enb=esc_nb, dst=faces_flat, nv=n_verts, nm=name):
+                if check:
+                    check()
+                sm_raw = zstd_decompress(sb, max_output_size=c) if len(sb) else b""
+                esc_raw = zstd_decompress(eb, max_output_size=ne * enb) if len(eb) else b""
+                sl = dst[s:s + c]
+                decode_hwm_indices_into(sm_raw, esc_raw, enb, ne, st, sl, check=check)
+                if c and (int(sl.min()) < 0 or int(sl.max()) >= nv):
+                    raise ValueError(f"{nm}: triangle refers to a missing vertex")
+            stage1.append((4 * e_cnt, _job_hwm))
+        else:
+            def _job_id1(sb=sm_b, s=t_off, c=e_cnt, enb=esc_nb, dst=faces_flat, nv=n_verts, nm=name):
+                if check:
+                    check()
+                raw = zstd_decompress(sb, max_output_size=c * enb)
+                sl = dst[s:s + c]
+                decode_u32_deltas_into(raw, c, enb, sl, check=check)
+                if c and (int(sl.min()) < 0 or int(sl.max()) >= nv):
+                    raise ValueError(f"{nm}: triangle refers to a missing vertex")
+            stage1.append((5 * e_cnt, _job_id1))
+
+    # Stage 1: COL
+    if cols is not None and not (flags & _LHP2_F_COL_CONST):
+        is_u16 = bool(flags & _LHP2_F_COL_U16)
+        bpe = 6 if is_u16 else 3
+        for v_off, v_cnt, _, cb in info["col_chunks"]:
+            def _job_col(b=cb, s=v_off, c=v_cnt, u16=is_u16, bpe_=bpe, dst=cols):
+                if check:
+                    check()
+                raw = zstd_decompress(b, max_output_size=c * bpe_)
+                if u16:
+                    decode_u16_colors_into(raw, c, 3, dst[s:s + c], check=check)
+                else:
+                    decode_srgb8_colors_into(raw, c, 3, dst[s:s + c], check=check)
+            stage1.append((5 * v_cnt, _job_col))
+
+    # Normals: either Stage 1 (direct oct) or Stage 2 (smooth / smooth + residual)
+    if flags & _LHP2_F_NRM_OCT:
+        bpe = 2 if nrm_bits <= 8 else 4
+        for v_off, v_cnt, _, _, sm_b, _ in info["nrm_chunks"]:
+            def _job_noct(b=sm_b, s=v_off, c=v_cnt, nb=nrm_bits, bpe_=bpe, dst=nrms):
+                if check:
+                    check()
+                raw = zstd_decompress(b, max_output_size=c * bpe_)
+                decode_oct_normals_into(raw, c, nb, dst[s:s + c], check=check)
+            stage1.append((8 * v_cnt, _job_noct))
+    else:
+        residual = info["nrm_chunks"] if flags & _LHP2_F_NRM_RESIDUAL else ()
+
+        def _job_nrm(v=verts, f=faces_i32, dst=nrms, chunks=residual, nb=nrm_bits, thr=nrm_threads):
+            if check:
+                check()
+            compute_smooth_normals(v, f, threads=thr, check=check, out=dst)
+
+            def _patch(chunk):
+                v_off, v_cnt, ec2, _, sm_b, esc_b = chunk
+                if check:
+                    check()
+                sm_raw = zstd_decompress(sm_b, max_output_size=v_cnt * 2) if len(sm_b) else b""
+                esc_raw = zstd_decompress(esc_b, max_output_size=(ec2[0] + ec2[1]) * 2) if len(esc_b) else b""
+                decode_oct_nrm_residual_into(sm_raw, esc_raw, ec2, None, nb, dst[v_off:v_off + v_cnt], check=check)
+            if thr > 1 and len(chunks) > 1:
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=min(thr, len(chunks)), thread_name_prefix="npz-nres") as pool:
+                    list(pool.map(_patch, chunks))
+            else:
+                for chunk in chunks:
+                    _patch(chunk)
+        stage2.append(((45 * n_tris + 10 * n_verts) // max(1, nrm_threads), _job_nrm))
+
+    return (verts, nrms, faces_i32, cols), stage1, stage2
+
+
+def _decode_lhp2_instanced(buf, offset, end_offset, flags, name, check):
+    from ..gltf_data import (
+        compute_smooth_normals, decode_srgb8_colors_into,
+        decode_u16_cols_into, zstd_decompress,
+    )
+    if offset + _LHP2_INST_HDR.size > end_offset:
+        raise ValueError(f"{name}: truncated LHP2 instanced header")
+    n_templates, total_v, total_t, rem_len = _LHP2_INST_HDR.unpack_from(buf, offset)
+    cur = offset + _LHP2_INST_HDR.size
+    has_col = bool(flags & _LHP2_REF_HAS_COL)
+    col_const_rgb = None
+    if has_col and (flags & _LHP2_REF_COL_CONST):
+        if cur + 12 > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 instanced constant color")
+        col_const_rgb = np.array(struct.unpack_from("<3f", buf, cur), dtype=np.float32)
+        cur += 12
+
+    verts = np.empty((total_v, 3), dtype=np.float32)
+    nrms = np.empty((total_v, 3), dtype=np.float32)
+    faces = np.empty((total_t, 3), dtype=np.int32)
+    cols = np.empty((total_v, 3), dtype=np.float32) if has_col else None
+    if cols is not None and col_const_rgb is not None:
+        cols[:] = col_const_rgb
+
+    v_cur = 0
+    t_cur = 0
+    for _ in range(n_templates):
+        if check:
+            check()
+        if cur + _LHP2_TMPL_HDR.size > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 template header")
+        (vt, ft, n_inst, t_flags, _, _,
+         tlx, tly, tlz, tsx, tsy, tsz,
+         t_comp, trans_comp, lin_comp, col_comp) = _LHP2_TMPL_HDR.unpack_from(buf, cur)
+        cur += _LHP2_TMPL_HDR.size
+        need = t_comp + trans_comp + lin_comp + col_comp
+        if cur + need > end_offset:
+            raise ValueError(f"{name}: truncated LHP2 template payload")
+        t_blob = buf[cur:cur + t_comp]; cur += t_comp
+        tr_blob = buf[cur:cur + trans_comp]; cur += trans_comp
+        ln_blob = buf[cur:cur + lin_comp]; cur += lin_comp
+        cl_blob = buf[cur:cur + col_comp]; cur += col_comp
+
+        # Unpack template geometry
+        smooth_t = bool(t_flags & _LHP2_T_SMOOTH_NRM)
+        exp_t = vt * 12 + (0 if smooth_t else vt * 12) + ft * 12
+        t_raw = zstd_decompress(t_blob, max_output_size=exp_t)
+        if len(t_raw) != exp_t:
+            raise ValueError(f"{name}: LHP2 template size mismatch")
+        t_mv = memoryview(t_raw)
+        tp = np.frombuffer(t_mv[:vt * 12], dtype="<f4").reshape(vt, 3)
+        off_f = vt * 12
+        if smooth_t:
+            tn = None
+        else:
+            tn = np.frombuffer(t_mv[off_f:off_f + vt * 12], dtype="<f4").reshape(vt, 3)
+            off_f += vt * 12
+        tf = np.frombuffer(t_mv[off_f:off_f + ft * 12], dtype="<i4").reshape(ft, 3)
+        if smooth_t:
+            tn = compute_smooth_normals(tp, tf, threads=1, check=check)
+
+        # Unpack instance translations (n_inst, 3)
+        tr_raw = zstd_decompress(tr_blob, max_output_size=n_inst * 6)
+        q_tr = np.empty((n_inst, 3), dtype=np.uint16)
+        decode_u16_cols_into(tr_raw, n_inst, 3, 16, q_tr, check=check)
+        trans = q_tr.astype(np.float32) * (np.array([tsx, tsy, tsz], dtype=np.float32) / np.float32(65535.0)) + np.array([tlx, tly, tlz], dtype=np.float32)
+        del q_tr
+
+        # Unpack instance 3x3 linear transforms (n_inst, 3, 3)
+        is_f16 = bool(t_flags & _LHP2_T_LIN_F16)
+        bpe_lin = 18 if is_f16 else 36
+        ln_raw = zstd_decompress(ln_blob, max_output_size=n_inst * bpe_lin)
+        if len(ln_raw) != n_inst * bpe_lin:
+            raise ValueError(f"{name}: LHP2 linear transform size mismatch")
+        ln_planes = np.frombuffer(ln_raw, dtype=np.uint8).reshape(bpe_lin, n_inst)
+        A = np.ascontiguousarray(ln_planes.T).view("<f2" if is_f16 else "<f4").reshape(n_inst, 3, 3).astype(np.float32, copy=False)
+        del ln_planes, ln_raw
+
+        # Unpack optional template colors
+        inst_c_const = None
+        inst_c_lin = None
+        if cols is not None and col_const_rgb is None and col_comp:
+            if t_flags & _LHP2_T_COL_CONST:
+                c_raw = zstd_decompress(cl_blob, max_output_size=n_inst * 3)
+                inst_c_const = np.empty((n_inst, 3), dtype=np.float32)
+                decode_srgb8_colors_into(c_raw, n_inst, 3, inst_c_const, check=check)
+            elif t_flags & _LHP2_T_COL_LINEAR:
+                c_raw = zstd_decompress(cl_blob, max_output_size=n_inst * 24)
+                cp = np.frombuffer(c_raw, dtype=np.uint8).reshape(24, n_inst)
+                inst_c_lin = np.ascontiguousarray(cp.T).view("<f2").reshape(n_inst, 4, 3).astype(np.float32)
+            elif t_flags & _LHP2_T_COL_VERT:
+                c_raw = zstd_decompress(cl_blob, max_output_size=n_inst * vt * 3)
+                decode_srgb8_colors_into(c_raw, n_inst * vt, 3, cols[v_cur:v_cur + n_inst * vt], check=check)
+
+        # Tile BLAS expansion across instances so peak temp RAM stays small (< 30 MB)
+        if v_cur + n_inst * vt > total_v or t_cur + n_inst * ft > total_t:
+            raise ValueError(f"{name}: LHP2 instanced count overflow")
+        batch = max(1, min(n_inst, 200_000 // max(vt, 1)))
+        for bs in range(0, n_inst, batch):
+            if check:
+                check()
+            be = min(bs + batch, n_inst)
+            nb = be - bs
+            Ab = A[bs:be]
+            vs = v_cur + bs * vt
+            ve = vs + nb * vt
+            # Written in place. Positions (nb, vt, 3) = tp @ Ab + t; normals = normalize(sign(det) * (tn @ cof(Ab))),
+            # divided column by column (a broadcast divide over (n, 3) rows is three times slower, same result).
+            pv = verts[vs:ve].reshape(nb, vt, 3)
+            np.matmul(tp, Ab, out=pv)
+            pv += trans[bs:be, None, :]
+            cof, det = _cofactor_3x3(Ab)
+            neg = det < np.float32(0.0)
+            if neg.any():
+                cof[neg] *= np.float32(-1.0)
+            nv_b = nrms[vs:ve]
+            np.matmul(tn, cof, out=nv_b.reshape(nb, vt, 3))
+            ln = np.einsum("ij,ij->i", nv_b, nv_b)
+            np.sqrt(ln, out=ln)
+            good = ln > np.float32(1e-20)
+            if good.all():
+                for k in range(3):
+                    nv_b[:, k] /= ln
+            else:
+                np.divide(nv_b, ln[:, None], out=nv_b, where=good[:, None])
+                nv_b[~good] = (0.0, 0.0, 1.0)
+            # Faces: template faces + per-instance vertex base offset
+            fs = t_cur + bs * ft
+            fe = fs + nb * ft
+            fb = faces[fs:fe].reshape(nb, ft, 3)
+            np.add(tf[None, :, :], np.arange(vs, ve, vt, dtype=np.int32)[:, None, None], out=fb)
+            if neg.any():
+                fb[neg] = fb[neg][:, :, [0, 2, 1]]
+            # Colors
+            if inst_c_const is not None:
+                cols[vs:ve] = np.repeat(inst_c_const[bs:be], vt, axis=0)
+            elif inst_c_lin is not None:
+                cb_lin = inst_c_lin[bs:be]  # (nb, 4, 3): row 0 = c0, rows 1..3 = G
+                cv = np.einsum("vj,njk->nvk", tp, cb_lin[:, 1:4, :], optimize=True)
+                cv += cb_lin[:, 0:1, :]
+                np.clip(cv, np.float32(0.0), np.float32(1.0), out=cv)
+                cols[vs:ve] = cv.reshape(nb * vt, 3)
+                del cv
+
+        v_cur += n_inst * vt
+        t_cur += n_inst * ft
+
+    if rem_len:
+        if cur + rem_len != end_offset:
+            raise ValueError(f"{name}: LHP2 instanced remainder length mismatch")
+        if rem_len < _LHP2_PREFIX.size:
+            raise ValueError(f"{name}: truncated LHP2 remainder header")
+        rmagic, rmode, rflags, _ = _LHP2_PREFIX.unpack_from(buf, cur)
+        if rmagic != _LHP2_MAGIC or rmode != _LHP2_MODE_MESH:
+            raise ValueError(f"{name}: invalid LHP2 remainder magic or mode")
+        rinfo = _parse_lhp2_mesh(buf, cur + _LHP2_PREFIX.size, end_offset, rflags, name)
+        (rv, rn, rf, rc), s1, s2 = _schedule_lhp2_mesh(rinfo, name, check, nrm_threads=1)
+        for _, fn in s1 + s2:
+            fn()
+        if v_cur + len(rv) != total_v or t_cur + len(rf) != total_t:
+            raise ValueError(f"{name}: LHP2 instanced + remainder total mismatch")
+        verts[v_cur:v_cur + len(rv)] = rv
+        nrms[v_cur:v_cur + len(rn)] = rn
+        if len(rf):
+            faces[t_cur:t_cur + len(rf)] = rf + np.int32(v_cur)
+        if cols is not None and col_const_rgb is None:
+            if rc is not None:
+                cols[v_cur:v_cur + len(rv)] = rc
+            else:
+                cols[v_cur:v_cur + len(rv)] = 1.0
+        v_cur += len(rv)
+        t_cur += len(rf)
+    elif cur != end_offset:
+        raise ValueError(f"{name}: trailing bytes in LHP2 instanced payload")
+
+    if v_cur != total_v or t_cur != total_t:
+        raise ValueError(f"{name}: LHP2 instanced total count mismatch")
+    return verts, nrms, faces, cols
+
+
+def _run_job_graph(groups, workers, token):
+    """Run job groups [(first, then)], each job a (cost, fn) pair. A group's ``then`` jobs are queued once all its
+    ``first`` jobs are done; idle workers always take the most expensive ready job. workers <= 1: in order, here."""
+    pending = sum(len(first) + len(then) for first, then in groups)
+    if workers <= 1 or pending <= 1:
+        for first, then in groups:
+            for _, fn in first + then:
+                _check(token)
+                fn()
+        return
+    import heapq
+    import threading
+
+    cond = threading.Condition()
+    heap = []
+    left = [len(first) for first, _ in groups]
+    errors = []
+    seq = 0
+
+    def push(g, jobs, stage):
+        nonlocal seq
+        for cost, fn in jobs:
+            heapq.heappush(heap, (-cost, seq, g, stage, fn))
+            seq += 1
+
+    for g, (first, then) in enumerate(groups):
+        if first:
+            push(g, first, 0)
+        else:
+            push(g, then, 1)
+
+    def worker():
+        nonlocal pending
+        while True:
+            with cond:
+                while not heap and pending and not errors:
+                    cond.wait()
+                if errors or not pending:
+                    cond.notify_all()
+                    return
+                _, _, g, stage, fn = heapq.heappop(heap)
+            try:
+                fn()
+            except BaseException as exc:     # noqa: BLE001 - re-raised on the calling thread
+                with cond:
+                    errors.append(exc)
+                    cond.notify_all()
+                return
+            with cond:
+                pending -= 1
+                if stage == 0:
+                    left[g] -= 1
+                    if not left[g]:
+                        push(g, groups[g][1], 1)
+                cond.notify_all()
+
+    threads = [threading.Thread(target=worker, name=f"npz-z2-{k}", daemon=True) for k in range(min(workers, pending))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if errors:
+        raise errors[0]
+    _check(token)
+
+
+def _decode_lhp2_parts(archive, parts, token, compact):
+    from ..gltf_data import zstd_decompress
+    from ..load_control import LoadToken
+
+    check = (lambda: _check(token)) if token is not None else None
+    n_parts = len(parts)
+    results = [None] * n_parts
+    rows_meta = []
+    groups = []
+    meshes = []
+    stage3_refs = []
+    total_comp = 0
+    nrm_tris = 0
+
+    for i, original in enumerate(parts):
+        _check(token)
+        row = deepcopy(original)
+        name = row.setdefault("name", f"Part {i + 1}")
+        blob = archive[f"z{i}"]
+        total_comp += len(blob)
+        rows_meta.append((row, name))
+        if blob.ndim != 1 or blob.dtype != np.uint8 or len(blob) < 4:
+            raise ValueError(f"{name}: unreadable compressed part header")
+        magic4 = blob[:4].tobytes()
+        if magic4 == _LHP1_MAGIC:
+            # Seamlessly support mixed LHP1 parts inside an LHP2 archive
+            sub_rows, _ = _decode_lhp1_parts({f"z0": blob}, [row], token, compact)
+            _, v, n, f, c = sub_rows[0]
+            results[i] = (v, n, f.astype(np.int32, copy=False), c)
+            continue
+        if magic4 != _LHP2_MAGIC or len(blob) < _LHP2_PREFIX.size:
+            raise ValueError(f"{name}: invalid compressed part magic")
+        buf = memoryview(blob)
+        _, mode, flags, _ = _LHP2_PREFIX.unpack_from(buf, 0)
+        if mode == _LHP2_MODE_MESH:
+            info = _parse_lhp2_mesh(buf, _LHP2_PREFIX.size, len(buf), flags, name)
+            meshes.append((i, info, name))
+            if not flags & _LHP2_F_NRM_OCT:
+                nrm_tris += info["n_tris"]
+        elif mode == _LHP2_MODE_INSTANCED:
+            if len(buf) < _LHP2_PREFIX.size + _LHP2_INST_HDR.size:
+                raise ValueError(f"{name}: truncated LHP2 instanced header")
+            total_t = _LHP2_INST_HDR.unpack_from(buf, _LHP2_PREFIX.size)[2]
+            def _job_inst(idx=i, b=buf, fl=flags, nm=name):
+                results[idx] = _decode_lhp2_instanced(b, _LHP2_PREFIX.size, len(b), fl, nm, check)
+            groups.append(([(20 * total_t, _job_inst)], []))
+        elif mode in (_LHP2_MODE_REF_PART, _LHP2_MODE_REF_SUBSET):
+            stage3_refs.append((i, mode, flags, buf, name))
+        else:
+            raise ValueError(f"{name}: unsupported LHP2 mode {mode}")
+
+    cpu = max(1, os.cpu_count() or 1)
+    use_pool = (token is None or type(token) is LoadToken) and total_comp >= 256 * 1024
+    max_w = min(12, cpu)
+    for i, info, name in meshes:
+        # Normals of a part that holds much of the model's triangles get threads of their own.
+        share = info["n_tris"] / nrm_tris if nrm_tris and not info["flags"] & _LHP2_F_NRM_OCT else 0.0
+        thr = max(1, min(8, round(max_w * share))) if use_pool and info["n_tris"] >= 1_000_000 else 1
+        results[i], first, then = _schedule_lhp2_mesh(info, name, check, nrm_threads=thr)
+        groups.append((first, then))
+    _run_job_graph(groups, max_w if use_pool else 1, token)
+
+    def _run_jobs(jobs, pool_workers):
+        if not jobs:
+            return
+        w = min(len(jobs), pool_workers)
+        if w > 1 and use_pool:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=w, thread_name_prefix="npz-z2") as pool:
+                for _ in pool.map(lambda fn: fn(), jobs):
+                    _check(token)
+        else:
+            for fn in jobs:
+                _check(token)
+                fn()
+
+    # Stage 3: decode REF_PART and REF_SUBSET parts in parallel
+    def _decode_ref(item):
+        idx, mode, flags, buf, name = item
+        if check:
+            check()
+        off = _LHP2_PREFIX.size
+        if mode == _LHP2_MODE_REF_PART:
+            if off + _LHP2_REF_HDR.size > len(buf):
+                raise ValueError(f"{name}: truncated LHP2 ref header")
+            vals = _LHP2_REF_HDR.unpack_from(buf, off)
+            src_idx = vals[0]
+            mat = np.array(vals[1:13], dtype=np.float32).reshape(4, 3)
+            col_len = vals[13]
+            cur = off + _LHP2_REF_HDR.size
+            if src_idx >= n_parts or results[src_idx] is None:
+                raise ValueError(f"{name}: invalid LHP2 ref source part {src_idx}")
+            sv, sn, sf, sc = results[src_idx]
+            A, t = mat[:3, :], mat[3, :]
+            if not np.isfinite(mat).all():
+                raise ValueError(f"{name}: non-finite LHP2 ref transform")
+            v = _affine_apply(sv, A, t)
+            cof, det = _cofactor_3x3(A)
+            if det < np.float32(0.0):
+                cof = -cof
+            n = _affine_apply(sn, cof)
+            _unit_normals_inplace(n)
+            f = sf[:, [0, 2, 1]].copy() if (flags & _LHP2_REF_FLIP) else sf.copy()
+            c = None
+            if flags & _LHP2_REF_HAS_COL:
+                if flags & _LHP2_REF_USE_SRC_COL:
+                    c = sc.copy() if sc is not None else None
+                elif flags & _LHP2_REF_COL_CONST:
+                    if cur + 12 != len(buf):
+                        raise ValueError(f"{name}: invalid LHP2 ref constant color")
+                    rgb = np.array(struct.unpack_from("<3f", buf, cur), dtype=np.float32)
+                    c = np.broadcast_to(rgb, (len(v), 3)).copy()
+                else:
+                    if cur + col_len != len(buf):
+                        raise ValueError(f"{name}: truncated LHP2 ref color payload")
+                    c = _decode_lhc1(np.frombuffer(buf[cur:cur + col_len], dtype=np.uint8), len(v), [], name)
+            elif cur != len(buf):
+                raise ValueError(f"{name}: trailing bytes in LHP2 ref payload")
+            results[idx] = (v, n, f, c)
+        else:
+            if off + _LHP2_SUB_HDR.size > len(buf):
+                raise ValueError(f"{name}: truncated LHP2 subset header")
+            vals = _LHP2_SUB_HDR.unpack_from(buf, off)
+            src_idx, nv, nt = vals[0], vals[1], vals[2]
+            mat = np.array(vals[3:15], dtype=np.float32).reshape(4, 3)
+            vm_c, fm_c, col_len = vals[15], vals[16], vals[17]
+            cur = off + _LHP2_SUB_HDR.size
+            if cur + vm_c + fm_c + col_len != len(buf):
+                raise ValueError(f"{name}: truncated LHP2 subset payload")
+            if src_idx >= n_parts or results[src_idx] is None:
+                raise ValueError(f"{name}: invalid LHP2 subset source part {src_idx}")
+            sv, sn, sf, sc = results[src_idx]
+            if not np.isfinite(mat).all():
+                raise ValueError(f"{name}: non-finite LHP2 subset transform")
+            vm_raw = zstd_decompress(buf[cur:cur + vm_c], max_output_size=(len(sv) + 7) // 8); cur += vm_c
+            fm_raw = zstd_decompress(buf[cur:cur + fm_c], max_output_size=(len(sf) + 7) // 8); cur += fm_c
+            v_keep = np.unpackbits(np.frombuffer(vm_raw, dtype=np.uint8))[:len(sv)].astype(bool)
+            f_keep = np.unpackbits(np.frombuffer(fm_raw, dtype=np.uint8))[:len(sf)].astype(bool)
+            if int(v_keep.sum()) != nv or int(f_keep.sum()) != nt:
+                raise ValueError(f"{name}: LHP2 subset mask count mismatch")
+            v_remap = np.cumsum(v_keep, dtype=np.int32) - np.int32(1)
+            A, t = mat[:3, :], mat[3, :]
+            v = _affine_apply(sv[v_keep], A, t)
+            cof, det = _cofactor_3x3(A)
+            if det < np.float32(0.0):
+                cof = -cof
+            n = _affine_apply(sn[v_keep], cof)
+            _unit_normals_inplace(n)
+            f = v_remap[sf[f_keep]]
+            if flags & _LHP2_REF_FLIP:
+                f = f[:, [0, 2, 1]].copy()
+            c = None
+            if flags & _LHP2_REF_HAS_COL:
+                if flags & _LHP2_REF_USE_SRC_COL:
+                    c = sc[v_keep].copy() if sc is not None else None
+                elif flags & _LHP2_REF_COL_CONST:
+                    rgb = np.array(struct.unpack_from("<3f", buf, cur), dtype=np.float32)
+                    c = np.broadcast_to(rgb, (len(v), 3)).copy()
+                else:
+                    c = _decode_lhc1(np.frombuffer(buf[cur:cur + col_len], dtype=np.uint8), len(v), [], name)
+            results[idx] = (v, n, f, c)
+
+    _run_jobs([lambda it=it: _decode_ref(it) for it in stage3_refs], max_w)
+
+    rows = []
+    warnings = []
+    for (row, name), (verts, nrms, faces_i32, cols) in zip(rows_meta, results):
+        _check(token)
+        faces = faces_i32 if (compact and len(verts) <= 2**31) else faces_i32.astype(np.int64)
+        rows.append((row, verts, nrms, faces, cols))
+    return rows, warnings
+
+
 def decode_local_npz(path, token=None, warnings=None, *, _compact=False):
     """Return independent decoded rows in file order. Only viewer conversion opts into compact indices."""
     from ..load_control import LoadToken
@@ -191,6 +1164,16 @@ def decode_local_npz(path, token=None, warnings=None, *, _compact=False):
         raw_meta = archive["meta"]
         metadata = json.loads(raw_meta.tobytes().decode("utf-8"))
         parts = metadata["parts"]
+        if parts and all(f"z{i}" in keys for i in range(len(parts))):
+            # Dispatch transparently whether parts are LHP1, LHP2, or mixed
+            first = archive["z0"]
+            if len(first) >= 4 and first[:4].tobytes() == _LHP2_MAGIC:
+                decoded_rows, msgs = _decode_lhp2_parts(archive, parts, token, _compact)
+            else:
+                decoded_rows, msgs = _decode_lhp1_parts(archive, parts, token, _compact)
+            rows.extend(decoded_rows)
+            warnings.extend(msgs)
+            return metadata, rows
         workers = min(len(parts), 3, (os.cpu_count() or 1) - 1)
 
         def decode(i):

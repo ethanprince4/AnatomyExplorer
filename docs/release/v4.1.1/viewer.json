@@ -1,0 +1,44 @@
+{
+  "render_area": [
+    2943,
+    1224
+  ],
+  "display_hz": 240.085,
+  "action": "Warm atlas or uncut model, rotating in the signed app for three seconds. Frame signals per second; not display refreshes. Labeled runs include a selection.",
+  "adapters": {
+    "Intel(R) Graphics": {
+      "atlas": {
+        "orbit_fps": 113.4,
+        "labels_fps": 37.0,
+        "swapchain": false
+      },
+      "whole_heart": {
+        "orbit_fps": 45.6,
+        "labels_fps": 42.4,
+        "swapchain": false
+      },
+      "spleen": {
+        "orbit_fps": 36.9,
+        "labels_fps": 31.4,
+        "swapchain": false
+      }
+    },
+    "NVIDIA GeForce RTX 4070": {
+      "atlas": {
+        "orbit_fps": 255.3,
+        "labels_fps": 74.4,
+        "swapchain": true
+      },
+      "whole_heart": {
+        "orbit_fps": 253.2,
+        "labels_fps": 71.6,
+        "swapchain": true
+      },
+      "spleen": {
+        "orbit_fps": 244.0,
+        "labels_fps": 56.5,
+        "swapchain": true
+      }
+    }
+  }
+}

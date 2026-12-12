@@ -1,4 +1,5 @@
 """Background delivery with an optional restart after update verification."""
+import logging
 import threading
 import time
 
@@ -453,7 +454,13 @@ class UpdateController(QObject):
 def attach_updates(window):
     import sys
     if FROZEN and sys.platform in {"win32", "darwin"}:
-        manifest = installed_metadata(store_for().active())
+        try:
+            manifest = installed_metadata(store_for().active())
+        except (OSError, ValueError, UpdateError) as exc:
+            # A copy without its update manifest (an unpacked build, a damaged install) still runs; it only cannot
+            # check its integrity or update itself, so it gets no Updates menu and no background checks.
+            logging.getLogger(__name__).warning("Updates disabled: the install's update manifest is unreadable (%s)", exc)
+            return
         if manifest_channel(manifest) == "experimental":
             window.setWindowTitle(window.windowTitle() + " — Experimental model preview " + manifest["version"])
         window.update_controller = UpdateController(window)

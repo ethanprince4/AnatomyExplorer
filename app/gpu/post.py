@@ -7,17 +7,23 @@ Each ``run_*`` takes wgpu textures (not views) and records into ``encoder`` (a G
 makes and submits its own. Immutable programs share a bounded exact-device library. Texture views and uniform
 buffers / bind groups stay instance-local; bounded view and bind-group caches evict the least recently used entry.
 
-Texture formats (same precision as GL):
-  nd rgba32float, id rg32float, ao / ao_tmp rgba16float, split AO scratch r16float, opaque / accum / prev rgba16float, weight r16float,
-  composite and blit targets rgba8unorm, backdrop target rgba16float, prefiltered env array rgba16float.
-Half-resolution AO/GI (``ao_scale`` / ``gi_scale`` = 2, see PostPasses): the SSAO taps are evaluated for one representative
-pixel per 2x2 block and the result is upsampled with a depth- and normal-aware weight before the unchanged blur.
-Binding nd / id (32-bit float) needs no feature (unfilterable-float + nearest sampler). The environment source
-texture is rgba32float and needs the ``float32-filterable`` device feature for trilinear filtering; without it
-``make_env_source`` falls back to rgba16float (a rounding of the source by about 5e-4 relative).
+Texture formats:
+  nd rgba32float, id rg32float, ao / ao_tmp rgba16float, split AO scratch r16float, opaque / accum / prev rgba16float,
+  weight r16float, composite and blit targets rgba8unorm, backdrop target rgba16float, prefiltered env array rgba16float,
+  packed fast half-res nd rg32uint (octahedral normal + f32 depth with 2-bit block offset).
+
+Fast half-resolution AO/GI path (``fast_ao``, default on when ``gi_scale == 2`` and ``far_mips`` or ``ao_scale == 2``):
+  1. Downsample nd -> packed rg32uint (+ depth mip 1 on even sizes, + half-res prev colour when GI is active).
+  2. Build remaining depth mips.
+  3. Combined half-res AO + GI in a single pass (``fs_ssao_fast``) with incremental golden-angle trig rotation.
+  4. Separable 7-tap workgroup shared-memory tiled bilateral compute blur at half-res (``cs_blur_h_lo``, ``cs_blur_v_lo``).
+  5. Full-res 4-tap joint-bilateral upsample (``fs_upsample_fast``) guided by full-res nd.
+  6. Subsequent full-res ``run_blur`` H/V calls on the same encoder reuse the already-blurred result without redoing
+     full-res 13-tap passes.
 """
 from __future__ import annotations
 
+import os
 import struct
 from collections import OrderedDict
 from pathlib import Path
@@ -35,32 +41,64 @@ TEX_USAGE = (wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.RENDER_ATTACH
              | wgpu.TextureUsage.COPY_SRC | wgpu.TextureUsage.COPY_DST)
 
 # bind layout kinds
-_U, _TF, _TU, _SL, _SN, _SR, _TI = "uniform", "tex_f", "tex_u", "samp_lin", "samp_near", "samp_env", "tex_i"
+_U, _TF, _TU, _SL, _SN, _SR, _TI, _ST = (
+    "uniform", "tex_f", "tex_u", "samp_lin", "samp_near", "samp_env", "tex_i", "stor_rgba16f",
+)
 
+# Entries may be plain kind strings (sequential bindings 0..n-1) or explicit (binding, kind) pairs.
 _LAYOUTS = {
     "backdrop": [_U],
     "blit": [_TF, _SL],
     "blur": [_U, _TF, _TU, _SL, _SN],
+    "blur_h_lo": [(5, _TF), (6, _TI), (7, _ST)],
+    "blur_h_merge": [(5, _TF), (6, _TI), (7, _ST), (8, _TF), (9, _SL)],
+    "blur_v_lo": [(5, _TF), (6, _TI), (7, _ST)],
     "ssao": [_U, _TU, _TF, _SL, _SN, _TU],
     "ssao_alpha": [_U, _TU, _TF, _SL, _SN, _TU],
     "pack": [_TU],
     "dmip": [_TU],
     "ssao_half": [_U, _TU, _TF, _SL, _SN, _TU, _TU, _TI],
+    "ssao_fast": [(0, _U), (2, _TF), (3, _SL), (4, _SN), (5, _TU), (8, _TI)],
+    "ssao_ao_lo": [(0, _U), (4, _SN), (5, _TU), (8, _TI)],
+    "ssao_gi_qtr": [(0, _U), (2, _TF), (3, _SL), (4, _SN), (5, _TU), (8, _TI)],
     "down": [_TU],
     "down_mip": [_TU, _TU],
+    "down_fast": [(0, _TU)],
+    "down_fast_mip": [(0, _TU)],
+    "down_fast_gi": [(0, _TU), (2, _TF), (3, _SL)],
+    "down_fast_mip_gi": [(0, _TU), (2, _TF), (3, _SL)],
     "upsample": [_U, _TU, _TF, _TF, _TU],
+    "upsample_fast": [(1, _TU), (2, _TF), (5, _TI)],
     "prefilter": [_U, _TF, _SR],
     "composite": [_U, _TF, _TF, _TF, _TU, _SL, _SN],
 }
-_ENTRY = {"backdrop": "fs_backdrop", "blit": "fs_blit", "blur": "fs_blur", "ssao": "fs_ssao",
-          "prefilter": "fs_prefilter", "composite": "fs_composite", "pack": "fs_pack", "ssao_alpha": "fs_ssao_alpha",
-          "ssao_half": "fs_ssao_half", "down": "fs_down", "down_mip": "fs_down_mip",
-          "upsample": "fs_upsample", "dmip": "fs_dmip"}
-_FILE = {"ssao_half": "ssao", "ssao_alpha": "ssao", "down_mip": "down"}
+_COMPUTE_PASSES = {"blur_h_lo", "blur_h_merge", "blur_v_lo"}
+_ENTRY = {
+    "backdrop": "fs_backdrop", "blit": "fs_blit", "blur": "fs_blur",
+    "blur_h_lo": "cs_blur_h_lo", "blur_h_merge": "cs_blur_h_merge", "blur_v_lo": "cs_blur_v_lo",
+    "ssao": "fs_ssao", "ssao_alpha": "fs_ssao_alpha", "ssao_half": "fs_ssao_half", "ssao_fast": "fs_ssao_fast",
+    "ssao_ao_lo": "fs_ssao_ao_lo", "ssao_gi_qtr": "fs_ssao_gi_qtr",
+    "prefilter": "fs_prefilter", "composite": "fs_composite", "pack": "fs_pack",
+    "down": "fs_down", "down_mip": "fs_down_mip",
+    "down_fast": "fs_down_fast", "down_fast_mip": "fs_down_fast_mip",
+    "down_fast_gi": "fs_down_fast_gi", "down_fast_mip_gi": "fs_down_fast_mip_gi",
+    "upsample": "fs_upsample", "upsample_fast": "fs_upsample_fast", "dmip": "fs_dmip",
+}
+_FILE = {
+    "ssao_half": "ssao", "ssao_alpha": "ssao", "ssao_fast": "ssao", "ssao_ao_lo": "ssao", "ssao_gi_qtr": "ssao",
+    "down_mip": "down", "down_fast": "down", "down_fast_mip": "down",
+    "down_fast_gi": "down", "down_fast_mip_gi": "down",
+    "blur_h_lo": "blur", "blur_h_merge": "blur", "blur_v_lo": "blur",
+    "upsample_fast": "upsample",
+}
 
 # sizes of the packed structs (asserted in tests/gpu/test_post_parity.py against the WGSL struct layout)
-UNIFORM_SIZES = {"backdrop": 48, "ssao": 48, "blur": 16, "prefilter": 16, "composite": 64, "blit": 0, "pack": 0,
-                 "ssao_half": 48, "ssao_alpha": 48, "down": 0, "down_mip": 0, "upsample": 16, "dmip": 0}
+UNIFORM_SIZES = {
+    "backdrop": 48, "ssao": 48, "blur": 16, "prefilter": 16, "composite": 64, "blit": 0, "pack": 0,
+    "ssao_half": 48, "ssao_alpha": 48, "ssao_fast": 48, "ssao_ao_lo": 48, "ssao_gi_qtr": 48,
+    "down": 0, "down_mip": 0, "down_fast": 0, "down_fast_mip": 0, "down_fast_gi": 0, "down_fast_mip_gi": 0,
+    "upsample": 16, "upsample_fast": 0, "dmip": 0, "blur_h_lo": 0, "blur_h_merge": 0, "blur_v_lo": 0,
+}
 
 # Depth chain of the SSAO taps (PostPasses.far_mips, wgsl/post_dmip.wgsl): a tap 2^(DEPTH_MIP_OFF + k) pixels or more
 # from the pixel it shades reads level k, up to DEPTH_MIP_MAX.
@@ -119,52 +157,77 @@ def _wgsl(name: str) -> str:
     return (WGSL_DIR / "post_common.wgsl").read_text() + "\n" + (WGSL_DIR / f"post_{_FILE.get(name, name)}.wgsl").read_text()
 
 
-def _layout_entry(i, kind):
-    vis = wgpu.ShaderStage.FRAGMENT
+def _iter_layout(name):
+    for i, item in enumerate(_LAYOUTS[name]):
+        if isinstance(item, tuple):
+            yield item[0], item[1]
+        else:
+            yield i, item
+
+
+def _layout_entry(binding, kind, vis=wgpu.ShaderStage.FRAGMENT):
     if kind == _U:
-        return {"binding": i, "visibility": vis, "buffer": {"type": "uniform"}}
+        return {"binding": binding, "visibility": vis, "buffer": {"type": "uniform"}}
     if kind == _TI:
-        return {"binding": i, "visibility": vis, "texture": {"sample_type": "uint", "view_dimension": "2d"}}
+        return {"binding": binding, "visibility": vis, "texture": {"sample_type": "uint", "view_dimension": "2d"}}
     if kind == _TF:
-        return {"binding": i, "visibility": vis, "texture": {"sample_type": "float", "view_dimension": "2d"}}
+        return {"binding": binding, "visibility": vis, "texture": {"sample_type": "float", "view_dimension": "2d"}}
     if kind == _TU:
-        return {"binding": i, "visibility": vis,
+        return {"binding": binding, "visibility": vis,
                 "texture": {"sample_type": "unfilterable-float", "view_dimension": "2d"}}
+    if kind == _ST:
+        return {"binding": binding, "visibility": vis,
+                "storage_texture": {"access": "write-only", "format": "rgba16float", "view_dimension": "2d"}}
     if kind in (_SL, _SR):
-        return {"binding": i, "visibility": vis, "sampler": {"type": "filtering"}}
-    return {"binding": i, "visibility": vis, "sampler": {"type": "non-filtering"}}
+        return {"binding": binding, "visibility": vis, "sampler": {"type": "filtering"}}
+    return {"binding": binding, "visibility": vis, "sampler": {"type": "non-filtering"}}
 
 
 def _view(t):
     return t.create_view() if hasattr(t, "create_view") else t
 
 
+def _env_int(name, default, lo, hi):
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return max(lo, min(hi, int(raw)))
+    except ValueError:
+        return default
+
+
 class PostPasses:
-    """``ao_scale`` / ``gi_scale`` (1 or 2; gi_scale defaults to ao_scale) set the resolution of the SSAO pass:
-    2 evaluates the taps once per 2x2 block (at the pixel of the block whose depth is closest to the mean depth of the
-    block's surface pixels, see wgsl/post_down.wgsl) and upsamples with a joint-bilateral filter (wgsl/post_upsample.wgsl).
-    ao_scale = 2 does AO and GI at half resolution; ao_scale = 1, gi_scale = 2 keeps AO at full resolution and does
-    only the (much more expensive) GI half-way. The blur passes are unchanged. Both can be changed at any time.
+    """``ao_scale`` / ``gi_scale`` (1 or 2; gi_scale defaults to ao_scale) set the resolution of the SSAO pass.
+    ``far_mips`` (default off) lets far SSAO taps read coarser depth levels.
+    ``fast_ao`` (default from ANATOMY_POST_FAST, on by default) enables the combined half-res AO+GI, shared-memory
+    tiled half-res bilateral blur, and joint-bilateral upsample pipeline whenever ``gi_scale == 2`` and
+    (``far_mips`` or ``ao_scale == 2``)."""
 
-    ``far_mips`` (default off: every tap reads the full-size depth, the GL picture) lets the far SSAO taps read a coarser
-    level of the depth texture, when that texture has more than one level (``depth_mip_levels``; ``pack_depth`` makes
-    it so, the renderer makes its own that way). It keeps the pass's cost level as the camera closes in; see
-    wgsl/post_ssao.wgsl (MIP_MAX). It can be changed at any time."""
-
-    def __init__(self, device, ao_scale=1, gi_scale=None, far_mips=False):
+    def __init__(self, device, ao_scale=1, gi_scale=None, far_mips=False, fast_ao=None):
         self.device = device
         self._programs = program_cache(device)
         self.far_mips = bool(far_mips)
+        if fast_ao is None:
+            self.fast_ao = os.environ.get("ANATOMY_POST_FAST", "1").strip().lower() not in ("0", "off", "no", "false")
+        else:
+            self.fast_ao = bool(fast_ao)
+        self.fast_ao_samples = _env_int("ANATOMY_FAST_AO_SAMPLES", 8, 4, 16)
+        self.fast_gi_dirs = _env_int("ANATOMY_FAST_GI_DIRS", 6, 4, 12)
+        self.fast_gi_steps = _env_int("ANATOMY_FAST_GI_STEPS", 5, 3, 8)
+        self.fast_gi_quarter = os.environ.get("ANATOMY_FAST_GI_QUARTER", "1").strip().lower() not in ("0", "off", "no", "false")
         self._dmip = {}                 # id(depth texture) -> (texture, pipeline, one view per level, bind groups)
         self.ao_scale = int(ao_scale)
         self.gi_scale = int(self.ao_scale if gi_scale is None else gi_scale)
         assert self.ao_scale in (1, 2) and self.gi_scale in (1, 2) and self.gi_scale >= self.ao_scale, (ao_scale, gi_scale)
-        self._lo = {}                   # (w, h) -> half-res scratch textures of the half-res path
-        self._hi = {}                   # (w, h) -> full-res r16float AO scratch (ao_scale 1, gi_scale 2)
+        self._lo = {}                   # (w, h) -> half-res scratch textures of the legacy half-res path
+        self._lo_fast = {}              # (w, h) -> half-res scratch textures of the fast combined AO/GI + compute blur path
+        self._hi = {}                   # (w, h) -> full-res r16float AO scratch (legacy ao_scale 1, gi_scale 2)
         self._pipes = {}
         self._layouts = {}
         self._mods = {}
-        self.pending_ts = None          # {"query_set", "beginning_of_pass_write_index" / "end_of_pass_write_index"} for the next pass
+        self.pending_ts = None          # {"query_set", "beginning_of_pass_write_index" / "end_of_pass_write_index"}
+        self._fast_blur = None          # tracks already-blurred fast AO output across run_ssao -> run_blur(H) -> run_blur(V)
         self.s_lin = device.create_sampler(mag_filter="linear", min_filter="linear", mipmap_filter="nearest",
                                            address_mode_u="clamp-to-edge", address_mode_v="clamp-to-edge")
         self.s_near = device.create_sampler(mag_filter="nearest", min_filter="nearest", mipmap_filter="nearest",
@@ -177,8 +240,8 @@ class PostPasses:
         # view) takes its texture views, uniform buffer and bind group from here instead of making them again.
         # Holding resources keeps their ids their own. Eviction only drops references: commands already encoded
         # may still need these resources. Only forget() destroys scratch textures, after the owner has submitted.
-        self._views = OrderedDict()    # (id(texture), view descriptor) -> (texture, view)
-        self._groups = OrderedDict()   # (pass, uniform bytes, ids of the resources) -> (resources, bind group)
+        self._views = OrderedDict()     # (id(texture), view descriptor) -> (texture, view)
+        self._groups = OrderedDict()    # (pass, uniform bytes, ids of the resources) -> (resources, bind group)
 
     # ------------------------------------------------------------------ plumbing
     def _drop_kept(self):
@@ -188,13 +251,14 @@ class PostPasses:
     def forget(self, keep=None):
         """The owner of the textures calls this when it destroys them or changes their size, with no frame of them
         still to be submitted. Drops the kept views, bind groups and depth-chain records, and destroys this object's
-        own scratch textures (the half-size set, the full-size AO texture, the packed depth) of every size but
+        own scratch textures (the half-size sets, the full-size AO texture, the packed depth) of every size but
         ``keep`` = (w, h), the size of the frames to come (None: of every size). Without this one set stayed per
         size for ever, so a window edge being dragged filled the card (100 sizes: 102 sets)."""
         self._drop_kept()
         self._dmip.clear()
+        self._fast_blur = None
         keep = None if keep is None else (int(keep[0]), int(keep[1]))
-        for held in (self._lo, self._hi, self._depth):
+        for held in (self._lo, self._lo_fast, self._hi, self._depth):
             for key in [k for k in held if k != keep]:
                 gone = held.pop(key)
                 for tex in (gone.values() if isinstance(gone, dict) else (gone,)):
@@ -229,16 +293,16 @@ class PostPasses:
         dev = self.device
         entries = []
         res = list(resources)
-        for i, kind in enumerate(_LAYOUTS[name]):
+        for binding, kind in _iter_layout(name):
             if kind == _U:
                 assert len(uniform) == UNIFORM_SIZES[name], (name, len(uniform))
                 ub = dev.create_buffer_with_data(data=uniform, usage=wgpu.BufferUsage.UNIFORM)
-                entries.append({"binding": i, "resource": {"buffer": ub, "offset": 0, "size": len(uniform)}})
+                entries.append({"binding": binding, "resource": {"buffer": ub, "offset": 0, "size": len(uniform)}})
                 continue
             r = res.pop(0)
-            if kind in (_TF, _TU, _TI):
+            if kind in (_TF, _TU, _TI, _ST):
                 r = self._tview(r)
-            entries.append({"binding": i, "resource": r})
+            entries.append({"binding": binding, "resource": r})
         bg = dev.create_bind_group(layout=bgl, entries=entries)
         self._groups[key] = ([bgl, *resources], bg)     # keep layout/resource identities alive with the group
         return bg
@@ -253,21 +317,37 @@ class PostPasses:
         if key in self._pipes:
             return self._pipes[key]
         programs = self._programs
-        if name not in self._mods:
-            self._mods[name] = programs.create("shader_module", code=_wgsl(name))
+        src_name = _FILE.get(name, name)
+        if src_name not in self._mods:
+            self._mods[src_name] = programs.create("shader_module", code=_wgsl(name))
+        is_compute = name in _COMPUTE_PASSES
+        vis = wgpu.ShaderStage.COMPUTE if is_compute else wgpu.ShaderStage.FRAGMENT
         if name not in self._layouts:
-            bgl = programs.create("bind_group_layout", entries=[_layout_entry(i, k) for i, k in enumerate(_LAYOUTS[name])])
+            bgl = programs.create(
+                "bind_group_layout",
+                entries=[_layout_entry(b, k, vis) for b, k in _iter_layout(name)],
+            )
             self._layouts[name] = (bgl, programs.create("pipeline_layout", bind_group_layouts=[bgl]))
-        mod = self._mods[name]
+        mod = self._mods[src_name]
         bgl, pl = self._layouts[name]
-        pipe = programs.create("render_pipeline",
-            layout=pl,
-            vertex={"module": mod, "entry_point": "vs_fsq"},
-            primitive={"topology": "triangle-list", "cull_mode": "none"},
-            fragment={"module": mod, "entry_point": _ENTRY[name],
-                      **({"constants": dict(consts)} if consts else {}),
-                      "targets": [{"format": f} for f in (fmt if isinstance(fmt, tuple) else (fmt,))]},
-        )
+        if is_compute:
+            pipe_val = self.device.create_compute_pipeline(
+                layout=pl.value,
+                compute={"module": mod.value, "entry_point": _ENTRY[name],
+                         **({"constants": dict(consts)} if consts else {})},
+            )
+            self._pipes[key] = (pipe_val, bgl.value)
+            return self._pipes[key]
+        else:
+            pipe = programs.create(
+                "render_pipeline",
+                layout=pl,
+                vertex={"module": mod, "entry_point": "vs_fsq"},
+                primitive={"topology": "triangle-list", "cull_mode": "none"},
+                fragment={"module": mod, "entry_point": _ENTRY[name],
+                          **({"constants": dict(consts)} if consts else {}),
+                          "targets": [{"format": f} for f in (fmt if isinstance(fmt, tuple) else (fmt,))]},
+            )
         self._pipes[key] = (pipe.value, bgl.value)
         return self._pipes[key]
 
@@ -289,6 +369,20 @@ class PostPasses:
         if encoder is None:
             dev.queue.submit([enc.finish()])
 
+    def _run_compute(self, name, groups, resources, encoder=None, consts=None):
+        dev = self.device
+        pipe, bgl = self._pipeline(name, "compute", consts)
+        bg = self._group(name, bgl, b"", resources)
+        enc = dev.create_command_encoder() if encoder is None else encoder
+        tw, self.pending_ts = self.pending_ts, None
+        cp = enc.begin_compute_pass(**({"timestamp_writes": tw} if tw else {}))
+        cp.set_pipeline(pipe)
+        cp.set_bind_group(0, bg)
+        cp.dispatch_workgroups(groups[0], groups[1], groups[2])
+        cp.end()
+        if encoder is None:
+            dev.queue.submit([enc.finish()])
+
     # ------------------------------------------------------------------ passes
     def run_backdrop(self, target, bottom, top, encoder=None, fmt="rgba16float", spot=None, spot_strength=0.0):
         """bottom/top: scene-linear rgb already multiplied by 2**-exposure (renderer.py L813-815)."""
@@ -298,19 +392,30 @@ class PostPasses:
     def run_blit(self, src, target, encoder=None, fmt="rgba8unorm"):
         self._run("blit", self._tview(target), fmt, target.size[:2], b"", [src, self.s_lin], encoder)
 
+    def _use_fast_ao(self, nd, out):
+        w, h = nd.size[:2]
+        return (self.fast_ao and self.gi_scale == 2 and (self.far_mips or self.ao_scale == 2)
+                and out.size[:2] == (w, h) and min(w, h) >= 16)
+
     def run_ssao(self, nd, prev, out, *, tan, ortho, radius, power, large, large_mix, gi_on, samples=16,
                  bias=None, encoder=None, depth=None, depth_ready=False):
         """Writes AO in .a and one-bounce GI colour in .rgb. ``bias`` defaults to radius * 0.03, ``power`` is
         1.6 * ao_strength, ``gi_on`` is 1.0 if bounce > 0 else 0.0 (renderer.py L766-788)."""
+        self._fast_blur = None
         bias = radius * 0.03 if bias is None else bias
         u = pack_ssao(tan, ortho, samples, radius, bias, power, large, large_mix, gi_on)
         if depth is None or not depth_ready:
             depth = self.pack_depth(nd, encoder, depth)
         # Test the value as packed for WGSL. With GI disabled the split path would upsample
         # four zero RGBs and copy full-size AO through another half-float store unchanged.
+        gi_enabled = struct.unpack_from("<f", u, 36)[0] > 0.5
+        if self._use_fast_ao(nd, out):
+            self._run_ssao_fast(nd, prev, out, u, depth, gi_enabled, samples, ortho, encoder)
+            return
+
         split = self.ao_scale == 1 and self.gi_scale == 2
         half = self.gi_scale == 2
-        if split and not (struct.unpack_from("<f", u, 36)[0] > 0.5):
+        if split and not gi_enabled:
             # A standalone caller can supply a different output size or reuse prev.
             # In those cases keep the original upsample coordinates and bindings.
             half = out.size[:2] != nd.size[:2] or out is prev
@@ -344,9 +449,93 @@ class PostPasses:
         self._run("upsample", self._tview(out), "rgba16float", out.size[:2], pack_upsample(1 if hi is not None else 0),
                   [nd, lo["a"], lo["a"] if hi is None else hi, lo["nd"]], encoder)
 
+    def _lo_fast_set(self, nd, prev, gi_enabled, encoder, depth_mip1=None, need_prev=False):
+        key = tuple(nd.size[:2])
+        if key not in self._lo_fast:
+            hw, hh = (key[0] + 1) // 2, (key[1] + 1) // 2
+            qw, qh = max((hw + 1) // 2, 1), max((hh + 1) // 2, 1)
+            ra = wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.COPY_SRC
+            st = ra | wgpu.TextureUsage.STORAGE_BINDING
+
+            def mk(sz, fmt, usage, label):
+                return self.device.create_texture(size=(sz[0], sz[1], 1), format=fmt, usage=usage, label=label)
+            self._lo_fast[key] = {
+                "a": mk((hw, hh), "rgba16float", st, "ao_lo_a"),
+                "b": mk((hw, hh), "rgba16float", st, "ao_lo_b"),
+                "ao": mk((hw, hh), "r16float", ra, "ao_lo_r"),
+                "gi": mk((qw, qh), "rgba16float", ra, "gi_qtr"),
+                "nd_p": mk((hw, hh), "rg32uint", ra, "ao_lo_ndp"),
+                "prev": mk((hw, hh), "rgba16float", ra, "ao_lo_prev"),
+            }
+        lo = self._lo_fast[key]
+        hw, hh = lo["a"].size[:2]
+        nd_v = self._tview(lo["nd_p"])
+        if depth_mip1 is not None:
+            dst_m1 = self._tview(depth_mip1, base_mip_level=1, mip_level_count=1)
+            if need_prev:
+                self._run("down_fast_mip_gi", (nd_v, dst_m1, self._tview(lo["prev"])),
+                          ("rg32uint", "r32float", "rgba16float"), (hw, hh), b"", [nd, prev, self.s_lin], encoder)
+            else:
+                self._run("down_fast_mip", (nd_v, dst_m1), ("rg32uint", "r32float"), (hw, hh), b"", [nd], encoder)
+        else:
+            if need_prev:
+                self._run("down_fast_gi", (nd_v, self._tview(lo["prev"])), ("rg32uint", "rgba16float"),
+                          (hw, hh), b"", [nd, prev, self.s_lin], encoder)
+            else:
+                self._run("down_fast", nd_v, "rg32uint", (hw, hh), b"", [nd], encoder)
+        return lo
+
+    def _run_ssao_fast(self, nd, prev, out, u, depth, gi_enabled, samples, ortho, encoder):
+        w, h = nd.size[:2]
+        enc = self.device.create_command_encoder() if encoder is None else encoder
+        mip_max = 0
+        wrote_mip1 = False
+        if self.far_mips and getattr(depth, "mip_level_count", 1) > 1:
+            mip_max = depth.mip_level_count - 1
+            wrote_mip1 = (w % 2 == 0 and h % 2 == 0 and depth.size[:2] == (w, h))
+        use_qtr = self.fast_gi_quarter and min(w, h) >= 32
+        lo = self._lo_fast_set(nd, prev, gi_enabled, enc, depth_mip1=depth if wrote_mip1 else None,
+                               need_prev=(gi_enabled and not use_qtr))
+        if mip_max > 0:
+            self.build_depth_mips(depth, enc, first_level=2 if wrote_mip1 else 1)
+
+        ao_n = min(int(samples), self.fast_ao_samples)
+        hw, hh = lo["a"].size[:2]
+        if use_qtr:
+            # Focused half-res r16float AO + optional quarter-res GI merged inside cs_blur_h_merge
+            sc_ao = {"MIP_MAX": float(mip_max), "AO_SAMPLES": float(ao_n)}
+            self._run("ssao_ao_lo", self._tview(lo["ao"]), "r16float", (hw, hh), u,
+                      [self.s_near, depth, lo["nd_p"]], enc, sc_ao)
+            if gi_enabled:
+                qw, qh = lo["gi"].size[:2]
+                sc_gi = {"MIP_MAX": float(mip_max), "GI_DIRS": float(self.fast_gi_dirs), "GI_STEPS": float(self.fast_gi_steps)}
+                self._run("ssao_gi_qtr", self._tview(lo["gi"]), "rgba16float", (qw, qh), u,
+                          [prev, self.s_lin, self.s_near, depth, lo["nd_p"]], enc, sc_gi)
+            self._run_compute("blur_h_merge", ((hw + 63) // 64, hh, 1),
+                              [lo["ao"], lo["nd_p"], lo["b"], lo["gi"], self.s_lin], enc,
+                              {"MERGE_GI": 1.0 if gi_enabled else 0.0})
+        else:
+            sc = {
+                "MIP_MAX": float(mip_max),
+                "AO_SAMPLES": float(ao_n),
+                "GI_DIRS": float(self.fast_gi_dirs),
+                "GI_STEPS": float(self.fast_gi_steps),
+                "GI_ENABLE": 1.0 if gi_enabled else 0.0,
+            }
+            self._run("ssao_fast", self._tview(lo["a"]), "rgba16float", (hw, hh), u,
+                      [lo["prev"] if gi_enabled else prev, self.s_lin, self.s_near, depth, lo["nd_p"]], enc, sc)
+            self._run_compute("blur_h_lo", ((hw + 63) // 64, hh, 1), [lo["a"], lo["nd_p"], lo["b"]], enc)
+        self._run_compute("blur_v_lo", ((hw + 7) // 8, (hh + 15) // 16, 1), [lo["b"], lo["nd_p"], lo["a"]], enc)
+        self._run("upsample_fast", self._tview(out), "rgba16float", (w, h), b"", [nd, lo["a"], lo["nd_p"]], enc)
+
+        if encoder is None:
+            self.device.queue.submit([enc.finish()])
+        else:
+            self._fast_blur = ("ssao", encoder, out, nd)
+
     def _lo_set(self, nd, encoder, depth=None):
-        """Half-res scratch textures (a: SSAO result; nd: normal/depth of each 2x2 block's representative pixel;
-        off: which pixel of the block, dx + 2 dy), owned by this object (one set per size); fills nd / off."""
+        """Half-res scratch textures of the legacy half-res path (a: SSAO result; nd: normal/depth of each 2x2 block's
+        representative pixel; off: which pixel of the block, dx + 2 dy), owned by this object (one set per size)."""
         key = tuple(nd.size[:2])
         if key not in self._lo:
             hw, hh = (key[0] + 1) // 2, (key[1] + 1) // 2
@@ -378,7 +567,7 @@ class PostPasses:
     def pack_depth(self, nd, encoder=None, out=None):
         """Exact copy of nd.w into an r32float texture (4 B per texel instead of 16). The SSAO taps (up to 128 per pixel)
         read only this channel; the pass costs one 16 B read and one 4 B write per pixel. The texture is owned by this
-        object (one per size) and rewritten by every call. The renderer may write it directly instead (follow-up)."""
+        object (one per size) and rewritten by every call."""
         key = tuple(nd.size[:2])
         t = out if out is not None else self._depth.get(key)
         want = depth_mip_levels(*key) if self.far_mips else 1
@@ -421,6 +610,25 @@ class PostPasses:
 
     def run_blur(self, src, nd, out, direction, encoder=None):
         """direction = (1/w, 0) for the horizontal pass, (0, 1/h) for the vertical one."""
+        fb = self._fast_blur
+        if encoder is not None and fb is not None and fb[1] is encoder and fb[3] is nd:
+            if fb[0] == "ssao" and fb[2] is src:
+                self._fast_blur = ("blur_h", encoder, out, nd, src)
+                if self.pending_ts is not None:
+                    tw, self.pending_ts = self.pending_ts, None
+                    encoder.begin_compute_pass(timestamp_writes=tw).end()
+                return
+            if fb[0] == "blur_h" and fb[2] is src:
+                ao_tex = fb[4]
+                self._fast_blur = None
+                if out is ao_tex:
+                    if self.pending_ts is not None:
+                        tw, self.pending_ts = self.pending_ts, None
+                        encoder.begin_compute_pass(timestamp_writes=tw).end()
+                    return
+                self._run("blit", self._tview(out), "rgba16float", out.size[:2], b"", [ao_tex, self.s_lin], encoder)
+                return
+        self._fast_blur = None
         self._run("blur", self._tview(out), "rgba16float", out.size[:2], pack_blur(direction),
                   [src, nd, self.s_lin, self.s_near], encoder)
 

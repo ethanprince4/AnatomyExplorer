@@ -264,6 +264,112 @@ fn fs_oit(i: OVOut, @builtin(front_facing) ff: bool) -> OitOut {
     return o;
 }
 
+// Fast specialized ghost vertex & fragment path for static, non-textured, non-animated ghosted parts.
+// Skips unused variable vertex streams (dpos/dnrm/fib/uv/anim), centroid interpolation, procedural tissue
+// noise (fbm3/worley), multi-light GGX/Smith/Schlick BRDFs, and 2D-array env_spec texture lookups while
+// preserving visually matched X-ray Fresnel rim lighting, vertex/flat colour tinting, hover highlight,
+// clipping planes (when OIT_DISCARD is true), and WBOIT weighting.
+override OIT_INDEXED: bool = false;
+override OIT_BACKFACE_COMP: bool = false;
+
+struct OVGhostOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) wpos: vec3<f32>,
+    @location(1) wnrm: vec3<f32>,
+    @location(2) col: vec3<f32>,
+    @location(3) @interpolate(flat) item: i32,
+    @location(4) @interpolate(flat) slot: u32,
+}
+
+@vertex
+fn vs_oit_ghost(@builtin(vertex_index) vi: u32, @builtin(instance_index) slot: u32) -> OVGhostOut {
+    let d = odraws[slot];
+    var v: i32;
+    if (OIT_INDEXED) {
+        v = i32(vi);
+    } else {
+        v = i32(g_vertex(0u, vi));
+    }
+    let pos = g_pos(0u, u32(v));
+    let nrm = oct_normal(g_nrm(0u, u32(v)));
+    let wpos = (d.model * vec4<f32>(pos, 1.0)).xyz;
+    let nmat = mat3x3<f32>(d.nmat0.xyz, d.nmat1.xyz, d.nmat2.xyz);
+    var o: OVGhostOut;
+    o.pos = ofr.vp * vec4<f32>(wpos, 1.0);
+    if (ofr.size.z > 0.5) { o.pos.y = -o.pos.y; }
+    o.wpos = wpos;
+    o.wnrm = nmat * nrm;
+    if (d.sb0.w >= 0) {
+        o.col = g_col(0u, u32(d.sb0.w + (v - d.sb1.y))).rgb;
+    } else {
+        o.col = vec3<f32>(d.tail1.w, d.tail2.x, d.tail2.y);
+    }
+    o.item = d.sb1.z;
+    o.slot = slot;
+    return o;
+}
+
+@fragment
+fn fs_oit_ghost(i: OVGhostOut, @builtin(front_facing) ff: bool) -> OitOut {
+    if (OIT_DISCARD) {
+        if (clipped(i.wpos)) { discard; }
+    }
+    let d = odraws[i.slot];
+    var base = su.u_base;
+    var flat_on = false;
+    if (su.u_batched == 1) {
+        let f = item_row(i.item, 1);
+        if (f.w > 0.5) { base = f.rgb; flat_on = true; }
+    }
+    if (!flat_on) {
+        if (su.u_stripe == 2) {
+            base = su.u_stripe_a;
+        } else if (su.u_use_vcol == 1) {
+            base *= i.col;
+        }
+    }
+    let albedo = base * (1.0 - su.u_metal);
+    var N = normalize(i.wnrm);
+    let V = view_vector(i.wpos);
+    if (ff == (su.u_flip == 1)) { N = -N; }
+    let NoV = max(dot(N, V), 1e-4);
+
+    let wrap = su.u_wrap;
+    let inv_w = 1.0 / (1.0 + wrap);
+    let l0 = max((dot(N, su.u_ldir0) + wrap) * inv_w, 0.0);
+    let l1 = max((dot(N, su.u_ldir1) + wrap) * inv_w, 0.0);
+    let l2 = max((dot(N, su.u_ldir2) + wrap) * inv_w, 0.0);
+    let vm = mat3x3<f32>(su.u_view[0].xyz, su.u_view[1].xyz, su.u_view[2].xyz);
+    let Nc = vm * N;
+    let sh = max(su.u_sh[0].xyz + su.u_sh[1].xyz * Nc.y + su.u_sh[2].xyz * Nc.z + su.u_sh[3].xyz * Nc.x, vec3<f32>(0.0));
+    var col = albedo * ((l0 * su.u_lrad0 + l1 * su.u_lrad1 + l2 * su.u_lrad2 + sh * su.u_env_diffuse) * (1.0 / PI));
+
+    let lum_c = dot3f(col, vec3<f32>(0.3, 0.59, 0.11));
+    col = mix(col, vec3<f32>(lum_c) * vec3<f32>(0.85, 0.92, 1.0), 0.55);
+
+    let omv = 1.0 - NoV;
+    let omv2 = omv * omv;
+    let rough = clamp(su.u_rough, 0.04, 1.0);
+    let f0 = mix(vec3<f32>(su.u_f0), base, su.u_metal);
+    let fres = f0 + (1.0 - f0) * (omv2 * omv2 * omv);
+    let spec = (su.u_sh[0].xyz * (0.38 / PI) + su.u_lrad0 * (l0 * 0.08)) * fres * (1.0 - 0.5 * rough) * su.u_env_spec;
+
+    var a = min(d.misc.z * (0.25 + 1.6 * (omv2 * sqrt(omv))), 0.85);
+    if (OIT_BACKFACE_COMP) {
+        a = min(a * (2.0 - a), 0.85);
+    }
+    col = item_highlight(i.item, col, NoV);
+    a = clamp(a, 0.0, 0.98);
+    let premul = (col + spec) * a;
+    let p1 = min(1.0, a * 10.0) + 0.01;
+    let p2 = 1.0 - i.pos.z * 0.9;
+    let w = clamp((p1 * p1 * p1) * 1e8 * (p2 * p2 * p2), 1e-2, 300.0);
+    var o: OitOut;
+    o.accum = vec4<f32>(premul * w, a);
+    o.weight = vec4<f32>(a * w, 0.0, 0.0, 0.0);
+    return o;
+}
+
 // ---- resolve: average the samples of the two multisampled targets (what GL's framebuffer copy does) and write them
 // in GL's row order (row 0 = bottom of the picture), the layout every post pass reads.  `MS_TEX` is replaced by
 // texture_multisampled_2d<f32> or texture_2d<f32> (one sample per pixel) by app/gpu/oit.py.
@@ -296,4 +402,242 @@ fn oit_resolve(@builtin(position) pos: vec4<f32>) -> ResOut {
     o.accum = a / f32(n);
     o.weight = vec4<f32>(w / f32(n), 0.0, 0.0, 1.0);
     return o;
+}
+
+// ---- fast_depth: resolve / downsample the opaque MSAA depth into a 1x depth32float target (full or half resolution).
+// `MS_DEPTH_TEX` is replaced by texture_depth_multisampled_2d or texture_depth_2d; `SAMPLE_COUNT`, `SAMPLE_ARG`, `DOWN_SCALE` by oit.py.
+@group(0) @binding(0) var d_src: MS_DEPTH_TEX;
+
+@vertex
+fn vs_fsq_d(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+    let p = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
+    return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn oit_depth_down(@builtin(position) pos: vec4<f32>) -> @builtin(frag_depth) f32 {
+    let sd = vec2<i32>(textureDimensions(d_src));
+    let hi = sd - vec2<i32>(1);
+    let hp = vec2<i32>(pos.xy);
+    if (DOWN_SCALE == 1) {
+        let p = min(hp, hi);
+        var m = 1.0;
+        for (var s = 0; s < SAMPLE_COUNT; s++) {
+            m = min(m, textureLoad(d_src, p, SAMPLE_ARG));
+        }
+        return m;
+    }
+    // 2x2 block reduction reading sample 0 of each pixel (4 coalesced loads instead of 16).
+    let b = hp * 2;
+    let p00 = min(b, hi);
+    let p10 = min(b + vec2<i32>(1, 0), hi);
+    let p01 = min(b + vec2<i32>(0, 1), hi);
+    let p11 = min(b + vec2<i32>(1, 1), hi);
+    let m0 = min(textureLoad(d_src, p00, 0), textureLoad(d_src, p10, 0));
+    let m1 = min(textureLoad(d_src, p01, 0), textureLoad(d_src, p11, 0));
+    return min(m0, m1);
+}
+
+// ---- fast_upsample: early-out + hardware-bilinear interior + depth-guided bilateral silhouette 2x upsample.
+@group(0) @binding(0) var u_acc: texture_2d<f32>;
+@group(0) @binding(1) var u_wgt: texture_2d<f32>;
+@group(0) @binding(2) var u_dlo: texture_depth_2d;
+@group(0) @binding(3) var u_dhi: MS_DEPTH_TEX;
+@group(0) @binding(4) var u_lin: sampler;
+
+@vertex
+fn vs_fsq_u(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+    let p = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
+    return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+struct UpOut {
+    @location(0) accum: vec4<f32>,
+    @location(1) weight: vec4<f32>,
+}
+
+@fragment
+fn oit_upsample(@builtin(position) pos: vec4<f32>) -> UpOut {
+    let hi_dims = vec2<i32>(textureDimensions(u_dhi));
+    let q_in = vec2<i32>(i32(pos.x), select(hi_dims.y - 1 - i32(pos.y), i32(pos.y), FLIP_ROWS == 0));
+    let q = clamp(q_in, vec2<i32>(0), hi_dims - vec2<i32>(1));
+    let uv = (vec2<f32>(q) + vec2<f32>(0.5)) / vec2<f32>(hi_dims);
+    // Weight is non-negative everywhere: a zero bilinear sample proves all 4 neighbors are empty.
+    let w_lin = textureSampleLevel(u_wgt, u_lin, uv, 0.0).r;
+    if (w_lin <= 1e-7) {
+        return UpOut(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
+    }
+    let lo_dims = vec2<i32>(textureDimensions(u_acc));
+    let lo_max = lo_dims - vec2<i32>(1);
+    var z_hi = 1.0;
+    for (var s = 0; s < SAMPLE_COUNT; s++) {
+        z_hi = min(z_hi, textureLoad(u_dhi, q, SAMPLE_ARG));
+    }
+    let hi_opaque = z_hi < 0.9999;
+    let p_lo = (vec2<f32>(q) + vec2<f32>(0.5)) * (vec2<f32>(lo_dims) / vec2<f32>(hi_dims)) - vec2<f32>(0.5);
+    let i0 = vec2<i32>(floor(p_lo));
+    let c00 = clamp(i0, vec2<i32>(0), lo_max);
+    let c10 = clamp(i0 + vec2<i32>(1, 0), vec2<i32>(0), lo_max);
+    let c01 = clamp(i0 + vec2<i32>(0, 1), vec2<i32>(0), lo_max);
+    let c11 = clamp(i0 + vec2<i32>(1, 1), vec2<i32>(0), lo_max);
+    let z00 = textureLoad(u_dlo, c00, 0);
+    let z10 = textureLoad(u_dlo, c10, 0);
+    let z01 = textureLoad(u_dlo, c01, 0);
+    let z11 = textureLoad(u_dlo, c11, 0);
+    let all_bg = (!hi_opaque) && (z00 >= 0.9999) && (z10 >= 0.9999) && (z01 >= 0.9999) && (z11 >= 0.9999);
+    let max_dz = max(max(abs(z00 - z_hi), abs(z10 - z_hi)), max(abs(z01 - z_hi), abs(z11 - z_hi)));
+    if (all_bg || (hi_opaque && max_dz < 0.004)) {
+        return UpOut(textureSampleLevel(u_acc, u_lin, uv, 0.0), vec4<f32>(w_lin, 0.0, 0.0, 1.0));
+    }
+    let f = p_lo - vec2<f32>(i0);
+    let coords = array<vec2<i32>, 4>(c00, c10, c01, c11);
+    let zs = array<f32, 4>(z00, z10, z01, z11);
+    var acc_sum = vec4<f32>(0.0);
+    var wgt_sum = 0.0;
+    var norm = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let bil = select(1.0 - f.x, f.x, (k & 1) == 1) * select(1.0 - f.y, f.y, (k >> 1) == 1);
+        let z_lo = zs[k];
+        let lo_opaque = z_lo < 0.9999;
+        var dw = 1.0;
+        if (hi_opaque != lo_opaque) {
+            dw = 1e-4;
+        } else if (hi_opaque) {
+            dw = exp(-abs(z_lo - z_hi) * 200.0);
+        }
+        let wt = bil * (dw + 1e-6);
+        acc_sum += textureLoad(u_acc, coords[k], 0) * wt;
+        wgt_sum += textureLoad(u_wgt, coords[k], 0).r * wt;
+        norm += wt;
+    }
+    let inv_n = 1.0 / max(norm, 1e-8);
+    return UpOut(acc_sum * inv_n, vec4<f32>(wgt_sum * inv_n, 0.0, 0.0, 1.0));
+}
+
+// ---- ghost_lod: lazy GPU vertex-clustering coarse index builder for large ghosted parts.
+// Prepended with geom_prelude(1, 0, 0, uniform_binding=1, compressed=stage) + geom.wgsl.
+struct LodU {
+    lo: vec3<f32>,
+    inv_cell: f32,
+    vbase: u32,
+    vcount: u32,
+    first: u32,
+    ntri: u32,
+    ht_mask: u32,
+    tri_mask: u32,
+    out_base: u32,
+    out_cap: u32,
+    part_slot: u32,
+    _p0: u32,
+    _p1: u32,
+    _p2: u32,
+}
+
+fn lod_hash(x_in: u32) -> u32 {
+    var x = x_in;
+    x = ((x >> 16u) ^ x) * 0x45d9f3bu;
+    x = ((x >> 16u) ^ x) * 0x45d9f3bu;
+    return (x >> 16u) ^ x;
+}
+
+@group(1) @binding(0) var<uniform> lu: LodU;
+@group(1) @binding(1) var<storage, read_write> ht_key: array<atomic<u32>>;
+@group(1) @binding(2) var<storage, read_write> ht_rep: array<atomic<u32>>;
+@group(1) @binding(3) var<storage, read_write> vert_slot: array<u32>;
+
+@compute @workgroup_size(256)
+fn lod_verts(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let lv = gid.x;
+    if (lv >= lu.vcount) { return; }
+    let v = lu.vbase + lv;
+    let pos = g_pos(0u, v);
+    let q = vec3<u32>(clamp(floor((pos - lu.lo) * lu.inv_cell), vec3<f32>(0.0), vec3<f32>(1020.0)));
+    let key = ((q.x << 20u) | (q.y << 10u) | q.z) + 1u;
+    var h = lod_hash(key) & lu.ht_mask;
+    for (var probe = 0u; probe < 128u; probe++) {
+        let prev = atomicCompareExchangeWeak(&ht_key[h], 0u, key);
+        if (prev.exchanged || prev.old_value == key) {
+            atomicMax(&ht_rep[h], v + 1u);
+            vert_slot[lv] = h + 1u;
+            return;
+        }
+        h = (h + 1u) & lu.ht_mask;
+    }
+    vert_slot[lv] = 0u;
+}
+
+// ---- ghost_lod_tris:
+struct LodUT {
+    lo: vec3<f32>,
+    inv_cell: f32,
+    vbase: u32,
+    vcount: u32,
+    first: u32,
+    ntri: u32,
+    ht_mask: u32,
+    tri_mask: u32,
+    out_base: u32,
+    out_cap: u32,
+    part_slot: u32,
+    _p0: u32,
+    _p1: u32,
+    _p2: u32,
+}
+
+fn lod_hash_t(x_in: u32) -> u32 {
+    var x = x_in;
+    x = ((x >> 16u) ^ x) * 0x45d9f3bu;
+    x = ((x >> 16u) ^ x) * 0x45d9f3bu;
+    return (x >> 16u) ^ x;
+}
+
+@group(1) @binding(0) var<uniform> lut: LodUT;
+@group(1) @binding(1) var<storage, read> ht_rep_r: array<u32>;
+@group(1) @binding(2) var<storage, read> vert_slot_r: array<u32>;
+@group(1) @binding(3) var<storage, read_write> tri_ht: array<atomic<u32>>;
+@group(1) @binding(4) var<storage, read_write> out_idx: array<u32>;
+@group(1) @binding(5) var<storage, read_write> out_cnt: array<atomic<u32>>;
+
+fn map_vert(v: u32) -> u32 {
+    if (v < lut.vbase || v >= lut.vbase + lut.vcount) { return v; }
+    let s = vert_slot_r[v - lut.vbase];
+    if (s == 0u) { return v; }
+    let rep = ht_rep_r[s - 1u];
+    return select(v, rep - 1u, rep != 0u);
+}
+
+@compute @workgroup_size(256)
+fn lod_tris(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let t = gid.x;
+    if (t >= lut.ntri) { return; }
+    let tri = g_tri(0u, lut.first + 3u * t);
+    let r0 = map_vert(tri.x);
+    let r1 = map_vert(tri.y);
+    let r2 = map_vert(tri.z);
+    if (r0 == r1 || r1 == r2 || r0 == r2) { return; }
+    // Cyclic rotation to smallest vertex preserves winding while deduplicating collapsed duplicates.
+    var a = r0;
+    var b = r1;
+    var c = r2;
+    if (r1 < a && r1 <= r2) {
+        a = r1; b = r2; c = r0;
+    } else if (r2 < a) {
+        a = r2; b = r0; c = r1;
+    }
+    let h0 = lod_hash_t(a ^ lod_hash_t(b * 0x9e3779b1u ^ lod_hash_t(c * 0x85ebca77u)));
+    let tag = lod_hash_t(a * 73856093u ^ b * 19349663u ^ c * 83492791u) | 1u;
+    var slot = h0 & lut.tri_mask;
+    for (var p = 0u; p < 32u; p++) {
+        let res = atomicCompareExchangeWeak(&tri_ht[slot], 0u, tag);
+        if (res.exchanged) { break; }
+        if (res.old_value == tag) { return; }
+        slot = (slot + 1u) & lut.tri_mask;
+    }
+    let off = atomicAdd(&out_cnt[lut.part_slot], 3u);
+    if (off + 2u < lut.out_cap) {
+        let dst = lut.out_base + off;
+        out_idx[dst] = r0;
+        out_idx[dst + 1u] = r1;
+        out_idx[dst + 2u] = r2;
+    }
 }

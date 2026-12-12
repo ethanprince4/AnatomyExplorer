@@ -6,9 +6,12 @@
 //             pyramid built from phase 1's real depth hides their bounding box
 //   finalize_p1 / finalize_p2   one thread: draw and dispatch arguments of the phase for every page (budget split, see fin_all)
 //
-// A surviving cluster takes the next free slot of its page's list IN CLUSTER ORDER (scan, see the end of run_phase) and writes its id into
+// A surviving cluster takes the next free slot of its page's list (scan, see the end of run_phase) and writes its id into
 // crl[slot_base + slot] = (cluster, page-local index word of its first triangle, part, triangles | ordinal of the part in its page << 8): the
-// page's list of visible clusters. The first slots (budget) are gathered into the compact index buffer (cull_gather.wgsl) and drawn
+// page's list of visible clusters. List order: ORDER_SLABS slabs of view depth, nearest first (the pass is bound by its samples on
+// integrated GPUs; front to back the early depth test rejects most hidden fragments), inside a slab the page order (cluster order,
+// reversed by page_reversed). The order depends only on the camera and the inputs, never on the scheduling.
+// The first slots (budget) are gathered into the compact index buffer (cull_gather.wgsl) and drawn
 // indexed (cull_idx.wgsl); the rest is drawn by cull_vis.wgsl directly (non-indexed, 192 vertices per cluster, vertex shader pull;
 // the triangles are stored in cluster order, see geometry.py cluster_order).
 //
@@ -27,6 +30,26 @@ struct Cfg {
 
 fn page_reversed(g: u32) -> bool {
     return g < 96u && ((cfg.cl[1u + g / 32u] >> (g % 32u)) & 1u) != 0u;
+}
+
+// Slabs. cull.py prepends `const ORDER_SLABS: u32` (1..32) and passes the view-depth range of the frame's parts in frame.halves.z / w
+// (z >= w: one slab). The slab of a kept cluster (its box centre) is stored in the cluster state (bits CL_SLAB_SHIFT..+4); each workgroup
+// counts its survivors per key = class * ORDER_SLABS + slab (wgcnt: ORDER_KEYS words per workgroup) and per list and phase (slab totals,
+// cra at lay.c.z), cull_scan turns the counts into offsets.
+const ORDER_KEYS: u32 = 2u * ORDER_SLABS;
+const CL_SLAB_SHIFT: u32 = 13u;
+
+fn depth_slab(m: mat4x4<f32>, b: Box) -> u32 {
+    let span = frame.halves.w - frame.halves.z;
+    if (ORDER_SLABS == 1u || !(span > 0.0)) {
+        return 0u;
+    }
+    let d = -(frame.view * (m * vec4<f32>(b.c, 1.0))).z;
+    return u32(clamp((d - frame.halves.z) / span * f32(ORDER_SLABS), 0.0, f32(ORDER_SLABS - 1u)));
+}
+
+fn slab_total_at(v: u32, ph: u32, s: u32) -> u32 {
+    return lay.c.z + (v * 2u + ph) * ORDER_SLABS + s;
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -210,8 +233,10 @@ fn occluded(mvp: mat4x4<f32>, b: Box) -> bool {
         start = start >> vec2<u32>(1u);
         finish = finish >> vec2<u32>(1u);
     }
-    if (lvl > 0u) {                    // one level finer: at most 4 x 4 texels, tighter footprint
-        lvl -= 1u;
+    // Two levels finer: at most 8 x 8 texels (64 loads), a tighter footprint. About a sixth fewer clusters survive than one level
+    // finer, which matters more than the loads: the visibility pass is bound by the samples the kept clusters cover.
+    if (lvl > 0u) {
+        lvl = max(lvl, 2u) - 2u;
         start = first >> vec2<u32>(lvl);
         finish = last >> vec2<u32>(lvl);
     }
@@ -231,9 +256,11 @@ fn cluster_ntri(rr0: vec4<u32>, rr1: vec4<u32>, c: u32) -> u32 {
     return min(64u, rr0.w - 64u * j);
 }
 
+// run_phase: per key, the lanes of the workgroup holding it (64 bits as 2 words; cleared by the workgroup first).
+var<workgroup> wg_m: array<atomic<u32>, 128>;
 // Alternate the source and destination halves so each scan step needs just one barrier.
-var<workgroup> wg_s: array<u32, 128>;   // packed counts: class 0 in the low 16 bits, class 1 in the high 16
 var<workgroup> sc_s: array<u32, 512>;   // cull_scan
+var<workgroup> sc_n: u32;              // cull_scan: the first slot of the slab (0xffffffff: the slab is empty)
 
 // Returns the state bits for c. Bit 0 requests a draw and is replaced by the rank below.
 fn first_phase(c: u32) -> u32 {
@@ -243,7 +270,8 @@ fn first_phase(c: u32) -> u32 {
     if (stat) { atomicAdd(&cra[lay.c.y + ST_ACTIVE], 1u); }
     let accept_all = cfg.eps.z > 0.5;
     var cls = 0u;
-    if (!accept_all || cfg.cl.x != 0u) {
+    var slab = 0u;
+    if (!accept_all || cfg.cl.x != 0u || ORDER_SLABS > 1u) {
         let part = rng_at(2u * r).x;
         let bx = cluster_box(c, part);
         let m = part_matrix(part);
@@ -251,6 +279,7 @@ fn first_phase(c: u32) -> u32 {
         if (cfg.cl.x != 0u) {
             cls = cluster_clip_class(m, bx, part);
         }
+        slab = depth_slab(m, bx);
     }
     // Accept-all is complete after this phase. For real culling pass the exact decision
     // and old visibility to phase 2, including for removed clusters (clip can change).
@@ -270,7 +299,7 @@ fn first_phase(c: u32) -> u32 {
             atomicAdd(&cra[lay.c.y + ST_P1_TRIS], nt);
         }
     }
-    return flags | (cls << 8u) | select(0u, 1u, keep);
+    return flags | (cls << 8u) | (slab << CL_SLAB_SHIFT) | select(0u, 1u, keep);
 }
 
 fn second_phase(c: u32) -> u32 {
@@ -284,19 +313,27 @@ fn second_phase(c: u32) -> u32 {
     let rr0 = rng_at(2u * r);
     let part = rr0.x;
     // Even clusters drawn in phase 1 must see this frame's real depth for the next frame.
-    if (occluded(frame.vp * part_matrix(part), cluster_box(c, part))) { return 0u; }
+    let m = part_matrix(part);
+    let bx = cluster_box(c, part);
+    if (occluded(frame.vp * m, bx)) { return 0u; }
     let keep = !was && cls != 2u;
     if (keep && stat) {
         atomicAdd(&cra[lay.c.y + ST_P2], 1u);
         atomicAdd(&cra[lay.c.y + ST_P2_TRIS], cluster_ntri(rr0, rng_at(2u * r + 1u), c));
     }
-    return CL_VISIBLE | (cls << 8u) | select(0u, 1u, keep);
+    var slab = 0u;
+    if (keep) {
+        slab = depth_slab(m, bx);
+    }
+    return CL_VISIBLE | (cls << 8u) | (slab << CL_SLAB_SHIFT) | select(0u, 1u, keep);
 }
 
 fn run_phase(wid: vec3<u32>, li: u32, phase2: bool) {
     let g = sel.x;
     let row = ptab_at(g);
     let c = row.x + (wid.y * 32768u + wid.x) * 64u + li;
+    atomicStore(&wg_m[li], 0u);
+    atomicStore(&wg_m[li + 64u], 0u);
     var flags = 0u;
     if (c < row.y) {
         if (phase2) {
@@ -305,37 +342,46 @@ fn run_phase(wid: vec3<u32>, li: u32, phase2: bool) {
             flags = first_phase(c);
         }
     }
+    workgroupBarrier();
     // The lists are per (page, class): list v = page + G * class, with G = lay.e.w pages. Class 1 only exists while cfg.cl.x is set.
-    // Deterministic order: the survivors of a list keep the cluster order (the order of the plain draw), whatever the scheduling. The rank
-    // of a survivor inside its workgroup comes from an inclusive scan (no atomics); the workgroup's counts go to wgcnt, cull_scan turns
-    // them into the offsets of the list, and cull_fill writes the entries (the flag word of the cluster carries class and rank).
+    // Deterministic order: inside its slab a survivor keeps the page order, whatever the scheduling. Its rank among the survivors of
+    // its workgroup with the same key (class, slab) comes from the lane masks of the keys (an OR does not depend on the order); the
+    // workgroup's counts per key go to wgcnt and are added to the slab totals of the list, cull_scan turns them into offsets, and
+    // cull_fill writes the entries (the flag word of the cluster carries class, slab and rank).
     let keep = (flags & 1u) != 0u;
     let kc = (flags >> 8u) & 1u;
-    let v = select(0u, select(1u, 65536u, kc == 1u), keep);
-    wg_s[li] = v;
+    let key = kc * ORDER_SLABS + ((flags >> CL_SLAB_SHIFT) & 31u);
+    if (keep) {
+        atomicOr(&wg_m[2u * key + (li >> 5u)], 1u << (li & 31u));
+    }
     workgroupBarrier();
-    var s = v;
-    var src = 0u;
-    for (var d = 1u; d < 64u; d = d << 1u) {
-        if (li >= d) {
-            s += wg_s[src + li - d];
-        }
-        src ^= 64u;
-        wg_s[src + li] = s;
-        workgroupBarrier();
+    var before = 0u;               // lanes before this one with its key
+    var same = 0u;                 // lanes with its key
+    if (keep) {
+        let m0 = atomicLoad(&wg_m[2u * key]);
+        let m1 = atomicLoad(&wg_m[2u * key + 1u]);
+        same = countOneBits(m0) + countOneBits(m1);
+        before = select(countOneBits(m0) + countOneBits(m1 & ((1u << (li - 32u)) - 1u)), countOneBits(m0 & ((1u << li) - 1u)), li < 32u);
+    }
+    var mine = 0u;                 // lanes whose key is this lane's index (the count this lane writes)
+    if (li < ORDER_KEYS) {
+        mine = countOneBits(atomicLoad(&wg_m[2u * li])) + countOneBits(atomicLoad(&wg_m[2u * li + 1u]));
     }
     if (c < row.y) {
-        // Class 1 fills down from the high end. Reverse its ranks and workgroup order too
+        // Class 1 fills down from the high end. Reverse its ranks, slabs and workgroup order too
         // so that the draw (which always reads upwards) retains exactly the page order.
         let reverse_rank = page_reversed(g) != (kc == 1u);
-        let rank = (select(s - v, wg_s[src + 63u] - s, reverse_rank) >> (16u * kc)) & 0xffffu;
+        let rank = select(before, same - 1u - before, reverse_rank);
         crw[lay.d.y + c] = flags + select(0u, rank, keep);
     }
-    if (li == 0u && c < row.y) {    // a padded 2D dispatch must not overwrite the next page's counts
-        let tot = wg_s[src + 63u];
-        let wi = lay.d.w + 2u * (pinfo_at(g).w + wid.y * 32768u + wid.x);
-        crw[wi] = tot & 0xffffu;
-        crw[wi + 1u] = tot >> 16u;
+    let w = wid.y * 32768u + wid.x;
+    if (li < ORDER_KEYS && row.x + w * 64u < row.y) {    // a padded 2D dispatch must not overwrite the next page's counts
+        // wgcnt of a page: ORDER_KEYS rows (key-major) of one word per workgroup, so cull_scan reads each row contiguously
+        crw[lay.d.w + ORDER_KEYS * pinfo_at(g).w + li * ((row.y - row.x + 63u) / 64u) + w] = mine;
+        if (mine != 0u) {
+            let q = li / ORDER_SLABS;
+            atomicAdd(&cra[slab_total_at(g + q * lay.e.w, select(0u, 1u, phase2), li - q * ORDER_SLABS)], mine);
+        }
     }
 }
 
@@ -349,24 +395,40 @@ fn cull_p2(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_inde
     run_phase(wid, li, true);
 }
 
-// Offsets of the lists (one workgroup per list v = page + pages * class): the exclusive scan of the per-workgroup survivor counts in
-// workgroup order, started at the list's counter (phase 2 continues after phase 1); the counter ends at the list's new length.
-@compute @workgroup_size(256)
-fn cull_scan(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+// Offsets, one workgroup per (list, slab) with list v = page + pages * class: the exclusive scan of the workgroups' survivor counts of
+// the key (class, slab) in workgroup order, started at the list's length before this phase (pstate word 0, written by the previous
+// finalize: phase 2 continues after phase 1) plus the totals of the slabs laid out before this one. Class 0 lays its slabs out nearest
+// first; class 1 (filled down from the high end, drawn upwards) farthest first, so both draw nearest first. Finalize sets the new length.
+fn scan_list(wid: vec3<u32>, li: u32, ph: u32) {
     let pages = lay.e.w;
-    let g = wid.x % pages;
-    let q = wid.x / pages;
+    let v = wid.x / ORDER_SLABS;
+    let sl = wid.x - v * ORDER_SLABS;
+    let g = v % pages;
+    let q = v / pages;
+    if (li == 0u) {
+        var base = atomicLoad(&cra[lay.c.x + v * 8u]);
+        for (var s = 0u; s < ORDER_SLABS; s = s + 1u) {
+            if ((q == 0u && s < sl) || (q == 1u && s > sl)) {
+                base += atomicLoad(&cra[slab_total_at(v, ph, s)]);
+            }
+        }
+        sc_n = select(base, 0xffffffffu, atomicLoad(&cra[slab_total_at(v, ph, sl)]) == 0u);
+    }
+    let first = workgroupUniformLoad(&sc_n);
+    if (first == 0xffffffffu) {
+        return;
+    }
     let row = ptab_at(g);
     let nwg = (row.y - row.x + 63u) / 64u;
-    let wb = pinfo_at(g).w;
+    let at = lay.d.w + ORDER_KEYS * pinfo_at(g).w + (q * ORDER_SLABS + sl) * nwg;
     let rev = page_reversed(g) != (q == 1u);
-    var carry = atomicLoad(&cra[lay.c.x + wid.x * 8u]);
+    var carry = first;
     for (var t = 0u; t < nwg; t = t + 256u) {
         let i = t + li;
         let ri = select(i, nwg - 1u - i, rev);      // a reversed page lists its last workgroup first
         var x = 0u;
         if (i < nwg) {
-            x = crw[lay.d.w + 2u * (wb + ri) + q];
+            x = crw[at + ri];
         }
         sc_s[li] = x;
         workgroupBarrier();
@@ -381,14 +443,21 @@ fn cull_scan(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
             workgroupBarrier();
         }
         if (i < nwg) {
-            crw[lay.d.w + 2u * (wb + ri) + q] = carry + (s - x);
+            crw[at + ri] = carry + (s - x);
         }
         carry = carry + sc_s[src + 255u];
         workgroupBarrier();
     }
-    if (li == 0u) {
-        atomicStore(&cra[lay.c.x + wid.x * 8u], carry);
-    }
+}
+
+@compute @workgroup_size(256)
+fn cull_scan_p1(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+    scan_list(wid, li, 0u);
+}
+
+@compute @workgroup_size(256)
+fn cull_scan_p2(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+    scan_list(wid, li, 1u);
 }
 
 // Writes the entries of the survivors of a phase at (offset of the workgroup + rank) of their list.
@@ -405,8 +474,10 @@ fn cull_fill(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
         return;
     }
     let kc = (f >> 8u) & 1u;
+    let key = kc * ORDER_SLABS + ((f >> CL_SLAB_SHIFT) & 31u);
     let rank = (f & CL_RANK_MASK) - 1u;
-    let base = crw[lay.d.w + 2u * (pinfo_at(g).w + wid.y * 32768u + wid.x) + kc];
+    let nwg = (row.y - row.x + 63u) / 64u;
+    let base = crw[lay.d.w + ORDER_KEYS * pinfo_at(g).w + key * nwg + wid.y * 32768u + wid.x];
     let rowc = ptab_at(g + kc * lay.e.w);
     let b = base + rank;
     if (b < rowc.w) {
@@ -425,6 +496,13 @@ fn cull_fill(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
 fn fin_all(ph: u32) {
     let G = lay.e.w * select(1u, 2u, cfg.cl.x != 0u);       // lists: page + pages * class
     let budget = lay.e.z;
+    for (var g = 0u; g < G; g = g + 1u) {                     // the new list lengths: the phase's survivors over all slabs
+        var cnt = atomicLoad(&cra[lay.c.x + g * 8u]);
+        for (var s = 0u; s < ORDER_SLABS; s = s + 1u) {
+            cnt += atomicLoad(&cra[slab_total_at(g, ph, s)]);
+        }
+        atomicStore(&cra[lay.c.x + g * 8u], cnt);
+    }
     var total = 0u;
     for (var g = 0u; g < G; g = g + 1u) {
         let row = ptab_at(g);
@@ -467,7 +545,7 @@ fn fin_all(ph: u32) {
         crw[a + 9u] = 1u;
         crw[a + 10u] = 0u;
         crw[a + 11u] = 0u;
-        // Balance the rows instead of dispatching up to 32767 empty 192-lane workgroups.
+        // Balance the rows instead of dispatching up to 32767 empty 48-lane workgroups (cull_gather.wgsl: one per slot).
         // At most rows-1 groups are padding, width <= 32768. Zero slots still dispatch 0 x 0.
         let rows = (fit + 32767u) / 32768u;
         let divisor = max(rows, 1u);

@@ -338,7 +338,7 @@ class ViewportCore:
         self.frameTimed.emit((time.perf_counter() - t0) * 1000.0)
         if not self._scene_paints_overlay:
             self.overlay.update()
-        if moving or animating:
+        if moving or animating or getattr(self.renderer, "needs_frame", False):
             self.update()
 
     def resizeEvent(self, event):

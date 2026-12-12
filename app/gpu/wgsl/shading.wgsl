@@ -233,24 +233,33 @@ fn fbm(p_in: vec3<f32>, octaves: i32) -> f32 {
 // ---- tissue texturing of the procedural microanatomy models: a mottled stain, fibres along an axis and, on cut
 // faces, cells with nuclei
 fn hash13(p_in: vec3<f32>) -> f32 {
-    var p = (p_in * 0.1031) - floor(p_in * 0.1031);
+    var p = fract(p_in * 0.1031);
     p += dot3f(p, p.zyx + 31.32);
-    return ((p.x + p.y) * p.z) - floor((p.x + p.y) * p.z);
+    return fract((p.x + p.y) * p.z);
 }
 fn hash33(p_in: vec3<f32>) -> vec3<f32> {
-    var p = (p_in * vec3<f32>(0.1031, 0.1030, 0.0973)) - floor(p_in * vec3<f32>(0.1031, 0.1030, 0.0973));
+    var p = fract(p_in * vec3<f32>(0.1031, 0.1030, 0.0973));
     p += dot3f(p, p.yxz + 33.33);
-    return ((p.xxy + p.yxx) * p.zyx) - floor((p.xxy + p.yxx) * p.zyx);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+fn hash13_quad(ix: vec4<f32>, iy: vec4<f32>, iz: f32) -> vec4<f32> {
+    var px = fract(ix * 0.1031);
+    var py = fract(iy * 0.1031);
+    var pz = vec4<f32>(fract(iz * 0.1031));
+    let d = px * (pz + 31.32) + py * (py + 31.32) + pz * (px + 31.32);
+    px += d;
+    py += d;
+    pz += d;
+    return fract((px + py) * pz);
 }
 fn vnoise(p: vec3<f32>) -> f32 {
     let i = floor(p);
     var f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    let a = mix(hash13(i), hash13(i + vec3<f32>(1.0, 0.0, 0.0)), f.x);
-    let b = mix(hash13(i + vec3<f32>(0.0, 1.0, 0.0)), hash13(i + vec3<f32>(1.0, 1.0, 0.0)), f.x);
-    let c = mix(hash13(i + vec3<f32>(0.0, 0.0, 1.0)), hash13(i + vec3<f32>(1.0, 0.0, 1.0)), f.x);
-    let d = mix(hash13(i + vec3<f32>(0.0, 1.0, 1.0)), hash13(i + vec3<f32>(1.0, 1.0, 1.0)), f.x);
-    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+    let ix = vec4<f32>(i.x, i.x + 1.0, i.x, i.x + 1.0);
+    let iy = vec4<f32>(i.y, i.y, i.y + 1.0, i.y + 1.0);
+    let q = mix(hash13_quad(ix, iy, i.z), hash13_quad(ix, iy, i.z + 1.0), f.z);
+    return mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y);
 }
 fn fbm3(p_in: vec3<f32>) -> f32 {
     var p = p_in;
@@ -261,7 +270,20 @@ fn fbm3(p_in: vec3<f32>) -> f32 {
         p = p * 2.03 + vec3<f32>(11.7, 3.1, 7.9);
         a *= 0.5;
     }
-    return s / 0.9375;
+    return s * (1.0 / 0.9375);
+}
+fn fbm3_3(p_in: vec3<f32>) -> f32 {
+    var p = p_in;
+    var s = 0.5 * vnoise(p);
+    p = p * 2.03 + vec3<f32>(11.7, 3.1, 7.9);
+    s += 0.25 * vnoise(p);
+    p = p * 2.03 + vec3<f32>(11.7, 3.1, 7.9);
+    s += 0.125 * vnoise(p);
+    return s * (1.0 / 0.875);
+}
+fn fbm3_2(p_in: vec3<f32>) -> f32 {
+    let s = 0.5 * vnoise(p_in) + 0.25 * vnoise(p_in * 2.03 + vec3<f32>(11.7, 3.1, 7.9));
+    return s * (1.0 / 0.75);
 }
 fn worley(p: vec3<f32>, cell: ptr<function, vec3<f32>>) -> f32 {
     let i = floor(p);
@@ -282,24 +304,35 @@ fn worley(p: vec3<f32>, cell: ptr<function, vec3<f32>>) -> f32 {
 }
 fn tissue_color(base: vec3<f32>, p: vec3<f32>, is_cap: bool) -> vec3<f32> {
     if (!FEAT_DETAIL || su.u_detail_on == 0) { return base; }
-    let mottle = su.u_detail.x;
-    let scale = su.u_detail.y;
-    let density = su.u_detail.z;
-    let fiber = i32(su.u_detail.w + 0.5);
-    // fibre axis: 1 x, 2 y, 3 z, 4 circumferential around the x axis (vessel media, sphincters)
-    var axis: vec3<f32>;
-    if (fiber == 1) {
-        axis = vec3<f32>(1.0, 0.0, 0.0);
-    } else if (fiber == 2) {
-        axis = vec3<f32>(0.0, 1.0, 0.0);
-    } else if (fiber == 3) {
-        axis = vec3<f32>(0.0, 0.0, 1.0);
-    } else {
-        axis = normalize(vec3<f32>(0.0, -p.z, p.y) + vec3<f32>(1e-5));
+    // Cache u_detail once (avoids 16 per-word storage loads in the resolve shader).
+    let det = su.u_detail;
+    let mottle = det.x;
+    let scale = det.y;
+    let density = det.z;
+    let fiber = i32(det.w + 0.5);
+    // Early-out when mottling, fibres and cap cells are all inactive (e.g. smooth gross organs like whole_heart).
+    if (mottle == 0.0 && fiber <= 0 && (!is_cap || scale <= 0.0)) { return base; }
+    var c = base;
+    var n = 0.5;
+    if (mottle != 0.0 || fiber > 0) {
+        n = fbm3_2(p * max(scale * 0.22, 3.0));
     }
-    let n = fbm3(p * max(scale * 0.22, 3.0));
-    let broad = fbm3(p * 7.0 + 3.1);                       // blotches the size of a lobule, not of a cell
-    var c = base * (1.0 + mottle * (n - 0.5) * 1.9 + mottle * (broad - 0.5) * 1.5);
+    if (mottle != 0.0) {
+        let broad = vnoise(p * 7.0 + 3.1);                       // blotches the size of a lobule
+        c = base * (1.0 + mottle * ((n - 0.5) * 1.9 + (broad - 0.5) * 1.5));
+    }
+    var axis = vec3<f32>(0.0);
+    if (fiber > 0 || (is_cap && scale > 0.0)) {
+        if (fiber == 1) {
+            axis = vec3<f32>(1.0, 0.0, 0.0);
+        } else if (fiber == 2) {
+            axis = vec3<f32>(0.0, 1.0, 0.0);
+        } else if (fiber == 3) {
+            axis = vec3<f32>(0.0, 0.0, 1.0);
+        } else {
+            axis = normalize(vec3<f32>(0.0, -p.z, p.y) + vec3<f32>(1e-5));
+        }
+    }
     if (fiber > 0) {
         var along: f32;
         if (fiber == 4) { along = atan2(p.z, p.y) * length(p.yz); } else { along = dot(p, axis); }
@@ -325,16 +358,35 @@ fn sh_irradiance(n: vec3<f32>) -> vec3<f32> {
         + su.u_sh[7].xyz * (n.x * n.z) + su.u_sh[8].xyz * (n.x * n.x - n.y * n.y), vec3<f32>(0.0));
 }
 
+// Fast minimax acos / atan2 for 256x128 prefiltered specular env lookup (<0.004 texel max error).
+fn fast_acos(x: f32) -> f32 {
+    let ax = abs(x);
+    let r = (((-0.0187293 * ax + 0.0742610) * ax - 0.2121144) * ax + 1.5707288) * sqrt(max(1.0 - ax, 0.0));
+    return select(r, PI - r, x < 0.0);
+}
+fn fast_atan2(y: f32, x: f32) -> f32 {
+    let ax = abs(x);
+    let ay = abs(y);
+    let t = min(ax, ay) / max(max(ax, ay), 1e-12);
+    let t2 = t * t;
+    var r = t * (0.9992150 + t2 * (-0.3211819 + t2 * (0.1462766 - 0.0389929 * t2)));
+    r = select(r, 1.57079633 - r, ay > ax);
+    r = select(r, PI - r, x < 0.0);
+    return select(r, -r, y < 0.0);
+}
 fn dir_uv(d: vec3<f32>) -> vec2<f32> {
-    return vec2<f32>(0.5 + atan2(d.x, -d.z) / (2.0 * PI), acos(clamp(d.y, -1.0, 1.0)) / PI);
+    return vec2<f32>(0.5 + fast_atan2(d.x, -d.z) * (1.0 / (2.0 * PI)), fast_acos(clamp(d.y, -1.0, 1.0)) * (1.0 / PI));
 }
 fn env_spec(r_cam: vec3<f32>, rough: f32) -> vec3<f32> {
-    let l = clamp(rough, 0.0, 1.0) * (su.u_spec_layers - 1.0);
+    let max_l = su.u_spec_layers - 1.0;
+    let l = clamp(rough, 0.0, 1.0) * max_l;
     let l0 = floor(l);
+    let fl = l - l0;
     let uv = dir_uv(r_cam);
     let a = textureSampleLevel(t_spec, samp_env, uv, i32(l0), 0.0).rgb;
-    let b = textureSampleLevel(t_spec, samp_env, uv, i32(min(l0 + 1.0, su.u_spec_layers - 1.0)), 0.0).rgb;
-    return mix(a, b, l - l0);
+    if (fl < 1e-4 || l0 >= max_l) { return a; }
+    let b = textureSampleLevel(t_spec, samp_env, uv, i32(min(l0 + 1.0, max_l)), 0.0).rgb;
+    return mix(a, b, fl);
 }
 fn env_brdf(r: f32, NoV: f32) -> vec2<f32> {
     let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
@@ -365,7 +417,9 @@ fn V_smith(NoV: f32, NoL: f32, a: f32) -> f32 {
     return 0.5 / max(gv + gl, 1e-5);
 }
 fn F_schlick(f0: vec3<f32>, VoH: f32) -> vec3<f32> {
-    return f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+    let f1 = 1.0 - VoH;
+    let f2 = f1 * f1;
+    return f0 + (1.0 - f0) * (f2 * f2 * f1);
 }
 
 fn view_vector(P: vec3<f32>) -> vec3<f32> {
@@ -382,26 +436,31 @@ fn surface(s_in: SurfaceIn) -> Surface {
         let f = item_row(s_in.item, 1);
         if (f.w > 0.5) { base = f.rgb; flat_on = true; }
     }
-    if (flat_on) {
-    } else if (FEAT_STRIPE && su.u_stripe == 1) {
-        let x = s_in.fib / su.u_stripe_p.x;
-        let fw = (abs(s_in.fib_dx) + abs(s_in.fib_dy)) / su.u_stripe_p.x;      // fwidth(x)
-        let thr = su.u_stripe_p.y / max(1.0 - su.u_shorten * su.u_weight, 0.2);
-        let ab = abs(fract(x) - 0.5);
-        let e = max(su.u_stripe_p.z, fw * 0.75);
-        var f = smoothstep(thr - e, thr + e, ab);
-        let avg = clamp(1.0 - 2.0 * thr, 0.0, 1.0);
-        f = mix(f, avg, smoothstep(0.22, 0.55, fw));
-        base = mix(su.u_stripe_a, su.u_stripe_b, f * su.u_stripe_p.w);
-    } else if (su.u_stripe == 2) {
-        base = su.u_stripe_a;
-    } else if (su.u_use_vcol == 1) {
-        base *= s_in.col.rgb;
-    }
-    if (FEAT_MOTTLE && su.u_mottle == 1 && !flat_on) {
-        let n = fbm(s_in.opos * su.u_mottle_p.x, i32(su.u_mottle_p.w));
-        let f = smoothstep(su.u_mottle_p.y, su.u_mottle_p.z, n);
-        base = mix(su.u_mottle_a, su.u_mottle_b, f);
+    if (!flat_on) {
+        let stripe = su.u_stripe;
+        if (FEAT_STRIPE && stripe == 1) {
+            let sp = su.u_stripe_p;
+            let inv_p = 1.0 / sp.x;
+            let x = s_in.fib * inv_p;
+            let fw = (abs(s_in.fib_dx) + abs(s_in.fib_dy)) * inv_p;
+            let thr = sp.y / max(1.0 - su.u_shorten * su.u_weight, 0.2);
+            let ab = abs(fract(x) - 0.5);
+            let e = max(sp.z, fw * 0.75);
+            var f = smoothstep(thr - e, thr + e, ab);
+            let avg = clamp(1.0 - 2.0 * thr, 0.0, 1.0);
+            f = mix(f, avg, smoothstep(0.22, 0.55, fw));
+            base = mix(su.u_stripe_a, su.u_stripe_b, f * sp.w);
+        } else if (stripe == 2) {
+            base = su.u_stripe_a;
+        } else if (su.u_use_vcol == 1) {
+            base *= s_in.col.rgb;
+        }
+        if (FEAT_MOTTLE && su.u_mottle == 1) {
+            let mp = su.u_mottle_p;
+            let n = fbm(s_in.opos * mp.x, i32(mp.w));
+            let f = smoothstep(mp.y, mp.z, n);
+            base = mix(su.u_mottle_a, su.u_mottle_b, f);
+        }
     }
     var alpha = su.u_alpha;
     if (FEAT_TEX && su.u_has_tex == 1) {
@@ -410,38 +469,53 @@ fn surface(s_in: SurfaceIn) -> Surface {
         alpha *= t.a;
     }
     base = tissue_color(base, s_in.opos, false);
-    s.albedo = base * (1.0 - su.u_metal);
-    s.f0 = mix(vec3<f32>(su.u_f0), base, su.u_metal);
+    let metal = su.u_metal;
+    s.albedo = base * (1.0 - metal);
+    s.f0 = mix(vec3<f32>(su.u_f0), base, metal);
     s.alpha = alpha;
     s.rough = clamp(su.u_rough, 0.04, 1.0);
-    s.metal = su.u_metal;
+    s.metal = metal;
     return s;
 }
 
-// One light.  `L` is the direction toward the light, `E` its radiance, `size` its equal-area radius.
-fn light_contrib(L: vec3<f32>, E: vec3<f32>, size: f32, s: Surface, N: vec3<f32>, V: vec3<f32>, NoV: f32,
-                 occl: f32) -> vec3<f32> {
+// Fast per-light evaluation with albedo/roughness/wrap/occlusion invariants hoisted out of the 3-light sum
+// and Hammon's height-correlated Smith-GGX visibility approximation (eliminates 4 sqrt calls per pixel).
+fn light_contrib_fast(L: vec3<f32>, E: vec3<f32>, size: f32, f0: vec3<f32>, N: vec3<f32>, V: vec3<f32>, NoV: f32,
+                      albedo_inv_pi: vec3<f32>, tint: vec3<f32>, wrap: f32, inv_wrap: f32,
+                      a: f32, a2: f32) -> vec3<f32> {
     let NoL = dot(N, L);
-    let lam = max(NoL, 0.0);
-    let w = su.u_wrap;
-    let wr = max((NoL + w) / (1.0 + w), 0.0);
+    let wr = (NoL + wrap) * inv_wrap;
     if (wr <= 0.0) { return vec3<f32>(0.0); }
-    let sh = shadow_off();
-    // subsurface-style wrap: the light that wraps past the terminator is tinted by the tissue colour
-    let tint = sqrt(clamp(s.albedo / max(max(s.albedo.r, max(s.albedo.g, s.albedo.b)), 1e-3), vec3<f32>(0.0),
-                          vec3<f32>(1.0)));
-    let diff = s.albedo / PI * (lam * sh + (wr - lam) * tint * mix(sh, 1.0, 0.5));
+    let lam = max(NoL, 0.0);
+    let diff = albedo_inv_pi * (lam + (wr - lam) * tint);
     var spec = vec3<f32>(0.0);
     if (lam > 0.0) {
         let H = normalize(L + V);
         let NoH = max(dot(N, H), 0.0);
         let VoH = max(dot(V, H), 0.0);
-        let a = s.rough * s.rough;
-        let a2 = clamp(a + size * 0.5, 0.0, 1.0);        // area-light widening (Karis)
-        let norm = (a / a2) * (a / a2);
-        spec = D_ggx(NoH, a2) * norm * V_smith(NoV, lam, a) * F_schlick(s.f0, VoH) * lam * sh;
+        let aw = min(a + size * 0.5, 1.0);
+        let aw2 = aw * aw;
+        let d = NoH * NoH * (aw2 - 1.0) + 1.0;
+        // Exact algebraic cancellation: D_ggx(NoH, aw) * (a/aw)^2 = a^2 / (PI * d^2)
+        let D_norm = a2 / (PI * d * d);
+        let vis = 0.5 / max(mix(2.0 * lam * NoV, lam + NoV, a), 1e-5);
+        spec = (D_norm * vis * lam) * F_schlick(f0, VoH);
     }
-    return (diff + spec) * E * occl;
+    return (diff + spec) * E;
+}
+
+// One light.  `L` is the direction toward the light, `E` its radiance, `size` its equal-area radius.
+fn light_contrib(L: vec3<f32>, E: vec3<f32>, size: f32, s: Surface, N: vec3<f32>, V: vec3<f32>, NoV: f32,
+                 occl: f32) -> vec3<f32> {
+    let wrap = su.u_wrap;
+    var tint = vec3<f32>(0.0);
+    if (wrap > 0.0) {
+        tint = sqrt(clamp(s.albedo / max(max(s.albedo.r, max(s.albedo.g, s.albedo.b)), 1e-3),
+                          vec3<f32>(0.0), vec3<f32>(1.0)));
+    }
+    let a = s.rough * s.rough;
+    return light_contrib_fast(L, E, size, s.f0, N, V, NoV, s.albedo * (1.0 / PI), tint, wrap, 1.0 / (1.0 + wrap),
+                              a, a * a) * occl;
 }
 
 fn shade_opaque(s_in: SurfaceIn, s: Surface, N: vec3<f32>, V: vec3<f32>) -> vec3<f32> {
@@ -454,30 +528,50 @@ fn shade_opaque(s_in: SurfaceIn, s: Surface, N: vec3<f32>, V: vec3<f32>) -> vec3
         gi = aog.rgb;
     }
     let occl = mix(1.0, ao, su.u_ao_direct);
-    var col = vec3<f32>(0.0);
-    col += light_contrib(su.u_ldir0, su.u_lrad0, su.u_lsize0, s, N, V, NoV, occl);
-    col += light_contrib(su.u_ldir1, su.u_lrad1, su.u_lsize1, s, N, V, NoV, occl);
-    col += light_contrib(su.u_ldir2, su.u_lrad2, su.u_lsize2, s, N, V, NoV, occl);
+    let albedo_inv_pi = s.albedo * (1.0 / PI);
+    let wrap = su.u_wrap;
+    let inv_wrap = 1.0 / (1.0 + wrap);
+    var tint = vec3<f32>(0.0);
+    if (wrap > 0.0) {
+        tint = sqrt(clamp(s.albedo / max(max(s.albedo.r, max(s.albedo.g, s.albedo.b)), 1e-3),
+                          vec3<f32>(0.0), vec3<f32>(1.0)));
+    }
+    let a = s.rough * s.rough;
+    let a2 = a * a;
+    var direct = light_contrib_fast(su.u_ldir0, su.u_lrad0, su.u_lsize0, s.f0, N, V, NoV, albedo_inv_pi, tint, wrap, inv_wrap, a, a2);
+    direct += light_contrib_fast(su.u_ldir1, su.u_lrad1, su.u_lsize1, s.f0, N, V, NoV, albedo_inv_pi, tint, wrap, inv_wrap, a, a2);
+    direct += light_contrib_fast(su.u_ldir2, su.u_lrad2, su.u_lsize2, s.f0, N, V, NoV, albedo_inv_pi, tint, wrap, inv_wrap, a, a2);
+    var col = direct * occl;
     let vm = mat3x3<f32>(su.u_view[0].xyz, su.u_view[1].xyz, su.u_view[2].xyz);   // mat3(u_view)
     let Nc = vm * N;
-    let Vc = vm * V;
-    let Rc = reflect(-Vc, Nc);
-    let ab = env_brdf(s.rough, NoV);
-    let amb_d = s.albedo * sh_irradiance(Nc) / PI * su.u_env_diffuse;
-    let amb_s = env_spec(Rc, s.rough) * (s.f0 * ab.x + ab.y) * su.u_env_spec;
-    col += amb_d * multibounce(ao, s.albedo) + amb_s * ao;
+    let amb_d = albedo_inv_pi * sh_irradiance(Nc) * su.u_env_diffuse;
+    col += amb_d * multibounce(ao, s.albedo);
+    if (su.u_env_spec > 0.0) {
+        let Vc = vm * V;
+        let Rc = reflect(-Vc, Nc);
+        let ab = env_brdf(s.rough, NoV);
+        col += env_spec(Rc, s.rough) * (s.f0 * ab.x + ab.y) * (su.u_env_spec * ao);
+    }
     col += s.albedo * gi * su.u_bounce;
     return col;
 }
 
 fn highlight_mix(col: vec3<f32>, NoV: f32, amount: f32, hcol: vec3<f32>) -> vec3<f32> {
-    let fr = pow(1.0 - NoV, 2.0);
+    if (amount <= 0.0) { return col; }
+    let omt = 1.0 - NoV;
+    let fr = omt * omt;
     return mix(col, col * 0.7 + hcol * (0.10 + 0.55 * fr), amount);
 }
 
 fn item_highlight(item: i32, col: vec3<f32>, NoV: f32) -> vec3<f32> {
-    if (su.u_batched == 1) { return highlight_mix(col, NoV, item_row(item, 0).z, item_row(item, 2).rgb); }
-    return highlight_mix(col, NoV, su.u_highlight, su.u_highlight_col);
+    if (su.u_batched == 1) {
+        let amount = item_row(item, 0).z;
+        if (amount <= 0.0) { return col; }
+        return highlight_mix(col, NoV, amount, item_row(item, 2).rgb);
+    }
+    let amount = su.u_highlight;
+    if (amount <= 0.0) { return col; }
+    return highlight_mix(col, NoV, amount, su.u_highlight_col);
 }
 
 // MAIN_FS main(): clip test, surface, alpha test, shade, emission, glow, highlight.  `kill` is the GLSL discard.
@@ -495,7 +589,9 @@ fn shade_main_ex(s_in: SurfaceIn) -> ShadeOut {
     if (s_in.front_facing == (su.u_flip == 1)) { N = -N; }
     var col = shade_opaque(s_in, s, N, V);
     col += su.u_emis;
-    col += s_in.glow * (s.albedo * 1.6 + vec3<f32>(0.30, 0.30, 0.26));     // a conduction impulse, a secretion
+    if (s_in.glow != 0.0) {
+        col += s_in.glow * (s.albedo * 1.6 + vec3<f32>(0.30, 0.30, 0.26));     // a conduction impulse, a secretion
+    }
     col = item_highlight(s_in.item, col, max(dot(N, V), 1e-4));
     o.color = vec4<f32>(col, 1.0);
     o.kill = false;

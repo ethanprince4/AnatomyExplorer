@@ -157,6 +157,7 @@ def load(path) -> Document:
     roots, parents = scene_topology(gltf)
     buffers = _load_buffers(gltf, binchunk, path.parent)
     acc = _Accessors(gltf, buffers)
+    acc.prefetch_compressed()
 
     materials = [_material(m) for m in gltf.get("materials", [])]
 

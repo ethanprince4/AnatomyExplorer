@@ -1,0 +1,70 @@
+{
+  "windows-x64": {
+    "before": {
+      "version": "4.0.15",
+      "channel": "stable",
+      "release_tag": "v4.0.15"
+    },
+    "prepared": {
+      "status": "ready",
+      "version": "4.1.1",
+      "downloaded": 888052328,
+      "reused": 205025133
+    },
+    "active": {
+      "version": "4.1.1",
+      "channel": "stable",
+      "release_tag": "v4.1.1"
+    },
+    "manifest_sha256": "3873c9dea18aef77f74d91c55d892346109e8e019c19dee7f4702055526feab8",
+    "state": {
+      "current": "4.1.1-3873c9dea18aef77",
+      "previous": "4.0.15-74300d24336b98b4",
+      "trial": false
+    },
+    "up_to_date": true,
+    "running": {
+      "version": "4.1.1",
+      "frozen": true,
+      "title": "Layered Human",
+      "atlas": "SwapchainAtlasViewport",
+      "renderer": "NVIDIA GeForce RTX 4070 - wgpu Vulkan (DiscreteGPU) · wgpu",
+      "frame_ok": true,
+      "updates": true
+    }
+  },
+  "macos-arm64": {
+    "before": {
+      "version": "4.0.15",
+      "channel": "stable",
+      "release_tag": "v4.0.15"
+    },
+    "prepared": {
+      "status": "ready",
+      "version": "4.1.1",
+      "downloaded": 891213271,
+      "reused": 144810458
+    },
+    "active": {
+      "version": "4.1.1",
+      "channel": "stable",
+      "release_tag": "v4.1.1"
+    },
+    "manifest_sha256": "aa08934f375da5986ead8e528a469615b9a42fbbb6cfd03bc72daba74df9cef1",
+    "state": {
+      "current": "4.1.1-aa08934f375da598",
+      "previous": "4.0.15-a0487c40c310122d",
+      "trial": false
+    },
+    "up_to_date": true,
+    "running": {
+      "version": "4.1.1",
+      "frozen": true,
+      "title": "Layered Human",
+      "atlas": "Viewport",
+      "renderer": "Apple M5 · OpenGL 4.1",
+      "frame_ok": true,
+      "updates": true
+    }
+  }
+}

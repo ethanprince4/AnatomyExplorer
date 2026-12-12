@@ -10,33 +10,29 @@ import numpy as np
 
 from .config import FROZEN, cache_candidates
 from .cache_io import format_matches, save_npz
+from .data import LHAI_MAGIC, LHAV_MAGIC
 
 EXCLUDED_SYSTEMS = {"attachments", "regions", "reference", "fascia"}
 STRIDE = 28
-# Source runs notice editable file times; installed runs use the packaged content
-# identity, independent of installer mtimes and source byte lengths.
-STAMP_MTIME = not FROZEN
 SAMPLE_FORMAT = 1
+_identity_lock = threading.Lock()
 
 
 def geometry_stamp(ds):
-    from .dataset_identity import installed_stamp, read_manifest, source_stamp
-    if STAMP_MTIME:
-        return np.array(source_stamp(ds), dtype=np.int64)
-    content_id = getattr(ds, "_dataset_content_id", None)
-    if content_id is None:
-        content_id = read_manifest(ds.dir)["content_id"]
+    """Identity of the derived caches: the content ID of the atlas files plus the loaded structure mapping.
+
+    Installed runs take the content ID from the packaged manifest; source runs hash the same files to the same ID
+    (about 40 ms, once per dataset, off the UI thread), so the shipped caches validate for any copy of the data."""
+    from .dataset_identity import installed_stamp, read_manifest, source_content_id
+    with _identity_lock:
+        content_id = getattr(ds, "_dataset_content_id", None)
+        if content_id is None:
+            content_id = read_manifest(ds.dir)["content_id"] if FROZEN else source_content_id(ds.dir)
+            ds._dataset_content_id = content_id
     return np.array(installed_stamp(ds, content_id), dtype=np.int64)
 
 
-
-def sample_points(ds):
-    """Random surface samples per structure, cached in data/anatomy/samples.npz.
-
-    Returns (points, offsets) where structure `sid` owns points[offsets[sid]:offsets[sid + 1]]."""
-    vpath, ipath = ds.dir / "vertices.bin", ds.dir / "indices.bin"
-    reads, cache = cache_candidates(ds.dir / "samples.npz")
-    stamp = geometry_stamp(ds)
+def _read_samples(ds, reads, stamp):
     for path in reads:
         if not path.exists():
             continue
@@ -53,15 +49,41 @@ def sample_points(ds):
                     return points, offsets
         except (OSError, ValueError, KeyError, EOFError, BadZipFile):
             pass
-    indices = np.memmap(ipath, dtype="<u4", mode="r")
-    verts = np.memmap(vpath, dtype=np.uint8, mode="r").reshape(-1, STRIDE)
-    # findings live past the end of the two files, in memory; sample them from there
-    base_i, base_v = len(indices), len(verts)
+    return None
+
+
+def cached_samples(ds):
+    """The surface samples from a valid samples.npz, or None; nothing is computed."""
+    reads, _cache = cache_candidates(ds.dir / "samples.npz")
+    return _read_samples(ds, reads, geometry_stamp(ds))
+
+
+def sample_points(ds):
+    """Random surface samples per structure, cached in data/anatomy/samples.npz.
+
+    Returns (points, offsets) where structure `sid` owns points[offsets[sid]:offsets[sid + 1]]."""
+    vpath, ipath = ds.dir / "vertices.bin", ds.dir / "indices.bin"
+    reads, cache = cache_candidates(ds.dir / "samples.npz")
+    stamp = geometry_stamp(ds)
+    cached = _read_samples(ds, reads, stamp)
+    if cached is not None:
+        return cached
+    with vpath.open("rb") as vf, ipath.open("rb") as ixf:
+        compressed = vf.read(8) == LHAV_MAGIC or ixf.read(8) == LHAI_MAGIC
     f_idx = f_verts = None
-    if getattr(ds, "findings", None) is not None:
-        vbytes, ibytes = ds.findings.geometry()
-        f_idx = np.frombuffer(ibytes, dtype="<u4")
-        f_verts = np.frombuffer(vbytes, dtype=np.uint8).reshape(-1, STRIDE)
+    if compressed:
+        # Compressed atlas files decode whole; the decoded buffers already end with the findings geometry.
+        vbuf, ibuf = ds._read_geometry()
+        indices, verts = ibuf.view("<u4"), vbuf.reshape(-1, STRIDE)
+    else:
+        indices = np.memmap(ipath, dtype="<u4", mode="r")
+        verts = np.memmap(vpath, dtype=np.uint8, mode="r").reshape(-1, STRIDE)
+        # findings live past the end of the two raw files, in memory; sample them from there
+        if getattr(ds, "findings", None) is not None:
+            vbytes, ibytes = ds.findings.geometry()
+            f_idx = np.frombuffer(ibytes, dtype="<u4")
+            f_verts = np.frombuffer(vbytes, dtype=np.uint8).reshape(-1, STRIDE)
+    base_i, base_v = len(indices), len(verts)
     rng = np.random.default_rng(0)
     chunks, offsets = [], [0]
     for s in ds.structures:
@@ -94,15 +116,20 @@ class RelationsIndex:
         self.offsets = None
         self._lock = threading.Lock()
         self._thread = None
+        self._compute = False
         self.failed = False
 
     @property
     def ready(self):
         return self.points is not None
 
-    def start(self, retry=False):
-        """Start once; a completed failure requires an explicit retry."""
+    def start(self, retry=False, cached_only=False):
+        """Start once; a completed failure requires an explicit retry.
+
+        cached_only: take the samples from a valid cache, and otherwise leave them to a later start(). MainWindow
+        loads them during startup but computes them only once the atlas is on screen."""
         with self._lock:
+            self._compute = self._compute or not cached_only
             if self.ready or (self._thread is not None and self._thread.is_alive()):
                 return
             if self.failed and not retry:
@@ -113,7 +140,14 @@ class RelationsIndex:
 
     def _load(self):
         try:
-            points, offsets = sample_points(self.ds)
+            found = cached_samples(self.ds)
+            if found is None:
+                with self._lock:
+                    if not self._compute:
+                        self._thread = None     # nothing cached: the next start() computes them
+                        return
+                found = sample_points(self.ds)
+            points, offsets = found
             self.offsets = offsets
             self.points = points  # publish readiness only after its companion data
         except Exception:  # this optional study aid must not escape its worker

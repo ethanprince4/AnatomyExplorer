@@ -30,6 +30,14 @@ _SIDES = np.array([[s if a == k else 0.0 for k in range(3)] + [-1.0] for a in ra
 _CORNERS = np.array([[i & 1, (i >> 1) & 1, (i >> 2) & 1] for i in range(8)], dtype=bool)
 
 
+def _coordinates(vb, nv):
+    """x, y and z of every vertex as three strided 1-D views of the vertex bytes.
+
+    Boxes are reduced one coordinate at a time: numpy holds the GIL through a whole 2-D reduceat (tens of
+    milliseconds on the atlas), and these builds run on a thread beside the GUI thread."""
+    return [np.ndarray((nv,), dtype="<f4", buffer=vb, offset=4 * k, strides=(VERTEX_STRIDE,)) for k in range(3)]
+
+
 class DrawRanges:
     def __init__(self):
         self.n = 0
@@ -112,11 +120,13 @@ class DrawRanges:
         # boxes from the positions that are drawn (the blocks tile the vertex buffer in v_lo order)
         blocks = np.flatnonzero(has_v)
         blocks = blocks[np.argsort(v_lo[blocks], kind="stable")]
-        pos = np.ndarray((nv, 3), dtype="<f4", buffer=vb, offset=0, strides=(VERTEX_STRIDE, 4))
+        # one coordinate at a time (_coordinates)
+        cuts = v_lo[blocks]
         self.box_min = np.zeros((n, 3))
         self.box_max = np.zeros((n, 3))
-        self.box_min[blocks] = np.minimum.reduceat(pos, v_lo[blocks], axis=0)
-        self.box_max[blocks] = np.maximum.reduceat(pos, v_lo[blocks], axis=0)
+        for k, coord in enumerate(_coordinates(vb, nv)):
+            self.box_min[blocks, k] = np.minimum.reduceat(coord, cuts)
+            self.box_max[blocks, k] = np.maximum.reduceat(coord, cuts)
         self._finish_boxes(has_v)
         return self
 
@@ -341,16 +351,18 @@ class Chunks:
             return None
         self = cls()
         self.n, self.first, self.end, self.count, self.struct = len(first), first, end, end - first, owner
-        pos = np.ndarray((nv, 3), dtype="<f4", buffer=vb, offset=0, strides=(VERTEX_STRIDE, 4))
+        coords = _coordinates(vb, nv)
         lo = np.empty((self.n, 3), dtype=np.float32)
         hi = np.empty((self.n, 3), dtype=np.float32)
         a = 0
         while a < self.n:                                        # a block of whole pieces at a time
             b = max(int(np.searchsorted(end, first[a] + CHUNK_BLOCK, side="right")), a + 1)
-            p = pos[idx[first[a]:end[b - 1]]]
+            used = idx[first[a]:end[b - 1]]
             cuts = first[a:b] - first[a]
-            lo[a:b] = np.minimum.reduceat(p, cuts, axis=0)
-            hi[a:b] = np.maximum.reduceat(p, cuts, axis=0)
+            for k, coord in enumerate(coords):                   # one coordinate at a time (_coordinates)
+                p = coord[used]
+                lo[a:b, k] = np.minimum.reduceat(p, cuts)
+                hi[a:b, k] = np.maximum.reduceat(p, cuts)
             a = b
         ok = np.isfinite(lo).all(axis=1) & np.isfinite(hi).all(axis=1)
         self.box_ok = ok

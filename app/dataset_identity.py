@@ -133,21 +133,18 @@ def installed_stamp(ds, content_id):
     return [STAMP_SCHEMA, *_words(content_id), *_words(semantic)]
 
 
-def source_stamp(ds):
-    paths = [ds.dir / "vertices.bin", ds.dir / "indices.bin", ds.dir / "anatomy.json"]
-    if getattr(ds, "findings", None) is not None:
-        paths.extend([ds.findings.path / "findings.npz", ds.findings.path / "findings.json"])
-    stamp = [STAMP_SCHEMA, -1]
-    for path in paths:
-        if path.name.endswith(".json") and not path.exists():
-            # Small programmatic/test datasets do not necessarily use sidecars.
-            stamp.extend((0, 0))
-        else:
-            info = path.stat()
-            stamp.extend((info.st_size, info.st_mtime_ns))
-    mapping = [(s["id"], s["i_start"], s["i_count"], s["system"]) for s in ds.structures]
-    stamp.extend(_words(hashlib.sha256(_canonical(mapping)).hexdigest()))
-    return stamp
+def source_content_id(data_dir):
+    """The content ID build_manifest gives these files, hashed from the files themselves (not their times), so a
+    source run, and any copy of the data, accepts the caches packaging built for the same bytes.
+
+    Inputs a small programmatic dataset does not have (the JSON sidecar, findings) count as absent."""
+    data_dir = Path(data_dir)
+    files = {}
+    for key in FILES:
+        folder, name = key.split("/")
+        path = data_dir / name if folder == "anatomy" else data_dir.parent / folder / name
+        files[key] = {"size": path.stat().st_size, "sha256": file_hash(path)} if path.is_file() else None
+    return _content_id(files)
 
 
 def validate_staged(data_dir, stage_dir):

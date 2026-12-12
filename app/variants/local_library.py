@@ -181,7 +181,7 @@ class SingleFileLibrary(LocalLibrary):
         try:
             with np.load(descriptor.path,allow_pickle=False) as archive:
                 parts=json.loads(archive['meta'].tobytes().decode('utf-8'))['parts']
-                if not parts or any(f'p{i}' not in archive.files for i in range(len(parts))):raise ValueError('its part list does not match its data')
+                if not parts or any(f'p{i}' not in archive.files and f'z{i}' not in archive.files for i in range(len(parts))):raise ValueError('its part list does not match its data')
         except (OSError,ValueError,KeyError,TypeError,BadZipFile) as exc:
             raise ValueError(f'{descriptor.path.name} is not a 3D model file this program can open ({exc}).') from exc
         return descriptor
