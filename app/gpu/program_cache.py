@@ -45,7 +45,9 @@ def _snapshot(value, generation):
     if isinstance(value, Program):
         if value.generation is not generation:
             raise ValueError("program belongs to a different device/cache generation")
-        return ("program", value.key, value), value.value
+        # Identity already pins the entire dependency, including its descriptor. Embedding
+        # its key again would recursively rehash the layout and shader on every lookup.
+        return ("program", value), value.value
     if isinstance(value, dict):
         if not all(isinstance(k, str) for k in value):
             raise TypeError("descriptor keys must be strings")
@@ -100,27 +102,30 @@ class ProgramCache:
                     self._counts["hits"] += 1
                     return found
                 pending_key = (self._epoch, key)
-                pending = self._pending.get(pending_key)
-                if pending is not None:
+                if pending_key in self._pending:
+                    # Only a second caller needs a Future. The creator picks it up under
+                    # this same lock when it publishes the result or exception.
+                    pending = self._pending[pending_key]
+                    if pending is None:
+                        pending = self._pending[pending_key] = Future()
                     self._counts["waits"] += 1
-                    creator = False
                     break
                 if len(self._pending) < self.max_entries:
-                    pending = self._pending[pending_key] = Future()
+                    pending = self._pending[pending_key] = None
                     self._counts["misses"] += 1
-                    creator = True
                     break
                 self._condition.wait()  # releases lock; hits need not wait for compiles
-        if not creator:
+        if pending is not None:
             return pending.result()
 
         try:
             result = self._compile(kind, key, native)
         except BaseException as exc:
             with self._condition:
-                self._pending.pop(pending_key)
+                pending = self._pending.pop(pending_key)
                 self._condition.notify_all()
-            pending.set_exception(exc)
+            if pending is not None:
+                pending.set_exception(exc)
             raise
         with self._condition:
             if pending_key[0] == self._epoch:
@@ -128,9 +133,10 @@ class ProgramCache:
                 while len(self._entries) > self.max_entries:
                     self._entries.popitem(last=False)
                     self._counts["evictions"] += 1
-            self._pending.pop(pending_key)
+            pending = self._pending.pop(pending_key)
             self._condition.notify_all()
-        pending.set_result(result)
+        if pending is not None:
+            pending.set_result(result)
         return result
 
     def _compile(self, kind, key, native):

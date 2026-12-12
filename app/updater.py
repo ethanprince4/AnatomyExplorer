@@ -7,14 +7,17 @@ Installation files and study data are never changed.
 """
 import contextlib
 import hashlib
+import io
 import json
 import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.request
 import uuid
 import zlib
@@ -51,6 +54,18 @@ MAX_CHANNEL = 32 * 1024
 MAX_CATALOG = 512 * 1024
 MAX_STAGE_ENTRIES = 200000
 MAX_STAGE_PRUNE = 4096
+MAX_STATE = 64 * 1024
+MAX_VERSION = 128
+MAX_EMBEDDED_CHANNEL = 4096
+MAX_FILES = 50000
+MAX_PACKS = 1000
+MAX_PACKED_CHUNK = CHUNK_SIZE + 65536
+# At most one partial chunk per file plus MAX_TOTAL / CHUNK_SIZE full
+# chunks. Allow the existing gzip overhead budget for every one of them.
+MAX_TRANSFER = MAX_TOTAL + (MAX_FILES + MAX_TOTAL // CHUNK_SIZE) * (MAX_PACKED_CHUNK - CHUNK_SIZE)
+_INVALID_PATH = re.compile(r'[\x00-\x1f\ud800-\udfff\\:<>"|?*]')
+_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)", re.I | re.ASCII)
+_MUTABLE = {"user", "logs", "updates", "model-library", "__pycache__"}
 
 
 class UpdateError(Exception):
@@ -70,7 +85,7 @@ def file_sha(path):
 
 
 def version_tuple(value):
-    if not isinstance(value, str) or not VERSION_RE.fullmatch(value):
+    if not isinstance(value, str) or len(value) > MAX_VERSION or not VERSION_RE.fullmatch(value):
         raise UpdateError("Unsupported release version")
     return tuple(map(int, value.split(".")))
 
@@ -80,7 +95,7 @@ def release_version(tag, channel="stable"):
         raise UpdateError("Unsupported update channel or release tag")
     if channel == "experimental":
         match = PREVIEW_TAG_RE.fullmatch(tag)
-        if not match or match[2] != match[3]:
+        if not match or match[2] != match[3] or len(tag) > MAX_VERSION:
             raise UpdateError("Unsupported experimental release tag")
         return f"{match[1]}.90.{match[2]}"
     version = tag[1:] if tag.startswith("v") else tag
@@ -94,14 +109,14 @@ def manifest_channel(manifest):
 
 
 def safe_path(value, platform="windows-x64"):
-    if not isinstance(value, str) or len(value) > 220 or "\\" in value:
+    if not isinstance(value, str) or len(value) > 220 or _INVALID_PATH.search(value):
         raise UpdateError("Invalid update path")
     parts = value.split("/")
-    reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(10)), *(f"LPT{i}" for i in range(10))}
-    if any(not p or p in {".", ".."} or p[-1] in " ." or
-           any(c in p for c in ':<>"|?*') or any(ord(c) < 32 for c in p) or
-           p.split(".")[0].upper() in reserved for p in parts):
-        raise UpdateError("Unsafe update path")
+    for part in parts:
+        if not part or part[-1] in " ." or _DEVICE.match(part):
+            raise UpdateError("Unsafe update path")
+        if part.casefold() in _MUTABLE:
+            raise UpdateError("Personal or mutable files must not be shipped")
     if platform == "macos-arm64":
         if parts[0] != "Contents" or len(parts) < 2:
             raise UpdateError("Update attempted to write outside the app bundle")
@@ -109,14 +124,12 @@ def safe_path(value, platform="windows-x64"):
         raise UpdateError("Update attempted to write outside the application")
     if platform != "macos-arm64" and parts[0] != "_internal" and len(parts) != 1:
         raise UpdateError("Invalid application file")
-    if any(p.casefold() in {"user", "logs", "updates", "model-library", "__pycache__"} for p in parts):
-        raise UpdateError("Personal or mutable files must not be shipped")
     return value
 
 
 def validate_manifest(data):
     if (not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] != 1 or
-            data.get("platform") not in {"windows-x64", "macos-arm64"} or
+            data.get("platform") not in ("windows-x64", "macos-arm64") or
             type(data.get("launcher")) is not int or data["launcher"] != 1):
         raise UpdateError("This update needs a newer installer")
     version_tuple(data.get("version"))
@@ -130,72 +143,150 @@ def validate_manifest(data):
     elif version_tuple(data["version"])[1] == 90:
         raise UpdateError("Preview metadata is required for experimental versions")
     files, blobs, packs = data.get("files"), data.get("blobs"), data.get("packs")
-    if not isinstance(files, list) or not 1 <= len(files) <= 50000 or not isinstance(blobs, dict) or not isinstance(packs, dict):
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES or not isinstance(blobs, dict) or not isinstance(packs, dict):
         raise UpdateError("Invalid update manifest")
-    if len(blobs) > 100000 or len(packs) > 1000:
+    if len(blobs) > 100000 or len(packs) > MAX_PACKS:
         raise UpdateError("Update manifest is too large")
     for name, size in packs.items():
-        if not PACK_RE.fullmatch(name) or type(size) is not int or not 0 < size <= PACK_SIZE + CHUNK_SIZE:
+        if not isinstance(name, str) or not PACK_RE.fullmatch(name) or type(size) is not int or not 0 < size <= PACK_SIZE + CHUNK_SIZE:
             raise UpdateError("Invalid update pack")
     for digest, b in blobs.items():
-        if not HASH_RE.fullmatch(digest) or not isinstance(b, dict):
+        if not isinstance(digest, str) or not HASH_RE.fullmatch(digest) or not isinstance(b, dict):
             raise UpdateError("Invalid chunk digest")
-        if b.get("pack") not in packs or any(type(b.get(k)) is not int for k in ("offset", "size", "raw_size")):
+        if not isinstance(b.get("pack"), str) or b["pack"] not in packs or any(type(b.get(k)) is not int for k in ("offset", "size", "raw_size")):
             raise UpdateError("Invalid chunk location")
-        if not 0 < b["raw_size"] <= CHUNK_SIZE or not 0 < b["size"] <= CHUNK_SIZE + 65536 or b["offset"] < 0 or b["offset"] + b["size"] > packs[b["pack"]]:
+        if not 0 < b["raw_size"] <= CHUNK_SIZE or not 0 < b["size"] <= MAX_PACKED_CHUNK or b["offset"] < 0 or b["offset"] + b["size"] > packs[b["pack"]]:
             raise UpdateError("Invalid chunk bounds")
-    names, total = set(), 0
+    # Track each parent once. Bound the implied directory tree as well as the
+    # leaves, before creating any directories or allocating a stage inventory.
+    mac = data["platform"] == "macos-arm64"
+    names, directories = set(), set()
+
+    def add_path(value):
+        name = safe_path(value, data["platform"]).casefold()
+        if mac:
+            name = unicodedata.normalize("NFC", name)
+        if name in names or name in directories:
+            raise UpdateError("Invalid or duplicate update file")
+        names.add(name)
+        parent = posixpath.dirname(name)
+        while parent and parent not in directories:
+            if parent in names:
+                raise UpdateError("Conflicting file paths")
+            directories.add(parent)
+            parent = posixpath.dirname(parent)
+        if len(names) + len(directories) + 2 + int(mac) > MAX_STAGE_ENTRIES:
+            raise UpdateError("Update inventory exceeds its entry limit")
+
+    total = packed_total = 0
     for entry in files:
         if not isinstance(entry, dict):
             raise UpdateError("Invalid file entry")
-        name = safe_path(entry.get("path"), data["platform"])
-        if name.casefold() in names or type(entry.get("size")) is not int or entry["size"] < 0 or not isinstance(entry.get("sha256"), str) or not HASH_RE.fullmatch(entry["sha256"]):
-            raise UpdateError("Invalid or duplicate update file")
-        names.add(name.casefold())
+        add_path(entry.get("path"))
+        if type(entry.get("size")) is not int or not 0 <= entry["size"] <= MAX_TOTAL - total or not isinstance(entry.get("sha256"), str) or not HASH_RE.fullmatch(entry["sha256"]):
+            raise UpdateError("Invalid or oversized update file")
         if type(entry.get("mode", 0o644)) is not int or entry.get("mode", 0o644) not in {0o644, 0o755}:
             raise UpdateError("Invalid file permissions")
         chunks = entry.get("chunks")
-        if not isinstance(chunks, list) or any(not isinstance(c, str) or c not in blobs for c in chunks):
-            raise UpdateError("Missing update chunk")
-        if sum(blobs[c]["raw_size"] for c in chunks) != entry["size"] or any(blobs[c]["raw_size"] != CHUNK_SIZE for c in chunks[:-1]):
+        if not isinstance(chunks, list) or len(chunks) != (entry["size"] + CHUNK_SIZE - 1) // CHUNK_SIZE:
             raise UpdateError("Invalid file chunks")
+        remaining = entry["size"]
+        for digest in chunks:
+            if not isinstance(digest, str) or digest not in blobs:
+                raise UpdateError("Missing update chunk")
+            blob = blobs[digest]
+            if blob["raw_size"] != min(CHUNK_SIZE, remaining):
+                raise UpdateError("Invalid file chunks")
+            remaining -= blob["raw_size"]
+            packed_total += blob["size"]
+        if packed_total > MAX_TRANSFER:
+            raise UpdateError("Compressed update exceeds its transfer limit")
         total += entry["size"]
     required = {"contents/macos/anatomyexplorer", "contents/resources/version"} if data["platform"] == "macos-arm64" else {"anatomyexplorer.exe", "_internal/version"}
-    if total > MAX_TOTAL or not required.issubset(names):
+    if not required.issubset(names):
         raise UpdateError("Incomplete or oversized application")
     links = data.get("symlinks", [])
-    if not isinstance(links, list) or len(links) > 50000 or (links and data["platform"] != "macos-arm64"):
+    if not isinstance(links, list) or len(links) > MAX_FILES or (links and not mac):
         raise UpdateError("Invalid bundle symlinks")
     for link in links:
         if not isinstance(link, dict):
             raise UpdateError("Invalid symlink")
-        name = safe_path(link.get("path"), data["platform"])
+        add_path(link.get("path"))
+        name = link["path"]
         target = link.get("target")
-        if not isinstance(target, str) or not target or "\\" in target or target.startswith("/") or ":" in target or len(target) > 220:
+        if not isinstance(target, str) or not target or len(target) > 220 or target.startswith("/") or _INVALID_PATH.search(target):
             raise UpdateError("Invalid symlink target")
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
         safe_path(resolved, data["platform"])
-        if name.casefold() in names:
-            raise UpdateError("Duplicate symlink path")
-        names.add(name.casefold())
-    # A file cannot also be a directory, even with Windows case folding.
-    for name in names:
-        if any("/".join(name.split("/")[:i]) in names for i in range(1, len(name.split("/")))):
-            raise UpdateError("Conflicting file paths")
     return data
+
+
+def _lstat(path):
+    try:
+        return path.lstat()
+    except FileNotFoundError:
+        return None
+
+
+def is_link(info):
+    """Include Windows junctions and other reparse points, even dangling ones."""
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _check_directory(path):
+    info = _lstat(path)
+    if info is not None and (is_link(info) or not stat.S_ISDIR(info.st_mode)):
+        raise UpdateError("Unsafe update storage directory")
+
+
+def read_update_file(path, limit):
+    """Only read regular files. Bound the actual read even if a file grows."""
+    info = path.lstat()
+    if is_link(info) or not stat.S_ISREG(info.st_mode):
+        raise UpdateError("Unsafe update metadata file")
+    if info.st_size > limit:
+        raise UpdateError("Update metadata file too large")
+    with path.open("rb") as source:
+        raw = source.read(info.st_size + 1)
+    if len(raw) != info.st_size:
+        raise UpdateError("Update metadata file changed while reading")
+    return raw
+
+
+def read_update_json(path, limit):
+    return _update_json(read_update_file(path, limit))
+
+
+def manifest_identity(manifest):
+    # Keep the exact protocol-1 serialization used by immutable launchers.
+    try:
+        raw = json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise UpdateError("Invalid update metadata JSON") from exc
+    if len(raw) > MAX_MANIFEST:
+        raise UpdateError("Manifest too large")
+    return manifest["version"] + "-" + sha(raw)[:16]
+
+
+@contextlib.contextmanager
+def _atomic_output(path):
+    """A fresh sibling avoids truncating any existing link or abandoned part."""
+    tmp = path.with_name(uuid.uuid4().hex + ".tmp")
+    output = tmp.open("xb")
+    try:
+        with output:
+            yield output
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
-    try:
-        with open(tmp, "x", encoding="utf-8") as f:
-            json.dump(value, f, separators=(",", ":"), sort_keys=True)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    with _atomic_output(path) as f:
+        f.write(json.dumps(value, separators=(",", ":"), sort_keys=True).encode())
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def manifest_path(root):
@@ -213,7 +304,7 @@ def installed_manifest_path(root):
     root = Path(root)
     directory = root.parent if root.suffix == ".app" else root
     names = manifest_names("macos-arm64" if root.suffix == ".app" else "windows-x64")
-    return next((directory / name for name in names if (directory / name).exists()), manifest_path(root))
+    return next((directory / name for name in names if _lstat(directory / name) is not None), manifest_path(root))
 
 
 def legacy_manifest(manifest):
@@ -235,6 +326,20 @@ def write_manifests(root, manifest):
     atomic_json(directory / legacy, legacy_manifest(manifest))
 
 
+def _check_private_sidecars(folder, manifest, *, staged):
+    # Check newly written manifests before publishing a pointer. At activation
+    # read_manifest has already checked the preferred sidecar. Old immutable
+    # launchers write only the legacy one and still rely on it for rollback.
+    public, legacy = manifest_names(manifest["platform"])
+    if staged:
+        if validate_manifest(read_update_json(folder / public, MAX_MANIFEST)) != manifest:
+            raise UpdateError("Stored manifest differs from the prepared version")
+    elif _lstat(folder / public) is None:
+        return
+    if validate_manifest(read_update_json(folder / legacy, MAX_MANIFEST)) != legacy_manifest(manifest):
+        raise UpdateError("Stored manifest differs from the prepared version")
+
+
 def application_executable(root, mac=False):
     root = Path(root)
     directory = root / "Contents/MacOS" if mac else root
@@ -242,31 +347,30 @@ def application_executable(root, mac=False):
     return directory / public if (directory / public).is_file() else directory / legacy
 
 
+def _original_mac(root):
+    return root.suffix == ".app" and not ID_RE.fullmatch(root.parent.name.removesuffix(".staging"))
+
+
 def read_manifest(root):
     root = Path(root)
-    path = installed_manifest_path(root)
-    if root.suffix == ".app" and (not ID_RE.fullmatch(root.parent.name) and not root.parent.name.endswith(".staging") or not path.exists()):
+    if _original_mac(root):
         # Initial DMG install: inventory signed bytes locally, with no extra file
         # inserted into the signed bundle (that would break its resource seal).
         return local_inventory(root)
-    if path.stat().st_size > MAX_MANIFEST:
-        raise UpdateError("Manifest too large")
-    return validate_manifest(json.loads(path.read_text(encoding="utf-8")))
+    return validate_manifest(read_update_json(installed_manifest_path(root), MAX_MANIFEST))
 
 
 def set_staged_mode(path, mode):
     """Apply staging permissions without changing a shared live-version inode."""
-    stat = path.stat()
-    if stat.st_mode & 0o777 == mode:
+    info = path.lstat()
+    if is_link(info) or not stat.S_ISREG(info.st_mode):
+        raise UpdateError("Unsafe staged file")
+    if info.st_mode & 0o777 == mode:
         return
-    if stat.st_nlink > 1:
+    if info.st_nlink > 1:
         # A resumed stage can contain hardlinks from an earlier prepare.
-        temporary = path.with_name(path.name + '.mode-copy')
-        try:
-            shutil.copyfile(path, temporary)
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        with _atomic_output(path) as output, path.open("rb") as source:
+            shutil.copyfileobj(source, output, CHUNK_SIZE)
     os.chmod(path, mode)
 
 
@@ -277,25 +381,16 @@ def installed_metadata(root):
     manifest. Version/channel reads must not inventory gigabytes; verify still checks the staged update.
     """
     root = Path(root)
-    path = installed_manifest_path(root)
-    original_mac = root.suffix == ".app" and (
-        not ID_RE.fullmatch(root.parent.name) and not root.parent.name.endswith(".staging") or not path.exists())
-    if not original_mac:
+    if not _original_mac(root):
         manifest = read_manifest(root)
         return {key: manifest[key] for key in ("version", "channel", "release_tag") if key in manifest}
     resources = root / "Contents/Resources"
-    version_path = resources / "VERSION"
-    if version_path.stat().st_size > 128:
-        raise UpdateError("Installed version metadata too large")
-    version = version_path.read_text(encoding="utf-8").strip()
-    if not VERSION_RE.fullmatch(version):
-        raise UpdateError("Invalid installed version metadata")
+    version = read_update_file(resources / "VERSION", MAX_VERSION).decode().strip()
+    version_tuple(version)
     result = {"version": version, "channel": "stable"}
     channel_path = resources / "UPDATE_CHANNEL.json"
-    if channel_path.exists():
-        if channel_path.stat().st_size > 4096:
-            raise UpdateError("Installed channel metadata too large")
-        info = json.loads(channel_path.read_text(encoding="utf-8"))
+    if _lstat(channel_path) is not None:
+        info = read_update_json(channel_path, MAX_EMBEDDED_CHANNEL)
         if not isinstance(info, dict) or release_version(info.get("release_tag"), info.get("channel")) != version:
             raise UpdateError("Installed channel metadata differs")
         result.update(channel=info["channel"], release_tag=info["release_tag"])
@@ -304,28 +399,37 @@ def installed_metadata(root):
 
 def local_inventory(root):
     """Local baseline only. Remote manifests always pass the full protocol validator."""
-    files = []
-    for directory, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = [d for d in dirs if not (Path(directory) / d).is_symlink()]
+    files, total, visited = [], 0, 0
+    metadata = installed_metadata(root)
+    for directory, dirs, names in os.walk(root, followlinks=False, onerror=_walk_error):
+        visited += len(dirs) + len(names)
+        if visited > MAX_STAGE_ENTRIES:
+            raise UpdateError("Local application inventory exceeds its entry limit")
+        dirs[:] = [d for d in dirs if not is_link((Path(directory) / d).lstat())]
         for name in names:
             p = Path(directory) / name
             if p.is_symlink():
                 continue
-            files.append({"path": p.relative_to(root).as_posix(), "size": p.stat().st_size, "sha256": file_sha(p)})
-    inventory = {"schema": 1, "platform": "macos-arm64", "version": (root / "Contents/Resources/VERSION").read_text().strip(), "files": files}
-    metadata = root / "Contents/Resources/UPDATE_CHANNEL.json"
-    if metadata.exists():
-        info = json.loads(metadata.read_text(encoding="utf-8"))
-        inventory.update(channel=info["channel"], release_tag=info["release_tag"])
-        if release_version(info["release_tag"], info["channel"]) != inventory["version"]:
-            raise UpdateError("Installed channel metadata differs")
-    return inventory
+            info = p.lstat()
+            total += info.st_size
+            if is_link(info) or not stat.S_ISREG(info.st_mode) or len(files) >= MAX_FILES or total > MAX_TOTAL:
+                raise UpdateError("Invalid or oversized local application inventory")
+            files.append({"path": p.relative_to(root).as_posix(), "size": info.st_size, "sha256": file_sha(p)})
+    return {"schema": 1, "platform": "macos-arm64", "files": files, **metadata}
+
+
+def _walk_error(error):
+    raise error
 
 
 @contextlib.contextmanager
 def lock(path):
     """Nonblocking cross-process lock. Windows releases it after a crash as well."""
+    _check_directory(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
+    info = _lstat(path)
+    if info is not None and (is_link(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+        raise UpdateError("Unsafe update lock file")
     f = open(path, "a+b")
     try:
         if os.name == "nt":
@@ -348,8 +452,15 @@ def lock(path):
 
 
 def trusted_url(url):
-    u = urlsplit(url)
-    if u.scheme != "https" or u.username or u.password or u.port not in (None, 443) or u.hostname not in {
+    try:
+        if not isinstance(url, str) or "#" in url or re.search(r"[\x00-\x20\x7f\\]", url):
+            raise ValueError("origin")
+        u = urlsplit(url)
+        if u.scheme != "https" or u.netloc.lower() not in {u.hostname, f"{u.hostname}:443"}:
+            raise ValueError("origin")
+    except ValueError as exc:
+        raise UpdateError("Untrusted update download location") from exc
+    if u.hostname not in {
         "api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
         "github-releases.githubusercontent.com",
     }:
@@ -357,25 +468,90 @@ def trusted_url(url):
     return url
 
 
-class SafeRedirect(urllib.request.HTTPRedirectHandler):
+class _BoundedRedirect(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # urllib normally drains the whole redirect body with read(). Only
+        # Location matters here, and urllib opens a new connection per hop.
+        fp.close()
+        return super().http_error_302(req, io.BytesIO(), code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+class SafeRedirect(_BoundedRedirect):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         trusted_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-class GitHubSource:
+def _read_response(response, limit, expected_range):
+    headers = response.headers
+    if hasattr(headers, "get_all"):
+        for key in ("Content-Length", "Content-Range", "Content-Encoding"):
+            if len(headers.get_all(key, [])) > 1:
+                raise UpdateError("Ambiguous update response headers")
+    if headers.get("Content-Encoding", "identity").lower() != "identity":
+        raise UpdateError("Unexpected update response encoding")
+    if expected_range is None:
+        if response.status != 200:
+            raise UpdateError("Unexpected update metadata response status")
+    elif response.status != 206 or headers.get("Content-Range") != expected_range:
+        raise UpdateError("Server does not support incremental downloads; the installed app is unchanged")
+    length = headers.get("Content-Length")
+    if length is not None:
+        if (not re.fullmatch(r"[0-9]{1,16}", length) or int(length) > limit or
+                (expected_range is not None and int(length) != limit)):
+            raise UpdateError("Unexpected update response length")
+    data = response.read(limit + 1)
+    if len(data) > limit:
+        raise UpdateError("Update response exceeds its expected size")
+    if length is not None and len(data) != int(length):
+        raise UpdateError("Interrupted update download; retry to resume")
+    return data
+
+
+class _RangeSource:
+    def _reset_release(self):
+        self.urls = {}
+        self.pack_sizes = {}
+        self._ranges = set()
+
+    def _bind_packs(self, manifest, urls):
+        self.urls = urls
+        self.pack_sizes = dict(manifest["packs"])
+        self._ranges = {(b["pack"], b["offset"], b["size"]) for b in manifest["blobs"].values()}
+
+    def chunk(self, blob, total):
+        if (not isinstance(blob, dict) or not isinstance(blob.get("pack"), str) or
+                type(total) is not int or self.pack_sizes.get(blob["pack"]) != total or
+                any(type(blob.get(key)) is not int for key in ("offset", "size")) or
+                (blob["pack"], blob["offset"], blob["size"]) not in self._ranges):
+            raise UpdateError("Invalid update chunk request")
+        start, length = blob["offset"], blob["size"]
+        end = start + length - 1
+        raw = self.read(self.urls[blob["pack"]], length, {"Range": f"bytes={start}-{end}"},
+                        f"bytes {start}-{end}/{total}")
+        if len(raw) != length:
+            raise UpdateError("Interrupted update download; retry to resume")
+        return raw
+
+
+class GitHubSource(_RangeSource):
     def __init__(self, platform=None, channel="stable"):
         if not isinstance(channel, str) or channel not in CHANNELS:
             raise UpdateError("Unsupported update channel")
         from .tls import https_context
         self.opener = urllib.request.build_opener(
             SafeRedirect(), urllib.request.HTTPSHandler(context=https_context()))
-        self.urls = {}
+        self._reset_release()
         self.platform = platform or ("macos-arm64" if sys.platform == "darwin" else "windows-x64")
         self.channel = channel
 
     def read(self, url, limit, headers=None, expected_range=None):
-        req = urllib.request.Request(trusted_url(url), headers={"User-Agent": "LayeredHuman-Updater/1", **(headers or {})})
+        if type(limit) is not int or not 0 < limit <= MAX_MANIFEST:
+            raise UpdateError("Invalid update response size limit")
+        req = urllib.request.Request(trusted_url(url), headers={
+            "User-Agent": "LayeredHuman-Updater/1", "Accept-Encoding": "identity", **(headers or {})})
         # Diagnostic API credentials must never follow a redirect to asset hosts.
         authorization = req.get_header("Authorization")
         if authorization:
@@ -383,20 +559,20 @@ class GitHubSource:
             req.add_unredirected_header("Authorization", authorization)
         with self.opener.open(req, timeout=30) as response:
             trusted_url(response.url)
-            if expected_range is not None and (response.status != 206 or response.headers.get("Content-Range") != expected_range):
-                raise UpdateError("Server does not support incremental downloads; the installed app is unchanged")
-            data = response.read(limit + 1)
-            if len(data) > limit:
-                raise UpdateError("Update response exceeds its expected size")
-            return data
+            return _read_response(response, limit, expected_range)
+
+    def _reset_release(self):
+        super()._reset_release()
+        self.manifest_name = self.release_prefix = None
 
     def latest(self):
+        self._reset_release()
         if self.channel == "stable":
-            release = json.loads(self.read(API, 2 * 1024 * 1024))
+            release = _update_json(self.read(API, 2 * 1024 * 1024))
             if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
                 raise UpdateError("Stable updates require a published stable release")
         else:
-            releases = json.loads(self.read(RELEASES_API, 8 * 1024 * 1024))
+            releases = _update_json(self.read(RELEASES_API, 8 * 1024 * 1024))
             if not isinstance(releases, list):
                 raise UpdateError("Invalid experimental release list")
             names = manifest_names(self.platform)
@@ -408,7 +584,7 @@ class GitHubSource:
                     version = release_version(item.get("tag_name"), "experimental")
                 except UpdateError:
                     continue  # unrelated prereleases are never experimental feeds
-                if any(a.get("name") in names for a in item.get("assets", []) if isinstance(a, dict)):
+                if isinstance(item.get("assets"), list) and any(a.get("name") in names for a in item["assets"] if isinstance(a, dict)):
                     candidates.append((version_tuple(version), item))
             if not candidates:
                 return None
@@ -416,9 +592,18 @@ class GitHubSource:
         return self.from_release(release)
 
     def from_release(self, release):
-        if release.get("draft") or bool(release.get("prerelease")) != (self.channel == "experimental"):
+        self._reset_release()
+        if (not isinstance(release, dict) or release.get("draft") or
+                type(release.get("prerelease", False)) is not bool or
+                release.get("prerelease", False) != (self.channel == "experimental")):
             raise UpdateError("Release publication status differs from update channel")
-        assets = {a["name"]: a for a in release.get("assets", [])}
+        assets = {}
+        if not isinstance(release.get("assets", []), list):
+            raise UpdateError("Invalid release assets")
+        for asset in release.get("assets", []):
+            if not isinstance(asset, dict) or not isinstance(asset.get("name"), str) or asset["name"] in assets:
+                raise UpdateError("Invalid or duplicate release asset")
+            assets[asset["name"]] = asset
         name = next((name for name in manifest_names(self.platform) if name in assets), None)
         if name is None:
             return None  # Older release or Mac-only release. No installer fallback download.
@@ -432,34 +617,30 @@ class GitHubSource:
         digest = asset.get("digest", "")
         if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
             raise UpdateError("GitHub did not provide a manifest integrity digest")
-        raw = self.read(asset["browser_download_url"], MAX_MANIFEST)
+        if type(asset.get("size")) is not int or not 0 < asset["size"] <= MAX_MANIFEST:
+            raise UpdateError("Invalid release manifest size")
+        raw = self.read(asset["browser_download_url"], asset["size"])
         if sha(raw) != digest[7:] or len(raw) != asset.get("size"):
             raise UpdateError("Release manifest integrity check failed")
-        manifest = validate_manifest(json.loads(raw))
+        manifest = validate_manifest(_update_json(raw))
         if (manifest["version"] != version or manifest["platform"] != self.platform or
                 manifest_channel(manifest) != self.channel or
                 (manifest.get("release_tag") is not None and manifest["release_tag"] != tag)):
             raise UpdateError("Release, manifest or update channel differs")
         for name, size in manifest["packs"].items():
             a = assets.get(name, {})
-            if a.get("size") != size or a.get("browser_download_url") != prefix + name:
+            if type(a.get("size")) is not int or a["size"] != size or a.get("browser_download_url") != prefix + name:
                 raise UpdateError("Missing or untrusted release pack")
-            self.urls[name] = prefix + name
+        self._bind_packs(manifest, {name: prefix + name for name in manifest["packs"]})
         self.manifest_name, self.release_prefix = asset["name"], prefix
         return manifest
-
-    def chunk(self, blob, total):
-        start, length = blob["offset"], blob["size"]
-        end = start + length - 1
-        raw = self.read(self.urls[blob["pack"]], length, {"Range": f"bytes={start}-{end}"}, f"bytes {start}-{end}/{total}")
-        if len(raw) != length:
-            raise UpdateError("Interrupted update download; retry to resume")
-        return raw
 
 
 def cloudflare_url(url):
     """Only canonical updater routes on the compiled-in HTTPS origin are read."""
     try:
+        if not isinstance(url, str):
+            raise ValueError("origin")
         parsed = urlsplit(url)
         if (parsed.scheme != "https" or parsed.hostname != "downloads.layeredhuman.com" or
                 parsed.netloc.lower() not in {"downloads.layeredhuman.com", "downloads.layeredhuman.com:443"} or
@@ -482,7 +663,7 @@ def cloudflare_url(url):
     raise UpdateError("Untrusted Cloudflare update download location")
 
 
-class CloudflareRedirect(urllib.request.HTTPRedirectHandler):
+class CloudflareRedirect(_BoundedRedirect):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         cloudflare_url(newurl)
         # A content-addressed request must keep its identity at every hop. There
@@ -493,6 +674,9 @@ class CloudflareRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _update_json(raw):
+    def invalid_number(value):
+        raise UpdateError("Invalid update metadata number")
+
     def unique_fields(pairs):
         value = {}
         for key, item in pairs:
@@ -502,7 +686,7 @@ def _update_json(raw):
         return value
 
     try:
-        return json.loads(raw, object_pairs_hook=unique_fields)
+        return json.loads(raw, object_pairs_hook=unique_fields, parse_constant=invalid_number)
     except (ValueError, UnicodeError, RecursionError) as exc:
         raise UpdateError("Invalid update metadata JSON") from exc
 
@@ -515,7 +699,7 @@ def _object_descriptor(value, maximum):
     return value
 
 
-class CloudflareSource:
+class CloudflareSource(_RangeSource):
     """Protocol-1 payloads discovered only through the fixed Cloudflare channel.
 
     Catalog and manifest bytes are authenticated by hashes obtained over verified
@@ -526,7 +710,7 @@ class CloudflareSource:
         if not isinstance(channel, str) or channel not in CHANNELS:
             raise UpdateError("Unsupported update channel")
         self.platform = platform or ("macos-arm64" if sys.platform == "darwin" else "windows-x64")
-        if self.platform not in {"windows-x64", "macos-arm64"}:
+        if self.platform not in ("windows-x64", "macos-arm64"):
             raise UpdateError("Unsupported update platform")
         from .tls import https_context
         self.opener = urllib.request.build_opener(
@@ -536,8 +720,7 @@ class CloudflareSource:
         self._reset_release()
 
     def _reset_release(self):
-        self.urls = {}
-        self.pack_sizes = {}
+        super()._reset_release()
         self.catalog_url = self.manifest_url = None
         self.manifest_digest = self.manifest_size = None
 
@@ -550,17 +733,7 @@ class CloudflareSource:
             cloudflare_url(response.url)
             if urlsplit(response.url).path != urlsplit(url).path:
                 raise UpdateError("Cloudflare update response changed the requested path")
-            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-                raise UpdateError("Unexpected update response encoding")
-            if expected_range is None:
-                if response.status != 200:
-                    raise UpdateError("Unexpected update metadata response status")
-            elif response.status != 206 or response.headers.get("Content-Range") != expected_range:
-                raise UpdateError("Server does not support incremental downloads; the installed app is unchanged")
-            data = response.read(limit + 1)
-            if len(data) > limit:
-                raise UpdateError("Update response exceeds its expected size")
-            return data
+            return _read_response(response, limit, expected_range)
 
     def latest(self):
         self._reset_release()
@@ -596,7 +769,7 @@ class CloudflareSource:
                 type(catalog.get("schema")) is not int or catalog["schema"] != 1 or
                 catalog["channel"] != self.channel or catalog["platform"] != self.platform or
                 catalog["release_tag"] != tag or catalog["version"] != version or
-                not isinstance(catalog["packs"], dict) or len(catalog["packs"]) > 1000):
+                not isinstance(catalog["packs"], dict) or len(catalog["packs"]) > MAX_PACKS):
             raise UpdateError("Release catalog identity or fields differ")
         descriptor = _object_descriptor(catalog["manifest"], MAX_MANIFEST)
         for name, pack in catalog["packs"].items():
@@ -613,29 +786,15 @@ class CloudflareSource:
             raise UpdateError("Release, manifest or update channel differs")
         if manifest["packs"] != {name: pack["size"] for name, pack in catalog["packs"].items()}:
             raise UpdateError("Release catalog and manifest packs differ")
-        self.urls = {name: f"{CLOUDFLARE_ORIGIN}/updates/packs/{pack['sha256']}.bin"
-                     for name, pack in catalog["packs"].items()}
-        self.pack_sizes = dict(manifest["packs"])
+        self._bind_packs(manifest, {name: f"{CLOUDFLARE_ORIGIN}/updates/packs/{pack['sha256']}.bin"
+                                    for name, pack in catalog["packs"].items()})
         self.manifest_digest, self.manifest_size = descriptor["sha256"], descriptor["size"]
         return manifest
 
-    def chunk(self, blob, total):
-        if (not isinstance(blob, dict) or blob.get("pack") not in self.urls or type(total) is not int or
-                self.pack_sizes[blob["pack"]] != total or
-                any(type(blob.get(key)) is not int for key in ("offset", "size")) or
-                not 0 < blob["size"] <= CHUNK_SIZE + 65536 or blob["offset"] < 0 or
-                blob["offset"] + blob["size"] > total):
-            raise UpdateError("Invalid update chunk request")
-        start, length = blob["offset"], blob["size"]
-        end = start + length - 1
-        raw = self.read(self.urls[blob["pack"]], length, {"Range": f"bytes={start}-{end}"},
-                        f"bytes {start}-{end}/{total}")
-        if len(raw) != length:
-            raise UpdateError("Interrupted update download; retry to resume")
-        return raw
-
 
 def unpack_chunk(raw, size, digest):
+    if type(size) is not int or not 0 < size <= CHUNK_SIZE or not 0 < len(raw) <= MAX_PACKED_CHUNK:
+        raise UpdateError("Invalid chunk bounds")
     try:
         dec = zlib.decompressobj(31)  # gzip, bounded output; reject bombs/trailing data
         data = dec.decompress(raw, size + 1)
@@ -646,7 +805,68 @@ def unpack_chunk(raw, size, digest):
         raise UpdateError("Corrupt compressed update chunk") from exc
 
 
-def check_private_inventory(root, manifest, prune=False, allow_runtime_cache=False):
+def _reusable_block(prior_file, index, path, size, digest):
+    if prior_file:
+        prior_file.seek(index * CHUNK_SIZE)
+        block = prior_file.read(size)
+        if len(block) == size and sha(block) == digest:
+            return block
+        del block
+    info = _lstat(path)
+    if info is not None:
+        if is_link(info) or not stat.S_ISREG(info.st_mode):
+            raise UpdateError("Unsafe update chunk cache entry")
+        if info.st_size == size:
+            block = read_update_file(path, size)
+            if sha(block) == digest:
+                return block
+    return None
+
+
+def _resume_credit(stage, cache, manifest, shortage):
+    """Count only verified bytes already present in an inventoried stage/cache.
+
+    The original estimate budgets a new file and a raw cache copy per byte.
+    Stop as soon as the shortfall is covered. A normal roomy update never
+    needs this extra scan. Assembly and final verification still check bytes.
+    """
+    credit = 0
+    for entry in manifest["files"]:
+        path = stage / entry["path"]
+        info = _lstat(path)
+        if (info is not None and stat.S_ISREG(info.st_mode) and not is_link(info) and
+                info.st_size == entry["size"] and file_sha(path) == entry["sha256"]):
+            credit += 2 * entry["size"]
+            if (manifest["platform"] == "macos-arm64" and info.st_nlink > 1 and
+                    info.st_mode & 0o777 != entry.get("mode", 0o644)):
+                credit -= entry["size"]  # set_staged_mode needs a private copy
+        else:
+            for digest in entry["chunks"]:
+                size = manifest["blobs"][digest]["raw_size"]
+                if _reusable_block(None, 0, cache / digest, size, digest) is not None:
+                    credit += size
+        if credit >= shortage:
+            break
+    return credit
+
+
+def _clean_chunk_cache(cache):
+    """Best effort. Never descend into a tree or delete unrelated files."""
+    with contextlib.suppress(OSError, UpdateError):
+        _check_directory(cache)
+        with os.scandir(cache) as entries:
+            for index, entry in enumerate(entries):
+                if index >= MAX_STAGE_ENTRIES:
+                    return
+                if not re.fullmatch(r"[0-9a-f]{64}(?:\.part)?|[0-9a-f]{32}\.tmp", entry.name):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode) and not is_link(info):
+                    os.unlink(entry.path)
+        cache.rmdir()
+
+
+def check_private_inventory(root, manifest, prune=False, allow_runtime_cache=False, *, bundle_only=False):
     """Bounded inventory for a private stage/version, never the running app.
 
     Resumed stages may contain abandoned temporary files. Remove only regular
@@ -655,37 +875,39 @@ def check_private_inventory(root, manifest, prune=False, allow_runtime_cache=Fal
     """
     root = Path(root)
     mac = manifest["platform"] == "macos-arm64"
-    directory = root.parent if mac else root
-    def reparse(path):
-        return bool(getattr(path.lstat(), "st_file_attributes", 0) & 0x400)
-    if root.is_symlink() or reparse(root) or directory.is_symlink() or reparse(directory):
-        raise UpdateError("Unsafe private update inventory root")
-    prefix = root.name + "/" if mac else ""
+    directory = root.parent if mac and not bundle_only else root
+    _check_directory(directory)
+    _check_directory(root)
+    prefix = root.name + "/" if directory != root else ""
     expected_files = {prefix + entry["path"] for entry in manifest["files"]}
-    expected_files.update(manifest_names(manifest["platform"]))
+    if not bundle_only:
+        expected_files.update(manifest_names(manifest["platform"]))
     expected_links = {prefix + entry["path"] for entry in manifest.get("symlinks", [])}
     expected_dirs = set()
     for name in expected_files | expected_links:
-        parts = name.split("/")
-        expected_dirs.update("/".join(parts[:i]) for i in range(1, len(parts)))
-    stack, extras, visited = [directory], [], 0
+        parent = posixpath.dirname(name)
+        while parent and parent not in expected_dirs:
+            expected_dirs.add(parent)
+            if len(expected_dirs) > MAX_STAGE_ENTRIES:
+                raise UpdateError("Private update inventory exceeds its entry limit")
+            parent = posixpath.dirname(parent)
+    stack, extras, visited = [(directory, "")], [], 0
     while stack:
-        current = stack.pop()
+        current, prefix = stack.pop()
         with os.scandir(current) as entries:
             for entry in entries:
                 visited += 1
                 if visited > MAX_STAGE_ENTRIES:
                     raise UpdateError("Private update inventory exceeds its entry limit")
-                path = Path(entry.path)
-                name = path.relative_to(directory).as_posix()
-                is_link = entry.is_symlink() or reparse(path)
-                if is_link:
+                name = prefix + entry.name
+                info = entry.stat(follow_symlinks=False)
+                if is_link(info):
                     if name not in expected_links or not entry.is_symlink():
                         raise UpdateError("Unexpected link in private update inventory")
                     continue
-                is_dir = entry.is_dir(follow_symlinks=False)
+                is_dir = stat.S_ISDIR(info.st_mode)
                 runtime_cache = False
-                if allow_runtime_cache and "__pycache__" in path.parts:
+                if allow_runtime_cache and "/__pycache__" in name:
                     parent = name.split("/__pycache__", 1)[0]
                     runtime_cache = (parent in expected_dirs and
                                      (is_dir and name == parent + "/__pycache__" or
@@ -695,12 +917,12 @@ def check_private_inventory(root, manifest, prune=False, allow_runtime_cache=Fal
                 if not expected:
                     if not prune:
                         raise UpdateError("Unexpected file in private update inventory")
-                    extras.append((path, is_dir))
+                    extras.append((Path(entry.path), is_dir))
                     if len(extras) > MAX_STAGE_PRUNE:
                         raise UpdateError("Private update inventory has too many unexpected entries")
                 if is_dir:
-                    stack.append(path)
-                elif not entry.is_file(follow_symlinks=False):
+                    stack.append((entry.path, name + "/"))
+                elif not stat.S_ISREG(info.st_mode):
                     raise UpdateError("Unexpected special file in private update inventory")
     # Walk completely before removing entries, and remove deepest paths first.
     for path, is_dir in reversed(extras):
@@ -712,24 +934,34 @@ def check_private_inventory(root, manifest, prune=False, allow_runtime_cache=Fal
 
 class UpdateStore:
     def __init__(self, base, store):
+        _check_directory(Path(store))
         self.base, self.root = Path(base).resolve(), Path(store).resolve()
         self.versions = self.root / "versions"
         self.state_file = self.root / "state.json"
         self.mac = self.base.suffix == ".app"
 
+    def _read_state(self):
+        """A missing state is a first launch. Unreadable state cannot authorize cleanup."""
+        _check_directory(self.root)
+        try:
+            state = read_update_json(self.state_file, MAX_STATE)
+        except FileNotFoundError:
+            return {}
+        if (not isinstance(state, dict) or state.get("channel", "stable") not in ("stable", "experimental") or
+                type(state.get("channel_generation", 0)) is not int or state.get("channel_generation", 0) < 0 or
+                any(type(state.get(k, False)) is not bool for k in ("trial", "rollback_requested", "return_to_stable"))):
+            raise UpdateError("Invalid update state")
+        for key in ("current", "previous", "pending", "failed", "stable_anchor"):
+            ident = state.get(key)
+            if ident is not None and (not isinstance(ident, str) or len(ident) > MAX_VERSION + 17 or not ID_RE.fullmatch(ident)):
+                raise UpdateError("Invalid update version identifier")
+        return state
+
     def state(self):
         try:
-            state = json.loads(self.state_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        if not isinstance(state, dict) or any(state.get(k) is not None and (not isinstance(state[k], str) or not ID_RE.fullmatch(state[k])) for k in ("current", "previous", "pending")):
-            return {}
-        if (not isinstance(state.get("channel", "stable"), str) or state.get("channel", "stable") not in CHANNELS or
-                type(state.get("channel_generation", 0)) is not int or state.get("channel_generation", 0) < 0 or
-                (state.get("stable_anchor") is not None and
-                 (not isinstance(state["stable_anchor"], str) or not ID_RE.fullmatch(state["stable_anchor"])))):
-            return {}
-        return state
+            return self._read_state()
+        except (OSError, ValueError, UpdateError):
+            return {}  # A damaged preference file must not block the original app.
 
     def policy(self):
         state = self.state()
@@ -744,7 +976,7 @@ class UpdateStore:
         if not isinstance(channel, str) or channel not in CHANNELS:
             raise UpdateError("Unsupported update channel")
         with lock(self.root / "state.lock"):
-            state = self.state()
+            state = self._read_state()
             if state.get("channel", "stable") == channel:
                 return state
             active_channel = manifest_channel(installed_metadata(self.path(state.get("current"))))
@@ -795,13 +1027,17 @@ class UpdateStore:
     def path(self, ident):
         if ident is None:
             return self.base
-        if not ID_RE.fullmatch(ident):
+        if not isinstance(ident, str) or len(ident) > MAX_VERSION + 17 or not ID_RE.fullmatch(ident):
             raise UpdateError("Unsafe version identifier")
         path = self.versions / ident
-        if path.is_symlink() or path.resolve().parent != self.versions.resolve():
-            raise UpdateError("Unsafe version directory")
+        _check_directory(self.root)
+        _check_directory(self.versions)
+        _check_directory(path)
         # Private staged folder: immutable Mac launchers require the old name.
-        return path / LEGACY_MAC_BUNDLE if self.mac else path
+        if self.mac:
+            path = path / LEGACY_MAC_BUNDLE
+            _check_directory(path)
+        return path
 
     def active(self):
         return self.path(self.state().get("current"))
@@ -812,33 +1048,83 @@ class UpdateStore:
         return (self.policy()[0] == "stable" and manifest_channel(installed) == "experimental" and
                 manifest_channel(target) == "stable" and manifest_channel(installed_metadata(self.base)) == "experimental")
 
+    def _private_manifest(self, root):
+        folder = root.parent if self.mac else root
+        if root != self.path(folder.name):
+            raise UpdateError("Unsafe version directory")
+        stored = read_manifest(root)
+        if manifest_identity(stored) != folder.name:
+            raise UpdateError("Stored manifest differs from the prepared version")
+        if stored["platform"] != ("macos-arm64" if self.mac else "windows-x64"):
+            raise UpdateError("Update platform differs from this installation")
+        check_private_inventory(root, stored, allow_runtime_cache=True)
+        _check_private_sidecars(folder, stored, staged=False)
+        return stored
+
     def verify(self, root, manifest=None):
         root = Path(root)
-        manifest = manifest or read_manifest(root)
-        for e in manifest["files"]:
+        folder = root.parent if self.mac else root
+        if folder.parent == self.versions and ID_RE.fullmatch(folder.name):
+            stored = self._private_manifest(root)
+            if manifest is not None and manifest != stored:
+                raise UpdateError("Stored manifest differs from the prepared version")
+            manifest = stored
+        elif manifest is not None:
+            validate_manifest(manifest)
+        else:
+            manifest = read_manifest(root)
+        if manifest["platform"] != ("macos-arm64" if self.mac else "windows-x64"):
+            raise UpdateError("Update platform differs from this installation")
+        resolved = root.resolve()
+        files = manifest["files"]
+        # An original Windows install may have lost its public sidecar. The
+        # launcher still prefers the public alias. Verify it against the legacy
+        # binary's digest if it is absent from the inventory.
+        if (not self.mac and root == self.base and (root / "LayeredHuman.exe").is_file() and
+                not any(e["path"] == "LayeredHuman.exe" for e in files)):
+            legacy = next(e for e in files if e["path"] == "AnatomyExplorer.exe")
+            files = [*files, dict(legacy, path="LayeredHuman.exe")]
+        for e in files:
             p = root / e["path"]
-            if p.resolve().is_relative_to(root.resolve()) is False or not p.is_file() or p.stat().st_size != e["size"] or file_sha(p) != e["sha256"]:
+            info = _lstat(p)
+            if (info is None or is_link(info) or not stat.S_ISREG(info.st_mode) or info.st_size != e["size"] or
+                    not p.resolve().is_relative_to(resolved) or file_sha(p) != e["sha256"]):
                 raise UpdateError(f"Application integrity check failed: {e['path']}")
         version_file = "Contents/Resources/VERSION" if self.mac else "_internal/VERSION"
-        if (root / version_file).read_text(encoding="utf-8").strip() != manifest["version"]:
+        if read_update_file(root / version_file, MAX_VERSION).decode().strip() != manifest["version"]:
             raise UpdateError("Installed version metadata differs")
         metadata_path = root / ("Contents/Resources/UPDATE_CHANNEL.json" if self.mac else "_internal/UPDATE_CHANNEL.json")
-        if metadata_path.exists():
-            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            if (metadata.get("channel") != manifest_channel(manifest) or
+        if _lstat(metadata_path) is not None:
+            metadata = read_update_json(metadata_path, MAX_EMBEDDED_CHANNEL)
+            if (not isinstance(metadata, dict) or metadata.get("channel") != manifest_channel(manifest) or
                     metadata.get("release_tag") != manifest.get("release_tag")):
                 raise UpdateError("Installed channel metadata differs")
         elif manifest_channel(manifest) == "experimental":
             raise UpdateError("Experimental bundle channel metadata is missing")
         for link in manifest.get("symlinks", []):
             p = root / link["path"]
-            if not p.is_symlink() or os.readlink(p) != link["target"] or not p.resolve().is_relative_to(root.resolve()) or not p.exists():
+            try:
+                target = p.resolve(strict=True)
+            except (OSError, RuntimeError) as exc:
+                raise UpdateError("Bundle symlink verification failed") from exc
+            if not p.is_symlink() or os.readlink(p) != link["target"] or not target.is_relative_to(resolved):
                 raise UpdateError("Bundle symlink verification failed")
         if self.mac and sys.platform == "darwin":
             result = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(root)], capture_output=True)
             if result.returncode:
                 raise UpdateError("macOS bundle signature verification failed")
         return manifest
+
+    def _publish_pending(self, identity, token, current, downloaded, reused):
+        with lock(self.root / "state.lock"):
+            state = self._read_state()
+            if ((state.get("channel", "stable"), state.get("channel_generation", 0)) != token or
+                    state.get("rollback_requested") or state.get("current") != current):
+                return {"status": "cancelled", "downloaded": downloaded, "reused": reused}
+            state["pending"] = identity
+            state.pop("failed", None)
+            atomic_json(self.state_file, state)
+        return {"status": "ready", "version": identity.split("-")[0], "downloaded": downloaded, "reused": reused}
 
     def prepare(self, manifest, source, progress=lambda message: None, policy_token=None):
         """Resume chunks, reuse verified local files/blocks, then publish a pending pointer.
@@ -850,15 +1136,15 @@ class UpdateStore:
         expected_platform = "macos-arm64" if self.mac else "windows-x64"
         if manifest["platform"] != expected_platform:
             raise UpdateError("Update platform differs from this installation")
-        self.root.mkdir(parents=True, exist_ok=True)
         with lock(self.root / "prepare.lock"):
-            token = self.policy() if policy_token is None else policy_token
-            if self.policy() != token or manifest_channel(manifest) != token[0]:
+            state = self._read_state()
+            token = state.get("channel", "stable"), state.get("channel_generation", 0)
+            if (policy_token is not None and policy_token != token) or manifest_channel(manifest) != token[0]:
                 raise UpdateError("Update channel changed; this download cannot activate")
             if getattr(source, "channel", token[0]) != token[0]:
                 raise UpdateError("Download source differs from selected update channel")
-            state = self.state()
-            current = self.active()
+            current_id = state.get("current")
+            current = self.path(current_id)
             installed = installed_metadata(current)
             if state.get("rollback_requested"):
                 return {"status": "returning", "downloaded": 0, "reused": 0,
@@ -869,33 +1155,45 @@ class UpdateStore:
             if (version_tuple(manifest["version"]) <= version_tuple(installed["version"]) and
                     not self.direct_stable_return(installed, manifest)):
                 return {"status": "current", "downloaded": 0, "reused": 0}
-            identity = manifest["version"] + "-" + sha(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode())[:16]
+            identity = manifest_identity(manifest)
             final = self.path(identity)
             stage_folder = self.versions / (identity + ".staging")
             stage = stage_folder / LEGACY_MAC_BUNDLE if self.mac else stage_folder
             cache = self.root / "chunks"
-            for directory in (self.versions, cache, stage_folder):
-                if directory.is_symlink() or directory.resolve().parent != directory.parent.resolve():
-                    raise UpdateError("Unsafe update storage directory")
-            self.versions.mkdir(exist_ok=True)
-            if self.versions.resolve().parent != self.root:
-                raise UpdateError("Unsafe versions directory")
-            cache.mkdir(exist_ok=True)
             total = sum(e["size"] for e in manifest["files"])
-            # Conservative before even creating a stage: full copy plus all raw chunks
-            # and a reserve, including on filesystems that cannot hardlink.
-            if shutil.disk_usage(self.root).free < total * 2 + 256 * 1024**2:
+            # A previous attempt may have finished publication of the directory
+            # but lost the state write. Recheck the exact copy before reusing it.
+            if final.exists():
+                self.verify(final, manifest)
+                result = self._publish_pending(identity, token, current_id, 0, total)
+                _clean_chunk_cache(cache)
+                return result
+            for directory in (cache, stage_folder, stage):
+                _check_directory(directory)
+            self.versions.mkdir(exist_ok=True)
+            cache.mkdir(exist_ok=True)
+            # Reserve a full copy plus raw chunks, even without hardlinks.
+            # A retry may already have spent much of that space on this stage.
+            reserve = 256 * 1024**2
+            free = shutil.disk_usage(self.root).free
+            shortage = total * 2 + reserve - free
+            if shortage > 0 and (free < reserve or not stage.is_dir()):
                 raise UpdateError("Not enough disk space to stage and roll back this update")
             downloaded = reused = 0
             stage.mkdir(parents=True, exist_ok=True)
-            if stage.is_symlink():
-                raise UpdateError("Unsafe staging directory")
+            stage_root, current_root = stage.resolve(), current.resolve()
             try:
                 check_private_inventory(stage, manifest, prune=True)
+                if shortage > 0 and _resume_credit(stage, cache, manifest, shortage) < shortage:
+                    raise UpdateError("Not enough disk space to stage and roll back this update")
                 for index, e in enumerate(manifest["files"]):
                     progress(f"Preparing {index + 1}/{len(manifest['files'])}")
+                    # Cached and unchanged files can account for the entire
+                    # update. Check cancellation even without a source request.
+                    if (index % 32 == 0 or e["size"] >= CHUNK_SIZE) and self.policy() != token:
+                        return {"status": "cancelled", "downloaded": downloaded, "reused": reused}
                     dest, prior = stage / e["path"], current / e["path"]
-                    if not dest.resolve().is_relative_to(stage.resolve()):
+                    if not dest.resolve().is_relative_to(stage_root):
                         raise UpdateError("Unsafe staging path")
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     if dest.is_file() and dest.stat().st_size == e["size"] and file_sha(dest) == e["sha256"]:
@@ -904,7 +1202,14 @@ class UpdateStore:
                         reused += e["size"]
                         continue
                     dest.unlink(missing_ok=True)
-                    if prior.is_file() and prior.resolve().is_relative_to(current.resolve()) and prior.stat().st_size == e["size"] and file_sha(prior) == e["sha256"]:
+                    try:
+                        prior_info = _lstat(prior)
+                    except NotADirectoryError:
+                        # An older release can have a file where this one has a directory.
+                        prior_info = None
+                    usable = (prior_info is not None and stat.S_ISREG(prior_info.st_mode) and
+                              not is_link(prior_info) and prior.resolve().is_relative_to(current_root))
+                    if usable and prior_info.st_size == e["size"] and file_sha(prior) == e["sha256"]:
                         if e["path"].startswith(("_internal/data/", "_internal/models/", "Contents/Resources/data/", "Contents/Resources/models/")) and (not self.mac or prior.stat().st_mode & 0o777 == e.get("mode", 0o644)):
                             try:
                                 os.link(prior, dest)
@@ -917,47 +1222,46 @@ class UpdateStore:
                             set_staged_mode(dest, e.get("mode", 0o644))
                         continue
                     # Reuse same-offset blocks in an otherwise changed large file.
-                    prior_file = open(prior, "rb") if prior.is_file() and prior.resolve().is_relative_to(current.resolve()) else None
+                    prior_file = open(prior, "rb") if usable else None
+                    file_digest = hashlib.sha256()
                     try:
                         with open(dest, "xb") as out:
                             for chunk_index, digest in enumerate(e["chunks"]):
                                 b = manifest["blobs"][digest]
-                                block = None
-                                if prior_file:
-                                    prior_file.seek(chunk_index * CHUNK_SIZE)
-                                    candidate = prior_file.read(b["raw_size"])
-                                    if sha(candidate) == digest:
-                                        block = candidate
                                 cp = cache / digest
-                                if block is None and cp.is_file():
-                                    if cp.stat().st_size == b["raw_size"]:
-                                        candidate = cp.read_bytes()
-                                        if sha(candidate) == digest:
-                                            block = candidate
-                                    if block is None:
-                                        cp.unlink()
+                                block = _reusable_block(prior_file, chunk_index, cp, b["raw_size"], digest)
                                 if block is None:
+                                    if self.policy() != token:
+                                        return {"status": "cancelled", "downloaded": downloaded, "reused": reused}
                                     packed = source.chunk(b, manifest["packs"][b["pack"]])
+                                    if len(packed) != b["size"]:
+                                        raise UpdateError("Interrupted update download; retry to resume")
                                     block = unpack_chunk(packed, b["raw_size"], digest)
-                                    tmp = cp.with_suffix(".part")
-                                    tmp.write_bytes(block)
-                                    os.replace(tmp, cp)
                                     downloaded += len(packed)
+                                    del packed
+                                    with _atomic_output(cp) as tmp:
+                                        tmp.write(block)
                                 else:
                                     reused += len(block)
+                                file_digest.update(block)
                                 out.write(block)
+                                del block
                             out.flush()
                             os.fsync(out.fileno())
                     finally:
                         if prior_file:
                             prior_file.close()
-                    if file_sha(dest) != e["sha256"]:
+                    # The final verify() still reopens and hashes every staged
+                    # file. Avoid an additional full disk pass during assembly.
+                    if file_digest.hexdigest() != e["sha256"]:
                         raise UpdateError("Completed file failed integrity verification")
                     if self.mac:
                         set_staged_mode(dest, e.get("mode", 0o644))
+                if self.policy() != token:
+                    return {"status": "cancelled", "downloaded": downloaded, "reused": reused}
                 for link in manifest.get("symlinks", []):
                     p = stage / link["path"]
-                    if not p.parent.resolve().is_relative_to(stage.resolve()):
+                    if not p.parent.resolve().is_relative_to(stage_root):
                         raise UpdateError("Unsafe bundle symlink destination")
                     p.parent.mkdir(parents=True, exist_ok=True)
                     if p.is_symlink():
@@ -967,23 +1271,13 @@ class UpdateStore:
                     p.symlink_to(link["target"])
                 write_manifests(stage, manifest)
                 check_private_inventory(stage, manifest)
+                _check_private_sidecars(stage_folder, manifest, staged=True)
                 self.verify(stage, manifest)
-                if final.exists():
-                    check_private_inventory(final, manifest, allow_runtime_cache=True)
-                    self.verify(final, manifest)
-                    shutil.rmtree(stage_folder)
-                else:
-                    os.replace(stage_folder, final.parent if self.mac else final)
-                with lock(self.root / "state.lock"):
-                    state = self.state()
-                    if (state.get("channel", "stable"), state.get("channel_generation", 0)) != token:
-                        return {"status": "cancelled", "downloaded": downloaded, "reused": reused}
-                    state["pending"] = identity
-                    state.pop("failed", None)
-                    atomic_json(self.state_file, state)
+                os.replace(stage_folder, final.parent if self.mac else final)
+                result = self._publish_pending(identity, token, current_id, downloaded, reused)
                 # All chunks are recoverable from the staged version once complete.
-                shutil.rmtree(cache, ignore_errors=True)
-                return {"status": "ready", "version": manifest["version"], "downloaded": downloaded, "reused": reused}
+                _clean_chunk_cache(cache)
+                return result
             except (OSError, ValueError, UpdateError):
                 # Keep verified blocks and partial files for retry, never activate them.
                 raise
@@ -1011,11 +1305,27 @@ class UpdateStore:
 
     def rollback(self):
         with lock(self.root / "state.lock"):
-            state = self.state()
+            state = self._read_state()
             if state.get("current") is None:
                 return False
             previous = state.get("previous")
-            self.verify(self.path(previous))
+            try:
+                if previous == state["current"]:
+                    raise UpdateError("Invalid rollback target")
+                target = self.verify(self.path(previous))
+                if state.get("return_to_stable") and manifest_channel(target) != "stable":
+                    raise UpdateError("The retained version is not stable")
+            except (OSError, ValueError, UpdateError):
+                if previous is None:
+                    raise
+                # A missing or damaged retained copy must not strand a failed
+                # trial. Never publish either fallback before verifying it.
+                target = self.verify(self.base)
+                if state.get("return_to_stable") and manifest_channel(target) != "stable":
+                    raise UpdateError("The original version is not stable")
+                if state.get("stable_anchor") == previous and manifest_channel(target) == "stable":
+                    state["stable_anchor"] = None
+                previous = None
             state.update(current=previous, previous=None, failed=state.get("current"), trial=False)
             state.pop("pending", None)
             state.pop("rollback_requested", None)
@@ -1074,36 +1384,44 @@ class UpdateStore:
         if version is None:
             raise UpdateError("The app in Applications cannot be replaced from here")
         with lock(self.root / "prepare.lock"):
-            state = self.state()
+            state = self._read_state()
+            if version != self.replaceable_base():
+                raise UpdateError("The selected update changed before replacement")
             active = self.path(state["current"])
-            manifest = read_manifest(active)
+            manifest = self._private_manifest(active)
             parent = self.base.parent
             staging = parent / f".{self.base.name}.{uuid.uuid4().hex[:12]}.staging"
+            staging.mkdir()
             try:
                 progress(f"Copying version {version}…")
-                shutil.copytree(active, staging, symlinks=True)
+                shutil.copytree(active, staging, symlinks=True, dirs_exist_ok=True)
                 progress("Checking the copy…")
+                check_private_inventory(staging, manifest, allow_runtime_cache=True, bundle_only=True)
                 self.verify(staging, manifest)
                 retired = self.root / "retired"
+                _check_directory(retired)
                 retired.mkdir(parents=True, exist_ok=True)
-                old = retired / f"{uuid.uuid4().hex[:12]}.app"
-                try:
-                    os.rename(self.base, old)
-                except OSError:            # another volume: set it aside next to the app
-                    old = parent / f".{self.base.name}.{uuid.uuid4().hex[:12]}.replaced"
-                    os.rename(self.base, old)
-                try:
-                    os.rename(staging, self.base)
-                except OSError:
-                    os.rename(old, self.base)
-                    raise
+                with lock(self.root / "state.lock"):
+                    if self._read_state() != state:
+                        raise UpdateError("The selected update changed during replacement")
+                    old = retired / f"{uuid.uuid4().hex[:12]}.app"
+                    try:
+                        os.rename(self.base, old)
+                    except OSError:            # another volume: set it aside next to the app
+                        old = parent / f".{self.base.name}.{uuid.uuid4().hex[:12]}.replaced"
+                        os.rename(self.base, old)
+                    try:
+                        os.rename(staging, self.base)
+                    except OSError:
+                        os.rename(old, self.base)
+                        raise
+                    state.update(current=None, previous=None)
+                    # If this write fails, the verified updated app and previous
+                    # pointer are both still usable. adopt_newer_base retries.
+                    atomic_json(self.state_file, state)
             finally:
                 if staging.exists():
                     shutil.rmtree(staging, ignore_errors=True)
-            with lock(self.root / "state.lock"):
-                state = self.state()
-                state.update(current=None, previous=None)
-                atomic_json(self.state_file, state)
             with contextlib.suppress(OSError):
                 os.utime(self.base)        # Finder and Launch Services pick up the new icon and version
             if sys.platform == "darwin":
@@ -1115,13 +1433,13 @@ class UpdateStore:
 
     def healthy(self):
         with lock(self.root / "state.lock"):
-            state = self.state()
+            state = self._read_state()
             state["trial"] = False
             atomic_json(self.state_file, state)
 
     def request_rollback(self):
         with lock(self.root / "state.lock"):
-            state = self.state()
+            state = self._read_state()
             if state.get("current") is None:
                 raise UpdateError("The original installed version is already active")
             state["rollback_requested"] = True
@@ -1136,17 +1454,24 @@ class UpdateStore:
         """Only obsolete complete versions; never the base, active, previous or stage."""
         try:
             with lock(self.root / "prepare.lock"):
-                state = self.state()
+                state = self._read_state()
                 keep = {state.get(k) for k in ("current", "previous", "pending", "stable_anchor")}
                 retired = self.root / "retired"
-                if retired.is_dir() and not retired.is_symlink():
+                _check_directory(retired)
+                _check_directory(self.versions)
+                if retired.is_dir():
                     shutil.rmtree(retired, ignore_errors=True)   # originals replaced by an update (replace_base)
                 if not self.versions.exists():
                     return
-                for path in self.versions.iterdir():
-                    if ID_RE.fullmatch(path.name) and path.name not in keep and not path.is_symlink() and path.resolve().parent == self.versions.resolve():
-                        shutil.rmtree(path, ignore_errors=True)
-        except UpdateError:
+                with os.scandir(self.versions) as directories:
+                    for index, entry in enumerate(directories):
+                        if index >= MAX_STAGE_ENTRIES:
+                            return
+                        if ID_RE.fullmatch(entry.name) and entry.name not in keep:
+                            info = entry.stat(follow_symlinks=False)
+                            if stat.S_ISDIR(info.st_mode) and not is_link(info):
+                                shutil.rmtree(entry.path, ignore_errors=True)
+        except (UpdateError, OSError, ValueError):
             return  # a preparing version may be complete but not yet published
 
 
@@ -1163,7 +1488,8 @@ def mark_ready():
     token = os.environ.get("AE_READY_FILE")
     if token:
         store_for().protect_stable_anchor()
-        Path(token).write_text("ready", encoding="ascii")
+        with Path(token).open("x", encoding="ascii") as marker:
+            marker.write("ready")
 
 
 @contextlib.contextmanager

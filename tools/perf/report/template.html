@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-$digest'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>$title · Layered Human</title>
+<link rel="icon" href="data:,">
+<style>
+$fonts
+$css
+</style>
+</head>
+<body id="top">
+<a href="#report" class="skip">Skip to report</a>
+<header class="wrap mast">
+  <a class="identity" href="#top"><img src="$mark" width="42" height="42" alt="">Layered Human</a>
+  <div class="edition"><span>$status</span><time>$date</time></div>
+</header>
+<nav aria-label="Report sections"><div class="wrap">$nav</div></nav>
+<main class="wrap" id="report">
+  <div class="hero">$hero</div>
+  $sections
+</main>
+<footer class="wrap">
+  <details><summary>Typography &amp; licenses</summary>$notices</details>
+  <a href="#top">Back to top</a>
+</footer>
+<script>$js</script>
+</body>
+</html>

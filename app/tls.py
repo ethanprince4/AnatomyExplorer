@@ -15,4 +15,6 @@ def https_context():
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
         raise RuntimeError("Updater HTTPS requires certificate and hostname verification")
+    if not context.cert_store_stats()["x509_ca"]:
+        raise RuntimeError("Updater HTTPS requires a nonempty packaged CA bundle")
     return context

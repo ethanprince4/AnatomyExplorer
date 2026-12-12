@@ -1,7 +1,7 @@
 // Resolve of the visibility buffer: the geometry resolve (ids, normals, depth: GL's single-sample pre-pass), the shaded
 // resolve (GL's MSAA colour buffer, resolved), and the readback gathers.
 //
-// Concatenated by app/gpu/renderer.py, in this order:  the generated prelude (SAMPLES, vis_id, load_id / load_ids (culled ids already decoded to (slot << bits) | primitive), bg_tex, the pages of
+// Concatenated by app/gpu/renderer.py, in this order:  the generated prelude (SAMPLES, vis_id, load_id_raw / decode_id, bg_tex, the pages of
 // this pass: fetch_*), clip.wgsl (its `clipped` renamed `clipped_draw`: shading.wgsl has its own), shading.wgsl (its
 // `su` uniform gone: every use of the su fields becomes lk_u_x() (a per-part field, read from the look record apply_look selected) or sg.u_x,
 // and the copy statement of shade_tri is removed, see _su_reads), tables.wgsl (the table buffer), geom.wgsl (page fetches),
@@ -38,6 +38,83 @@ fn vs_fsq(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
 }
 
+// ------------------------------------------------------------------------------------------------ MSAA coverage
+// A bit per sample. Pop the lowest live bit first, consuming a triangle's other samples at the same time.
+// A 4x pixel fits in one vector; the second vector is used only for 8x. Padding never has a live bit.
+const ALL_SAMPLES: u32 = (1u << SAMPLES) - 1u;
+struct SampleIds {
+    lo: vec4<u32>,
+    hi: vec4<u32>,
+};
+
+fn raw_ids(p: vec2<i32>) -> SampleIds {
+    var ids: SampleIds;
+    ids.lo = vec4<u32>(load_id_raw(p, 0));
+    if (SAMPLES >= 2u) { ids.lo.y = load_id_raw(p, 1); }
+    if (SAMPLES >= 4u) {
+        ids.lo.z = load_id_raw(p, 2);
+        ids.lo.w = load_id_raw(p, 3);
+    }
+    if (SAMPLES == 8u) {
+        ids.hi = vec4<u32>(load_id_raw(p, 4), load_id_raw(p, 5), load_id_raw(p, 6), load_id_raw(p, 7));
+    }
+    return ids;
+}
+
+fn one_id(ids: SampleIds) -> bool {
+    let first = vec4<u32>(ids.lo.x);
+    return all(ids.lo == first) && (SAMPLES <= 4u || all(ids.hi == first));
+}
+
+fn id_at(ids: SampleIds, s: u32) -> u32 {
+    if (SAMPLES > 4u && s >= 4u) { return ids.hi[s & 3u]; }
+    return ids.lo[s & 3u];
+}
+
+fn mask4(tests: vec4<bool>) -> u32 {
+    let v = select(vec4<u32>(0u), vec4<u32>(1u, 2u, 4u, 8u), tests);
+    return v.x | v.y | v.z | v.w;
+}
+
+fn id_mask(ids: SampleIds, id: u32) -> u32 {
+    let v = vec4<u32>(id);
+    var m = mask4(ids.lo == v);
+    if (SAMPLES > 4u) { m |= mask4(ids.hi == v) << 4u; }
+    return m & ALL_SAMPLES;
+}
+
+// Only tagged samples need the cull tables. Decode once per distinct raw id, including non-adjacent
+// duplicates. All later comparisons (and the geometry tie break) are on the renderer's decoded ids.
+fn decode_ids(raw: SampleIds) -> SampleIds {
+    let tag = vec4<u32>(0x80000000u);
+    var todo = mask4(raw.lo >= tag);
+    if (SAMPLES > 4u) { todo |= mask4(raw.hi >= tag) << 4u; }
+    todo &= ALL_SAMPLES;
+    var ids = raw;
+    while (todo != 0u) {
+        let v = id_at(raw, firstTrailingBit(todo));
+        let dec = vec4<u32>(decode_id(v));
+        ids.lo = select(ids.lo, dec, raw.lo == vec4<u32>(v));
+        if (SAMPLES > 4u) { ids.hi = select(ids.hi, dec, raw.hi == vec4<u32>(v)); }
+        todo &= ~id_mask(raw, v);
+    }
+    return ids;
+}
+
+// Return (id, sample count). Background and cut-face additions stay at their original places in
+// the sum, even when they interleave with repeated triangles of this or another texture pass.
+fn take_id(ids: SampleIds, left: ptr<function, u32>) -> vec2<u32> {
+    let bits = *left;
+    let id = id_at(ids, firstTrailingBit(bits));
+    if (id == 0u || id == CAP_SAMPLE) {
+        *left = bits & (bits - 1u);
+        return vec2<u32>(id, 1u);
+    }
+    let covered = id_mask(ids, id);
+    *left = bits & ~covered;
+    return vec2<u32>(id, countOneBits(covered));
+}
+
 // ------------------------------------------------------------------------------------------------ attributes
 fn sign_nz(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
@@ -57,21 +134,14 @@ fn oct_decode(p: vec2<f32>) -> vec3<f32> {
 struct Vtx {
     w: vec3<f32>,            // world position
     cl: vec4<f32>,           // clip position (frame.vp: GL x, y, w; z in [0, w])
-    n: vec3<f32>,            // world normal (u_nmat * n), not normalised
     opos: vec3<f32>,         // object position
-    fib: f32,
-    col: vec4<f32>,
-    uv: vec2<f32>,
-    glow: f32,
 };
 
 struct Tri {
     v0: Vtx,
     v1: Vtx,
     v2: Vtx,
-    i0: u32,
-    i1: u32,
-    i2: u32,
+    ix: vec3<u32>,
     a0: vec3<f32>,           // cross(m1, m2), cross(m2, m0), cross(m0, m1) with m_i = (x, y, w) of the clip positions
     a1: vec3<f32>,
     a2: vec3<f32>,
@@ -88,47 +158,22 @@ fn vtx_geom(d: Draw, lp: u32, v: u32) -> Vtx {
     return o;
 }
 
-struct VAttr {
-    n: vec3<f32>,
-    fib: f32,
-    col: vec4<f32>,
-    uv: vec2<f32>,
-    glow: f32,
-};
-
-fn vtx_attr(d: Draw, lp: u32, v: u32) -> VAttr {
-    var o: VAttr;
-    let part = d.b.x;
-    let base = part * PTAB_STRIDE;
-    let rel = v - ptab_w(base + 5u);
+fn vtx_normal(d: Draw, lp: u32, v: u32) -> vec3<f32> {
     let nmat = mat3x3<f32>(d.nmat0.xyz, d.nmat1.xyz, d.nmat2.xyz);
-    o.n = nmat * morph_nrm(d, lp, v, oct_decode(unpack2x16snorm(g_nrm(lp, v))));
-    o.glow = anim_glow(d, lp, v);
-    let s_fib = bitcast<i32>(ptab_w(base + 2u));
-    let s_col = bitcast<i32>(ptab_w(base + 3u));
-    let s_uv = bitcast<i32>(ptab_w(base + 4u));
-    if (s_fib < 0) { o.fib = bitcast<f32>(ptab_w(base + 12u)); } else { o.fib = g_fib(lp, u32(s_fib) + rel); }
-    if (s_col < 0) {
-        o.col = vec4<f32>(bitcast<f32>(ptab_w(base + 13u)), bitcast<f32>(ptab_w(base + 14u)),
-                          bitcast<f32>(ptab_w(base + 15u)), bitcast<f32>(ptab_w(base + 16u)));
-    } else {
-        o.col = g_col(lp, u32(s_col) + rel);
-    }
-    if (s_uv < 0) { o.uv = vec2<f32>(bitcast<f32>(ptab_w(base + 17u)), bitcast<f32>(ptab_w(base + 18u))); }
-    else { o.uv = g_uv(lp, u32(s_uv) + rel); }
-    return o;
+    return nmat * morph_nrm(d, lp, v, oct_decode(unpack2x16snorm(g_nrm(lp, v))));
+}
+
+fn tri_normal(d: Draw, lp: u32, ix: vec3<u32>, b: vec3<f32>) -> vec3<f32> {
+    return b.x * vtx_normal(d, lp, ix.x) + b.y * vtx_normal(d, lp, ix.y) + b.z * vtx_normal(d, lp, ix.z);
 }
 
 fn tri_setup(d: Draw, prim: u32, lp: u32) -> Tri {
     var t: Tri;
     let at = d.a.x + 3u * prim;
-    let ix = g_tri(lp, at);
-    t.i0 = ix.x;
-    t.i1 = ix.y;
-    t.i2 = ix.z;
-    t.v0 = vtx_geom(d, lp, t.i0);
-    t.v1 = vtx_geom(d, lp, t.i1);
-    t.v2 = vtx_geom(d, lp, t.i2);
+    t.ix = g_tri(lp, at);
+    t.v0 = vtx_geom(d, lp, t.ix.x);
+    t.v1 = vtx_geom(d, lp, t.ix.y);
+    t.v2 = vtx_geom(d, lp, t.ix.z);
     let m0 = vec3<f32>(t.v0.cl.x, t.v0.cl.y, t.v0.cl.w);
     let m1 = vec3<f32>(t.v1.cl.x, t.v1.cl.y, t.v1.cl.w);
     let m2 = vec3<f32>(t.v2.cl.x, t.v2.cl.y, t.v2.cl.w);
@@ -137,17 +182,6 @@ fn tri_setup(d: Draw, prim: u32, lp: u32) -> Tri {
     t.a2 = cross(m0, m1);
     t.det = dot(m0, t.a0);
     t.ok = abs(t.det) >= 1e-30;
-    return t;
-}
-
-fn tri_attrs(d: Draw, lp: u32, tin: Tri) -> Tri {
-    var t = tin;
-    let a0 = vtx_attr(d, lp, t.i0);
-    let a1 = vtx_attr(d, lp, t.i1);
-    let a2 = vtx_attr(d, lp, t.i2);
-    t.v0.n = a0.n; t.v0.fib = a0.fib; t.v0.col = a0.col; t.v0.uv = a0.uv; t.v0.glow = a0.glow;
-    t.v1.n = a1.n; t.v1.fib = a1.fib; t.v1.col = a1.col; t.v1.uv = a1.uv; t.v1.glow = a1.glow;
-    t.v2.n = a2.n; t.v2.fib = a2.fib; t.v2.col = a2.col; t.v2.uv = a2.uv; t.v2.glow = a2.glow;
     return t;
 }
 
@@ -196,17 +230,17 @@ fn geom_body(frag: vec4<f32>) -> GeomRes {
     let mask = (1u << bits) - 1u;
     var best_id = 0u;
     var best_depth = 3.0e38;
-    var ids = load_ids(px);
-    for (var s = 0; s < i32(SAMPLES); s++) {
-        let id = ids[s];
-        if (id == 0u) { continue; }
+    // Reuse the winning centre test. In particular, do not refetch, decompress and morph all three
+    // vertices a second time to recover the same indices, perspective weights and winding.
+    var best_ix: vec3<u32>;
+    var best_b: vec3<f32>;
+    var best_ccw = false;
+    let ids = decode_ids(raw_ids(px));
+    var left = ALL_SAMPLES & ~id_mask(ids, 0u);
+    while (left != 0u) {
+        let id = take_id(ids, &left).x;
         let d = load_draw(id >> bits);
         if (d.a.w < GROUP_PAGE0 || d.a.w >= GROUP_PAGE0 + GROUP_PAGES) { continue; }
-        var seen = false;
-        for (var q = 0; q < s; q++) {
-            if (ids[q] == id) { seen = true; }
-        }
-        if (seen) { continue; }
         let t = tri_setup(d, id & mask, d.a.w - GROUP_PAGE0);
         if (!t.ok) { continue; }
         let u = tri_u(t, c);
@@ -223,16 +257,17 @@ fn geom_body(frag: vec4<f32>) -> GeomRes {
         if (depth < best_depth || (depth == best_depth && id < best_id)) {
             best_depth = depth;
             best_id = id;
+            best_ix = t.ix;
+            best_b = b;
+            best_ccw = t.det > 0.0;
         }
     }
     if (best_id == 0u) { discard; }
     let d = load_draw(best_id >> bits);
-    let t = tri_attrs(d, d.a.w - GROUP_PAGE0, tri_setup(d, best_id & mask, d.a.w - GROUP_PAGE0));
-    let b = tri_b(t, c);
-    let wn = b.x * t.v0.n + b.y * t.v1.n + b.z * t.v2.n;
+    let wn = tri_normal(d, d.a.w - GROUP_PAGE0, best_ix, best_b);
     let vm = mat3x3<f32>(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
     var n = normalize(vm * wn);
-    let front = (t.det > 0.0) != ((d.b.z & DRAW_MIRRORED) != 0u);
+    let front = best_ccw != ((d.b.z & DRAW_MIRRORED) != 0u);
     if (!front) { n = -n; }
     var o: GeomRes;
     o.tri = best_id;
@@ -284,55 +319,117 @@ fn q16(v: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(a.x, a.y, b.x);
 }
 
-fn fib_at(t: Tri, p: vec2<i32>) -> f32 {
-    let b = tri_b(t, ndc_of(p));
-    return b.x * t.v0.fib + b.y * t.v1.fib + b.z * t.v2.fib;
+// Fetch optional streams only where the selected look consumes them. The stream base is per part,
+// so fetch it once for the triangle. Interpolate even a constant stream to keep the original rounding.
+fn stream_ix(base: u32, ix: vec3<u32>, stream: i32) -> vec3<u32> {
+    return vec3<u32>(u32(stream)) + (ix - vec3<u32>(ptab_w(base + 5u)));
 }
 
-fn uv_at(t: Tri, p: vec2<i32>) -> vec2<f32> {
-    let b = tri_b(t, ndc_of(p));
-    return b.x * t.v0.uv + b.y * t.v1.uv + b.z * t.v2.uv;
+fn tri_col(lp: u32, base: u32, ix: vec3<u32>, b: vec3<f32>) -> vec4<f32> {
+    let stream = bitcast<i32>(ptab_w(base + 3u));
+    if (stream < 0) {
+        let col = vec4<f32>(ptab_f(base + 13u), ptab_f(base + 14u), ptab_f(base + 15u), ptab_f(base + 16u));
+        return b.x * col + b.y * col + b.z * col;
+    }
+    let i = stream_ix(base, ix, stream);
+    return b.x * g_col(lp, i.x) + b.y * g_col(lp, i.y) + b.z * g_col(lp, i.z);
+}
+
+fn tri_fib(lp: u32, base: u32, ix: vec3<u32>) -> vec3<f32> {
+    let stream = bitcast<i32>(ptab_w(base + 2u));
+    if (stream < 0) { return vec3<f32>(ptab_f(base + 12u)); }
+    let i = stream_ix(base, ix, stream);
+    return vec3<f32>(g_fib(lp, i.x), g_fib(lp, i.y), g_fib(lp, i.z));
+}
+
+fn fib_at(fib: vec3<f32>, b: vec3<f32>) -> f32 {
+    return b.x * fib.x + b.y * fib.y + b.z * fib.z;
+}
+
+fn tri_uv(lp: u32, base: u32, ix: vec3<u32>) -> mat3x2<f32> {
+    let stream = bitcast<i32>(ptab_w(base + 4u));
+    if (stream < 0) {
+        let uv = vec2<f32>(ptab_f(base + 17u), ptab_f(base + 18u));
+        return mat3x2<f32>(uv, uv, uv);
+    }
+    let i = stream_ix(base, ix, stream);
+    return mat3x2<f32>(g_uv(lp, i.x), g_uv(lp, i.y), g_uv(lp, i.z));
+}
+
+fn uv_at(uv: mat3x2<f32>, b: vec3<f32>) -> vec2<f32> {
+    return b.x * uv[0] + b.y * uv[1] + b.z * uv[2];
 }
 
 // One triangle at the pixel centre: MAIN_FS with GL's varyings (perspective-correct, extrapolated on the triangle's plane).
 // GL's implicit derivatives are quad differences: fwidth() of the stripe coordinate is the FINE pair (same row / column),
 // the texture LOD uses the COARSE pair of the quad (here its lower-left pixel), see shading.wgsl note 6.
-fn shade_tri(d: Draw, prim: u32, px: vec2<i32>, c: vec2<f32>, frag: vec2<f32>, fallback: vec3<f32>) -> vec3<f32> {
+fn shade_tri(d: Draw, prim: u32, px: vec2<i32>, c: vec2<f32>, frag: vec2<f32>) -> vec3<f32> {
     let lp = d.a.w - GROUP_PAGE0;
-    let t0 = tri_setup(d, prim, lp);
-    if (!t0.ok) { return fallback; }
-    let t = tri_attrs(d, lp, t0);
+    let t = tri_setup(d, prim, lp);
+    if (!t.ok) { return textureLoad(bg_tex, px, 0).rgb; }
     su = sg;
     apply_look(bitcast<u32>(d.c.y));
     let b = tri_b(t, c);
+    let base = d.b.x * PTAB_STRIDE;
     var si: SurfaceIn;
     si.wpos = b.x * t.v0.w + b.y * t.v1.w + b.z * t.v2.w;
-    si.wnrm = b.x * t.v0.n + b.y * t.v1.n + b.z * t.v2.n;
-    si.opos = b.x * t.v0.opos + b.y * t.v1.opos + b.z * t.v2.opos;
-    si.fib = b.x * t.v0.fib + b.y * t.v1.fib + b.z * t.v2.fib;
-    si.col = b.x * t.v0.col + b.y * t.v1.col + b.z * t.v2.col;
-    si.uv = b.x * t.v0.uv + b.y * t.v1.uv + b.z * t.v2.uv;
-    si.glow = b.x * t.v0.glow + b.y * t.v1.glow + b.z * t.v2.glow;
+    si.wnrm = tri_normal(d, lp, t.ix, b);
+    if (FEAT_DETAIL || FEAT_MOTTLE) {
+        si.opos = b.x * t.v0.opos + b.y * t.v1.opos + b.z * t.v2.opos;
+    }
+    if (su.u_use_vcol == 1) { si.col = tri_col(lp, base, t.ix, b); }
+    if (FEAT_ANIM) {
+        si.glow = b.x * anim_glow(d, lp, t.ix.x) + b.y * anim_glow(d, lp, t.ix.y) + b.z * anim_glow(d, lp, t.ix.z);
+    }
     si.item = i32(d.b.y);
     si.front_facing = t.det > 0.0;
     si.pixel = frag;
-    si.uv_dx = vec2<f32>(0.0);
-    si.uv_dy = vec2<f32>(0.0);
-    si.fib_dx = 0.0;
-    si.fib_dy = 0.0;
-    let q = vec2<i32>(px.x & ~1, px.y & ~1);
     if (FEAT_STRIPE && su.u_stripe == 1) {
-        si.fib_dx = fib_at(t, vec2<i32>(q.x + 1, px.y)) - fib_at(t, vec2<i32>(q.x, px.y));
-        si.fib_dy = fib_at(t, vec2<i32>(px.x, q.y + 1)) - fib_at(t, vec2<i32>(px.x, q.y));
+        // Evaluate both quad endpoints just as in the original shader. Reusing
+        // the centre value here changes rounding of thin bands on Vulkan.
+        let fib = tri_fib(lp, base, t.ix);
+        si.fib = fib_at(fib, b);
+        let q = vec2<i32>(px.x & ~1, px.y & ~1);
+        si.fib_dx = fib_at(fib, tri_b(t, ndc_of(vec2<i32>(q.x + 1, px.y))))
+                  - fib_at(fib, tri_b(t, ndc_of(vec2<i32>(q.x, px.y))));
+        si.fib_dy = fib_at(fib, tri_b(t, ndc_of(vec2<i32>(px.x, q.y + 1))))
+                  - fib_at(fib, tri_b(t, ndc_of(vec2<i32>(px.x, q.y))));
     }
     if (FEAT_TEX && su.u_has_tex == 1) {
-        let u00 = uv_at(t, q);
-        si.uv_dx = uv_at(t, vec2<i32>(q.x + 1, q.y)) - u00;
-        si.uv_dy = uv_at(t, vec2<i32>(q.x, q.y + 1)) - u00;
+        let q = vec2<i32>(px.x & ~1, px.y & ~1);
+        let uv = tri_uv(lp, base, t.ix);
+        si.uv = uv_at(uv, b);
+        let u00 = uv_at(uv, tri_b(t, ndc_of(q)));
+        si.uv_dx = uv_at(uv, tri_b(t, ndc_of(vec2<i32>(q.x + 1, q.y)))) - u00;
+        si.uv_dy = uv_at(uv, tri_b(t, ndc_of(vec2<i32>(q.x, q.y + 1)))) - u00;
     }
     let o = shade_main_ex(si);
-    if (o.kill) { return fallback; }
+    if (o.kill) { return textureLoad(bg_tex, px, 0).rgb; }
     return o.color.rgb;
+}
+
+// Cut faces (caps.py): rgb = shaded face, a = window depth (0 = none). Avoid even touching the
+// placeholder texture when no cuts are active. Both sides of the split must see the same samples.
+fn cap_at(px: vec2<i32>) -> vec4<f32> {
+    if (pass_info.z == 0u) { return vec4<f32>(0.0); }
+    return textureLoad(cap_col, px, 0);
+}
+
+fn shade_ids(raw: SampleIds, px: vec2<i32>, cap_depth: f32) -> SampleIds {
+    var ids = decode_ids(raw);
+    if (cap_depth > 0.0) {
+        for (var s = 0u; s < SAMPLES; s++) {
+            if (cap_covers(cap_depth, load_depth(px, i32(s)))) {
+                if (s < 4u) { ids.lo[s] = CAP_SAMPLE; }
+                else { ids.hi[s - 4u] = CAP_SAMPLE; }
+            }
+        }
+    }
+    return ids;
+}
+
+fn in_shade_pass(d: Draw) -> bool {
+    return d.a.w >= GROUP_PAGE0 && d.a.w < GROUP_PAGE0 + GROUP_PAGES && bitcast<u32>(d.c.z) == pass_info.x;
 }
 
 // GL's MSAA colour buffer, resolved: every sample holds the colour of the front-most triangle covering it (shaded once per
@@ -344,48 +441,30 @@ fn fs_shade(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let c = ndc_of(px);
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
-    let bgc = textureLoad(bg_tex, px, 0).rgb;
-    var ids = load_ids(px);
-    // Cut faces (caps.py): rgb = shaded face, a = its window depth (0 = none). A sample it passes the depth test on is the face,
-    // not the surface (GL: CAPMIX_FS draws into the MSAA buffer); marked CAP_SAMPLE so that it joins no triangle's count.
-    let cc = textureLoad(cap_col, px, 0);
-    if (pass_info.z != 0u && cc.a > 0.0) {
-        for (var s = 0; s < i32(SAMPLES); s++) {
-            if (cap_covers(cc.a, load_depth(px, s))) { ids[s] = CAP_SAMPLE; }
-        }
+    let cc = cap_at(px);
+    let ids = shade_ids(raw_ids(px), px, cc.a);
+    if (ids.lo.x == 0u && one_id(ids)) {
+        if (pass_info.y != 1u) { discard; }
+        return vec4<f32>(textureLoad(bg_tex, px, 0).rgb, 1.0);
     }
     var acc = vec3<f32>(0.0);
     var counted = 0u;
-    for (var s = 0; s < i32(SAMPLES); s++) {
-        let id = ids[s];
-        if (id == CAP_SAMPLE) {
+    var left = ALL_SAMPLES;
+    while (left != 0u) {
+        let hit = take_id(ids, &left);
+        let id = hit.x;
+        if (id == 0u || id == CAP_SAMPLE) {
             if (pass_info.y == 1u) {
-                acc += q16(cc.rgb);
-                counted++;
-            }
-            continue;
-        }
-        if (id == 0u) {
-            if (pass_info.y == 1u) {
-                acc += bgc;
+                if (id == 0u) { acc += textureLoad(bg_tex, px, 0).rgb; }
+                else { acc += q16(cc.rgb); }
                 counted++;
             }
             continue;
         }
         let d = load_draw(id >> bits);
-        if (d.a.w < GROUP_PAGE0 || d.a.w >= GROUP_PAGE0 + GROUP_PAGES) { continue; }
-        if (bitcast<u32>(d.c.z) != pass_info.x) { continue; }
-        var first = true;
-        var count = 1u;
-        for (var q = 0; q < i32(SAMPLES); q++) {
-            if (ids[q] == id) {
-                if (q < s) { first = false; }
-                if (q > s) { count++; }
-            }
-        }
-        if (!first) { continue; }
-        acc += q16(shade_tri(d, id & mask, px, c, frag.xy, bgc)) * f32(count);
-        counted += count;
+        if (!in_shade_pass(d)) { continue; }
+        acc += q16(shade_tri(d, id & mask, px, c, frag.xy)) * f32(hit.y);
+        counted += hit.y;
     }
     if (counted == 0u) { discard; }
     let inv = 1.0 / f32(SAMPLES);
@@ -396,8 +475,8 @@ fn fs_shade(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 // fs_shade runs as many shade_tri iterations per SIMD wave as its worst pixel has distinct triangles; pixels with 2..4 are the
 // triangle edges of dense meshes, so most lanes idle. The split (app/gpu/shade_split.py, ANATOMY_SHADE_SPLIT) shades every
 // (pixel, extra triangle) pair of the pass in a compute pass with one entry per thread and has fs_shade_x add the results:
-//   cs_x_cls    per pixel: the first distinct triangle of the pass stays inline; each later one becomes an entry (pixel and count,
-//               id) of the entry texture, one atomicAdd per workgroup on one of X_R counters (one global counter serialises);
+//   cs_x_cls    per pixel: the first distinct triangle of the pass stays inline; each later one becomes an entry (pixel, id)
+//               of the entry texture, one atomicAdd per nonempty workgroup on one of X_R counters (one global counter serialises);
 //               xidx[pixel] = its first entry (X_NONE: its region is full, shade inline)
 //   cs_x_args   per region: entry count -> cnt texture, dispatch size (x: workgroups of the fullest region, y: regions)
 //   cs_x_shade  one entry per thread: q16(shade_tri(..)) into res (exactly what fs_shade computes before the weighting by count)
@@ -423,36 +502,6 @@ fn x_texel(i: u32) -> vec2<i32> {
     return vec2<i32>(i32(i % X_W), i32(i / X_W));
 }
 
-// The sample ids of the pixel as fs_shade sees them: cut-face samples are CAP_SAMPLE.
-fn x_ids(px: vec2<i32>, cc: vec4<f32>) -> array<u32, 8> {
-    var ids = load_ids(px);
-    if (pass_info.z != 0u && cc.a > 0.0) {
-        for (var s = 0; s < i32(SAMPLES); s++) {
-            if (cap_covers(cc.a, load_depth(px, s))) { ids[s] = CAP_SAMPLE; }
-        }
-    }
-    return ids;
-}
-
-// Is sample s the first sample of a triangle this pass shades (fs_shade's tests)? Its sample count goes to `cnt`.
-// (A repeated id is rejected before its draw is loaded: the draw's tests give the same answer for the same id.)
-fn x_first(ids: ptr<function, array<u32, 8>>, s: i32, bits: u32, cnt: ptr<function, u32>) -> bool {
-    let id = (*ids)[s];
-    if (id == CAP_SAMPLE || id == 0u) { return false; }
-    for (var q = 0; q < s; q++) {
-        if ((*ids)[q] == id) { return false; }
-    }
-    let d = load_draw(id >> bits);
-    if (d.a.w < GROUP_PAGE0 || d.a.w >= GROUP_PAGE0 + GROUP_PAGES) { return false; }
-    if (bitcast<u32>(d.c.z) != pass_info.x) { return false; }
-    var count = 1u;
-    for (var q = s + 1; q < i32(SAMPLES); q++) {
-        if ((*ids)[q] == id) { count++; }
-    }
-    *cnt = count;
-    return true;
-}
-
 var<workgroup> x_wg_n: atomic<u32>;
 var<workgroup> x_wg_base: u32;
 
@@ -463,28 +512,34 @@ fn cs_x_cls(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocati
     workgroupBarrier();
     let px = vec2<i32>(g.xy);
     let bits = frame.info.x;
-    var ex_id: array<u32, 8>;
-    var ex_n: array<u32, 8>;
+    var ex_id: array<u32, SAMPLES>;
     var k = 0u;
     if (g.x < u32(frame.screen.x) && g.y < u32(frame.screen.y)) {
-        var ids = x_ids(px, textureLoad(cap_col, px, 0));
-        var nvalid = 0u;
-        for (var s = 0; s < i32(SAMPLES); s++) {
-            var count = 1u;
-            if (!x_first(&ids, s, bits, &count)) { continue; }
-            if (nvalid > 0u) {
-                ex_id[k] = ids[s];
-                ex_n[k] = count;
-                k++;
+        let raw = raw_ids(px);
+        // A cut or a pass filter can only remove triangles. If all samples agree there can be
+        // no extra, so skip the cull table, cap depth tests and draw table for the whole pixel.
+        if (!one_id(raw)) {
+            let ids = shade_ids(raw, px, cap_at(px).a);
+            var left = ALL_SAMPLES & ~id_mask(ids, 0u) & ~id_mask(ids, CAP_SAMPLE);
+            var have_first = false;
+            while (left != 0u) {
+                let id = take_id(ids, &left).x;
+                if (!in_shade_pass(load_draw(id >> bits))) { continue; }
+                if (have_first) {
+                    ex_id[k] = id;
+                    k++;
+                }
+                have_first = true;
             }
-            nvalid++;
         }
     }
-    let off = atomicAdd(&x_wg_n, k);
+    var off = 0u;
+    if (k != 0u) { off = atomicAdd(&x_wg_n, k); }
     workgroupBarrier();
     let region = (wg.x + wg.y * 7u) % X_R;
     if (li == 0u) {
-        x_wg_base = atomicAdd(&xcnt[region], atomicLoad(&x_wg_n));
+        let total = atomicLoad(&x_wg_n);
+        if (total != 0u) { x_wg_base = atomicAdd(&xcnt[region], total); }
     }
     workgroupBarrier();
     if (k == 0u) { return; }
@@ -493,11 +548,16 @@ fn cs_x_cls(@builtin(global_invocation_id) g: vec3<u32>, @builtin(local_invocati
     let local = x_wg_base + off;
     if (local + k > reg_n) {                                  // no room for the whole pixel: fs_shade_x shades it inline
         textureStore(xidx_w, px, vec4<u32>(X_NONE, 0u, 0u, 0u));
+        // The indirect dispatch clamps to reg_n. Invalidate the unused tail of a straddling
+        // allocation so it cannot run an old entry against the next frame's draw table.
+        for (var j = local; j < reg_n; j++) {
+            textureStore(ent_w, x_texel(region * reg_n + j), vec4<u32>(0u));
+        }
         return;
     }
     let first = region * reg_n + local;
     for (var j = 0u; j < k; j++) {
-        textureStore(ent_w, x_texel(first + j), vec4<u32>(g.x | (g.y << 14u) | (ex_n[j] << 28u), ex_id[j], 0u, 0u));
+        textureStore(ent_w, x_texel(first + j), vec4<u32>(g.x | (g.y << 14u), ex_id[j], 0u, 0u));
     }
     textureStore(xidx_w, px, vec4<u32>(first, 0u, 0u, 0u));
 }
@@ -528,12 +588,12 @@ fn cs_x_shade(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_in
     let dims = textureDimensions(ent_r);
     let i = region * ((dims.x * dims.y) / X_R) + j;
     let e = textureLoad(ent_r, x_texel(i), 0).xy;
+    if (e.y == 0u) { return; }                                 // unused tail, shaded inline
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
     let px = vec2<i32>(i32(e.x & 0x3fffu), i32((e.x >> 14u) & 0x3fffu));
-    let bgc = textureLoad(bg_tex, px, 0).rgb;
     let d = load_draw(e.y >> bits);
-    let col = q16(shade_tri(d, e.y & mask, px, ndc_of(px), vec2<f32>(px) + vec2<f32>(0.5), bgc));
+    let col = q16(shade_tri(d, e.y & mask, px, ndc_of(px), vec2<f32>(px) + vec2<f32>(0.5)));
     textureStore(res_w, x_texel(i), vec4<f32>(col, 1.0));
 }
 
@@ -543,42 +603,40 @@ fn fs_shade_x(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let c = ndc_of(px);
     let bits = frame.info.x;
     let mask = (1u << bits) - 1u;
-    let bgc = textureLoad(bg_tex, px, 0).rgb;
-    let cc = textureLoad(cap_col, px, 0);
-    var ids = x_ids(px, cc);
+    let cc = cap_at(px);
+    let ids = shade_ids(raw_ids(px), px, cc.a);
+    if (ids.lo.x == 0u && one_id(ids)) {
+        if (pass_info.y != 1u) { discard; }
+        return vec4<f32>(textureLoad(bg_tex, px, 0).rgb, 1.0);
+    }
     var acc = vec3<f32>(0.0);
     var counted = 0u;
     var nvalid = 0u;
-    var xi = 0u;
     var xb = X_NONE;
-    for (var s = 0; s < i32(SAMPLES); s++) {
-        let id = ids[s];
-        if (id == CAP_SAMPLE) {
+    var left = ALL_SAMPLES;
+    while (left != 0u) {
+        let hit = take_id(ids, &left);
+        let id = hit.x;
+        if (id == 0u || id == CAP_SAMPLE) {
             if (pass_info.y == 1u) {
-                acc += q16(cc.rgb);
+                if (id == 0u) { acc += textureLoad(bg_tex, px, 0).rgb; }
+                else { acc += q16(cc.rgb); }
                 counted++;
             }
             continue;
         }
-        if (id == 0u) {
-            if (pass_info.y == 1u) {
-                acc += bgc;
-                counted++;
-            }
-            continue;
-        }
-        var count = 1u;
-        if (!x_first(&ids, s, bits, &count)) { continue; }      // not shaded by this pass, or not the first sample of its triangle
+        let d = load_draw(id >> bits);
+        if (!in_shade_pass(d)) { continue; }
+        // The classifier writes xidx only for pixels with extras. This is the first point where
+        // this pass is known to have a second triangle, so every read has a current-frame writer.
         if (nvalid == 1u) { xb = textureLoad(xidx_r, px, 0).x; }
-        if (nvalid == 0u || xb == X_NONE) {
-            let d = load_draw(id >> bits);
-            acc += q16(shade_tri(d, id & mask, px, c, frag.xy, bgc)) * f32(count);
+        if (xb == X_NONE) {
+            acc += q16(shade_tri(d, id & mask, px, c, frag.xy)) * f32(hit.y);
         } else {
-            acc += textureLoad(res_r, x_texel(xb + xi), 0).rgb * f32(count);
-            xi++;
+            acc += textureLoad(res_r, x_texel(xb + nvalid - 1u), 0).rgb * f32(hit.y);
         }
         nvalid++;
-        counted += count;
+        counted += hit.y;
     }
     if (counted == 0u) { discard; }
     let inv = 1.0 / f32(SAMPLES);

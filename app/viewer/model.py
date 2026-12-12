@@ -19,17 +19,23 @@ import re
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from ..load_control import checkpoint
 from ..terminology import american_text
-from . import gltf_loader as gl
 from . import prepared_cache
 
+if TYPE_CHECKING:
+    from . import gltf_loader as gl
+
 # vertex layout: pos3 nrm3 dpos3 dnrm3 fib1 col4 uv2 = 19 floats
-VERTEX_FLOATS = 19
+VERTEX_FLOATS = prepared_cache.VERTEX_FLOATS
 NO_FIBRE = -1.0e6
+_VERTEX_TAIL = np.array([0.] * 6 + [NO_FIBRE] + [1.] * 4 + [0.] * 2, dtype=np.float32)
+_PACK_ROWS = 32768
+_BOX_CORNERS = (np.arange(8)[:, None] & [2, 1, 4]) != 0  # same ordering as meshgrid(...).T
 
 
 @dataclass
@@ -163,15 +169,30 @@ def srgb_to_linear(c):
 
 def _join(chunks, shape, dtype):
     """np.concatenate(chunks) without holding a second full copy: each chunk is released once it is copied in."""
+    if len(chunks) == 1 and chunks[0].shape == shape and chunks[0].dtype == dtype:
+        return chunks.pop()
     out = np.empty(shape, dtype=dtype)
     at = 0
     for i, chunk in enumerate(chunks):
+        checkpoint()
         n = len(chunk)
         out[at:at + n] = chunk
         at += n
         chunks[i] = None
     chunks.clear()
     return out
+
+
+def _geometry_buffers(sizes):
+    """Allocate once when the loader already knows the exact size of every primitive."""
+    if prepared_cache.active() is not None:
+        return [], []
+    vertices = indices = 0
+    for nv, ni in sizes:
+        if nv and ni:
+            vertices += nv
+            indices += ni
+    return np.empty((vertices, VERTEX_FLOATS), np.float32), np.empty(indices, np.uint32)
 
 
 class ViewerModel:
@@ -218,13 +239,18 @@ class ViewerModel:
     def _finish(self, verts, inds):
         checkpoint()
         if not self.parts:
-            raise gl.GltfError("the file has no triangle meshes to show")
+            from ..gltf_data import GltfError
+            raise GltfError("the file has no triangle meshes to show")
         prepared = prepared_cache.active()
         if prepared is not None:
             # the arrays come ready-made (memory-mapped) from the prepared-model cache
             self.vertices, self.indices = prepared.vertices, prepared.indices
-            if self._n_verts != len(self.vertices) or self._n_inds != len(self.indices):
+            if (self._n_verts != len(self.vertices) or self._n_inds != len(self.indices)
+                    or len(self.parts) != len(prepared.part_meta)):
                 raise prepared_cache.PreparedMismatch("array sizes differ from the parts")
+        elif isinstance(verts, np.ndarray):
+            self.vertices = verts[:self._n_verts]
+            self.indices = inds[:self._n_inds]
         else:
             self.vertices = _join(verts, (self._n_verts, VERTEX_FLOATS), np.float32)
             checkpoint()
@@ -235,12 +261,14 @@ class ViewerModel:
         if prepared is not None:
             self.bounds_min, self.bounds_max = prepared.bounds[0].copy(), prepared.bounds[1].copy()
         else:
-            pts = []
-            for p in self.parts:
+            pts = np.empty((len(self.parts), 8, 3))
+            box = np.ones((8, 4))
+            for i, p in enumerate(self.parts):
+                checkpoint()
                 M = self.node_matrix(p.node)
-                for corner in np.array(np.meshgrid(*zip(p.local_min, p.local_max))).T.reshape(-1, 3):
-                    pts.append((M @ np.append(corner, 1.0))[:3])
-            pts = np.array(pts)
+                box[:, :3] = np.where(_BOX_CORNERS, p.local_max, p.local_min)
+                pts[i] = (M @ box[..., None])[:, :3, 0]
+            pts = pts.reshape(-1, 3)
             self.bounds_min, self.bounds_max = pts.min(0), pts.max(0)
         self._finish_bounds = (np.array(self.bounds_min), np.array(self.bounds_max))
         self._item_boxes = None
@@ -254,7 +282,7 @@ class ViewerModel:
             # ready-made arrays: only the part's recorded range and bounds are applied
             count = int(np.asarray(idx).size)
             m = prepared.part_geometry(len(self.parts), part.name, n, count)
-            if m["first"] != self._n_inds or m["base"] != self._n_verts:
+            if m["id"] != part.id or m["first"] != self._n_inds or m["base"] != self._n_verts:
                 raise prepared_cache.PreparedMismatch("part offsets differ")
             part.first, part.count, part.vertex_base, part.vertex_count = m["first"], count, m["base"], n
             part.local_min = np.array(m["min"], dtype=np.float32)
@@ -267,26 +295,42 @@ class ViewerModel:
             self._n_verts += n
             self._n_inds += count
             return
-        v = np.zeros((n, VERTEX_FLOATS), dtype=np.float32)
-        v[:, 0:3] = pos
-        v[:, 3:6] = nrm if nrm is not None else smooth_normals(pos, idx)
-        v[:, 12] = NO_FIBRE
-        v[:, 13:17] = 1.0
+        base = self._n_verts
+        count = int(np.asarray(idx).size)
+        if isinstance(verts, np.ndarray):
+            v = verts[base:base + n]
+            shifted = inds[self._n_inds:self._n_inds + count]
+        else:
+            v = np.empty((n, VERTEX_FLOATS), np.float32)
+            shifted = np.empty(count, np.uint32)
+            verts.append(v)
+            inds.append(shifted)
+        if nrm is None:
+            nrm = smooth_normals(pos, idx)
+        elif np.shape(nrm) != (n, 3):
+            # Validate the whole input before tiling, including a single shared normal.
+            nrm = np.broadcast_to(nrm, (n, 3))
+        # Reduce each coordinate over the fast scalar loop, then pack a cache-sized tile at a time.
+        lo = np.array([axis.min() for axis in pos.T])
+        hi = np.array([axis.max() for axis in pos.T])
+        c = (lo + hi) / 2
+        radius = 0.0
+        for start in range(0, n, _PACK_ROWS):
+            checkpoint()
+            rows = slice(start, start + _PACK_ROWS)
+            v[rows, :3] = pos[rows]
+            v[rows, 3:6] = nrm[rows]
+            v[rows, 6:] = _VERTEX_TAIL
+            radius = max(radius, float(np.linalg.norm(pos[rows] - c, axis=1).max()))
         if extra is not None:
             extra(v)
-        base = self._n_verts
-        lo, hi = pos.min(0), pos.max(0)
-        c = (lo + hi) / 2
+        np.add(np.asarray(idx).ravel(), np.uint32(base), dtype=np.uint32, casting="unsafe", out=shifted)
         part.first = self._n_inds
-        part.count = int(np.asarray(idx).size)
+        part.count = count
         part.vertex_base = base
         part.vertex_count = n
         part.local_min, part.local_max, part.local_centre = lo, hi, c
-        part.local_radius = float(np.linalg.norm(pos - c, axis=1).max()) if n else 0.0
-        verts.append(v)
-        shifted = np.asarray(idx).astype(np.uint32).ravel()      # a fresh array: offset it in place
-        shifted += np.uint32(base)
-        inds.append(shifted)
+        part.local_radius = radius
         self._geom_log.append((part.first, part.count, base, n, lo, hi, c, part.local_radius))
         self.parts.append(part)
         self._n_verts += n
@@ -296,8 +340,9 @@ class ViewerModel:
         p = self.parts.pop()
         if self._geom_log:
             self._geom_log.pop()
-        verts.pop()
-        inds.pop()
+        if not isinstance(verts, np.ndarray):
+            verts.pop()
+            inds.pop()
         self._n_verts -= p.vertex_count
         self._n_inds -= p.count
 
@@ -349,9 +394,10 @@ class ViewerModel:
         self.node_weights = dict(self._default_weights)
         clip_weight = 0.0
         if self.clip is not None:
+            from .gltf_loader import sample_channel
             for ch in self.clip.channels:
                 if ch.path == "weights":
-                    val = gl.sample_channel(ch, t)
+                    val = sample_channel(ch, t)
                     if val is not None and len(val):
                         self.node_weights[ch.node] = float(val[0])
                         clip_weight = max(clip_weight, float(val[0]))
@@ -468,6 +514,8 @@ class Model(ViewerModel):
     kind = "glb"
 
     def __init__(self, path):
+        # Native NPZ models share ViewerModel but never need the glTF reader.
+        from . import gltf_loader as gl
         super().__init__()
         self.path = Path(path)
         self.doc = gl.load(self.path)
@@ -570,6 +618,7 @@ class Model(ViewerModel):
 
     # ------------------------------------------------------------------ build
     def _world_matrices(self):
+        from .gltf_loader import trs_matrix
         doc = self.doc
         n = len(doc.nodes)
         world = [None] * n
@@ -578,7 +627,7 @@ class Model(ViewerModel):
             nd = doc.nodes[i]
             if nd.matrix is not None:
                 return nd.matrix
-            return gl.trs_matrix(nd.translation, nd.rotation, nd.scale)
+            return trs_matrix(nd.translation, nd.rotation, nd.scale)
 
         # Topology has already been validated by the reader. Iteration also
         # handles valid deeply nested exports without Python recursion limits.
@@ -653,21 +702,72 @@ class Model(ViewerModel):
     def _build(self):
         doc = self.doc
         self.node_world = self._world_matrices()
-        verts, inds = [], []
+        nodes = []
+        nv = ni = 0
+        for index, node in enumerate(doc.nodes):
+            checkpoint()
+            if node.mesh is None or node.mesh >= len(doc.meshes) or not self.keep_node(index):
+                continue
+            nodes.append(index)
+            for prim in doc.meshes[node.mesh].primitives:
+                if len(prim.attributes["POSITION"]) and len(prim.indices) >= 3:
+                    nv += len(prim.attributes["POSITION"])
+                    ni += prim.indices.size
+        # A custom item_key may discard parts during construction. Preserve the streaming
+        # builder for those subclasses, and never give custom packing rules a shared key.
+        if type(self).item_key is not Model.item_key or any(doc.nodes[i].name is None for i in nodes):
+            self._build_meshes(nodes, [], [])
+            return
+        key = None
+        if all(getattr(type(self), name) is getattr(Model, name)
+               for name in ("_uv_set", "_look", "_add_part", "node_matrix", "part_matrix")):
+            key = prepared_cache.static_glb_key(self, nodes, (nv * VERTEX_FLOATS + ni) * 4)
+        if key and prepared_cache.unfit(key):
+            key = None
+        replace = False
+        if key:
+            cached = prepared_cache.lookup(key, touch=False)
+            if cached is not None:
+                try:
+                    with prepared_cache.using(cached):
+                        self._build_meshes(nodes, [], [])
+                    self.lod = cached.lod
+                    self._prepared_key = key
+                    return
+                except prepared_cache.PreparedMismatch:
+                    # Only geometry construction has run at this point. Keep the validated
+                    # document and sidecar, discard the failed attempt, then repack once.
+                    self.parts.clear()
+                    self.items.clear()
+                    self._geom_log.clear()
+                    self._n_verts = self._n_inds = 0
+                    self.vertices = self.indices = None
+                cached = None
+                replace = prepared_cache.may_replace(key)
+                if not replace:
+                    key = None
+        self._build_meshes(nodes, *_geometry_buffers([(nv, ni)]))
+        if key:
+            if replace:
+                prepared_cache.drop_unfit(key)
+            self._prepared_key = key
+            self._prepared_plan = dict(key=key, source={"path": str(self.path)}, decode=[], warnings=[])
+
+    def _build_meshes(self, nodes, verts, inds):
+        doc = self.doc
         pid = 0
         roles = self.sidecar.get("roles") or {}
         ann_ids = set(roles.get("annotation", []))
         cov_ids = set(roles.get("covering", []))
         item_of = {}
         slugs = {sid: s.get("slug") for sid, s in (self.sidecar.get("structures") or {}).items()}
-        for ni, nd in enumerate(doc.nodes):
+        for ni in nodes:
             checkpoint()
-            if nd.mesh is None or nd.mesh >= len(doc.meshes) or not self.keep_node(ni):
-                continue
+            nd = doc.nodes[ni]
             mesh = doc.meshes[nd.mesh]
             for pi, prim in enumerate(mesh.primitives):
                 a = prim.attributes
-                pos = a["POSITION"][:, :3].astype(np.float32)
+                pos = a["POSITION"][:, :3].astype(np.float32, copy=False)
                 if len(pos) == 0 or len(prim.indices) < 3:
                     continue
                 col = a.get("COLOR_0")

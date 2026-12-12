@@ -27,6 +27,7 @@ REL_TOL = 1e-5                # about 40 x the rounding of a float32 matrix prod
 # the six sides of the view volume as rows applied to the view-projection matrix: a point is beyond a side when
 # (side @ vp) @ (x, y, z, 1) > 0, that is x > w, -x > w, y > w, -y > w, z > w, -z > w
 _SIDES = np.array([[s if a == k else 0.0 for k in range(3)] + [-1.0] for a in range(3) for s in (1.0, -1.0)])
+_CORNERS = np.array([[i & 1, (i >> 1) & 1, (i >> 2) & 1] for i in range(8)], dtype=bool)
 
 
 class DrawRanges:
@@ -128,8 +129,76 @@ class DrawRanges:
         self.half = (hi - lo) * 0.5
         ext = np.maximum(np.abs(lo).max(axis=0), np.abs(hi).max(axis=0)) if ok.any() else np.zeros(3)
         self.extent = np.append(ext, 1.0)
+        self.scene_corners = None
+        if ok.any() and np.all(ok == has_v):
+            corners = np.ones((8, 4))
+            corners[:, :3] = np.where(_CORNERS, hi[ok].max(axis=0), lo[ok].min(axis=0))
+            self.scene_corners = corners
 
     # ------------------------------------------------------------------ frame
+    def projected_bounds(self, vp):
+        """Conservative NDC bounds when the *entire* dataset is inside the frustum, else None.
+
+        With positive clip w, each perspective coordinate attains its extrema at corners. Include the
+        float32 dot-product uncertainty in the numerator and denominator before taking the bounds.
+        A contained scene needs no per-structure view test, even when the camera has just rotated.
+        """
+        if self.scene_corners is None:
+            return None
+        vp = np.asarray(vp, dtype=np.float64)
+        p = self.scene_corners @ vp.T
+        tol = REL_TOL * (np.abs(vp) @ self.extent) + 1e-12
+        w = p[:, 3:] - tol[3]
+        if not (np.abs(p[:, :3]) + tol[:3] < w).all():
+            return None
+        xy = p[:, :2] / p[:, 3:]
+        # |xy| < 1, so the change in xy when w is rounded is at most tol[3] / w.
+        margin = (tol[:2] + tol[3]) / w
+        return (xy - margin).min(axis=0), (xy + margin).max(axis=0)
+
+    @staticmethod
+    def ao_region(bounds, size):
+        """Scissor for both AO passes. Leave room for bilinear blur taps, including wrap at texture edges."""
+        if bounds is None:
+            return None
+        start, end = [], []
+        for lo, hi, length in zip(*bounds, size):
+            a, b = int((lo + 1) * 0.5 * length) - 4, int((hi + 1) * 0.5 * length) + 5
+            if a <= 0 or b >= length:
+                a, b = 0, length
+            start.append(a)
+            end.append(b)
+        x, y = start
+        w, h = end[0] - x, end[1] - y
+        if w * h > 0.75 * size[0] * size[1]:
+            return None
+        return x, y, w, h
+
+    def part_regions(self, vp, ids, size):
+        """Padded pixel rectangle of each part, or None for a full clear if its projection is uncertain.
+
+        Used for slice parity only, where all of a visible part's vertices are kept. Compute all eight
+        projected corners together and allow for float32 errors even at the edges of a zoomed-in view.
+        """
+        if not len(ids):
+            return []
+        vp = np.asarray(vp, dtype=np.float64)
+        xyz = np.where(_CORNERS, self.box_max[ids, None, :], self.box_min[ids, None, :])
+        p = xyz @ vp[:, :3].T + vp[:, 3]
+        tol = REL_TOL * (np.abs(vp) @ self.extent) + 1e-12
+        valid = self.box_ok[ids] & (p[:, :, 3] > tol[3]).all(axis=1)
+        if not valid.any():
+            return [None] * len(ids)
+        p = p[valid]
+        w = p[:, :, 3:]
+        xy = p[:, :, :2] / w
+        margin = (tol[:2] + np.abs(xy) * tol[3]) / (w - tol[3])
+        scale = 0.5 * np.asarray(size)
+        lo = np.clip(((xy - margin).min(axis=1) + 1) * scale - 2, 0, np.asarray(size) - 1).astype(int)
+        hi = np.clip(((xy + margin).max(axis=1) + 1) * scale + 3, 1, size).astype(int)
+        rects = iter(np.column_stack((lo, hi - lo)).tolist())
+        return [tuple(next(rects)) if ok else None for ok in valid]
+
     def _least(self, rows):
         """Smallest value of rows @ (x, y, z, 1) over each structure's box: (n, len(rows))."""
         return self.center @ rows[:, :3].T + rows[:, 3] - self.half @ np.abs(rows[:, :3]).T
@@ -199,12 +268,18 @@ class DrawRanges:
         return first, self.sorted_end[stop - 1] - first
 
     @staticmethod
-    def bridge(first, count, limit):
-        """At most `limit` draws: the smallest gaps are drawn through (the shader rejects what lies in them)."""
+    def bridge(first, count, limit, max_draws=None):
+        """Join the smallest gaps first. On the loop path, spend extra draws to avoid large hidden meshes."""
         if len(first) <= limit:
             return first, count
         end = first + count
         gaps = first[1:] - end[:-1]
+        if max_draws is not None:
+            # A fixed 64 draws can nearly double the triangles of an isolated system. Keep gaps of at
+            # least 4096 triangles where possible, with a hard ceiling on the number of GL calls.
+            limit = max(limit, min(max_draws, 1 + int(np.count_nonzero(gaps >= 3 * 4096))))
+            if limit >= len(first):
+                return first, count
         keep = np.sort(np.argsort(gaps, kind="stable")[len(gaps) - (limit - 1):])     # the largest gaps stay gaps
         start = np.concatenate(([0], keep + 1))
         stop = np.concatenate((keep, [len(first) - 1]))

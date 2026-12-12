@@ -22,6 +22,7 @@ morph / explode / animation displacement of the vertices (hook `cap_vertex_world
 from __future__ import annotations
 
 import os
+import struct
 import types
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,7 +32,8 @@ import wgpu
 
 from app.gpu import cutclass
 from app.gpu.geometry import geom_prelude
-from app.gpu.shading_uniforms import IGNORED as SHADE_IGNORED, SIZE as SHADE_SIZE, pack_shading_uniforms
+from app.gpu.shading_uniforms import FIELD_BY_NAME, IGNORED as SHADE_IGNORED, SIZE as SHADE_SIZE, pack_shading_uniforms
+from app.viewer.model import Look, ViewerModel
 
 WGSL = Path(__file__).with_name("wgsl")
 TU, BU, SS = wgpu.TextureUsage, wgpu.BufferUsage, wgpu.ShaderStage
@@ -44,12 +46,13 @@ CAPDRAW_BYTES = 112
 CAPCULL_BYTES = 96                   # caps_cull.wgsl CapCull
 MIN_DENSITY = 4.0                    # pixels of the item rectangle per triangle below which a part keeps the plain draw
 COMPACT_MIN_CLUSTERS = 16            # parts with fewer clusters keep the plain draw: nothing worth masking
-MASK_BUDGET = 96 << 20               # bytes of the three masked index copies of one frame (caps_cull.wgsl); parts beyond it draw plain
+MASK_BUDGET = 96 << 20               # bytes of the two masked index regions of one frame (caps_cull.wgsl); parts beyond it draw plain
 NO_STREAM = 0
 COL_STREAM = 3                       # index of "col" in geometry.VARIABLE
 COL_CONST = slice(7, 11)             # columns 13..16 inside const_tail (columns 6..18)
 
 CAP_TARGETS = (("albedo", "rgba16float"), ("normal", "rgba16float"), ("id", "rg32float"), ("zp", "r32float"))
+CLIP_BYTES = FIELD_BY_NAME["u_noclip"].offset  # clip planes, flags and mode are the leading fields of ShadeU
 
 
 class CapsError(RuntimeError):
@@ -89,6 +92,14 @@ def _pack_shade(values, previous=None):
     for name, value in values.items():
         if name in SHADE_IGNORED:                 # the packer never inspects these values
             continue
+        # _set_look emits Python scalars for most fields. Keep exact float bits (including
+        # signed zero), without constructing a temporary zero-dimensional array for each.
+        if type(value) is float:
+            key.append((name, float, struct.pack("=d", value)))
+            continue
+        if type(value) is int:
+            key.append((name, int, value))
+            continue
         a = np.asarray(value)
         if a.dtype.kind not in "biuf":
             return None, pack_shading_uniforms(values)
@@ -97,6 +108,126 @@ def _pack_shade(values, previous=None):
     if previous is not None and previous[0] == key:
         return previous
     return key, pack_shading_uniforms(values)
+
+
+def _immutable(value):
+    # Only exact built-in types. A numeric subclass or even a tuple containing an
+    # array can change its conversion without changing identity.
+    return (value is None or type(value) in (float, int, bool)
+            or (type(value) is tuple and all(type(x) in (float, int, bool) for x in value)))
+
+
+def _material_record(p, fs, flip, look, base, previous):
+    """Skip _set_look only when every input is still the very same immutable value.
+
+    Strong references to individual fields catch replacements, including +0 -> -0.
+    Recipes, arrays, colour modes and callbacks still resolve and snapshot all uniforms.
+    The caller replaces the independent clip prefix for the built-in look.
+    """
+    plain = (look is None and type(p.look) is Look and type(fs.opaque_materials) is bool
+             and fs.colours is None and type(fs.override) is dict and p.item not in fs.override)
+    if plain and previous is not None and previous[2] is not None:
+        fields, opaque, mirrored = previous[2]
+        current = vars(p.look)
+        if opaque == fs.opaque_materials and mirrored == flip and len(current) == len(fields):
+            for name, value in fields.items():
+                if name not in current or current[name] is not value:
+                    break
+            else:
+                return previous
+
+    if look is None:
+        u = look_uniforms(p, fs)
+    else:
+        u = dict(base)
+        u.update(look(p))
+    u.update(u_noclip=0, u_batched=0, u_flip=flip, u_weight=0.0)
+    key, data = _pack_shade(u, previous[:2] if previous is not None else None)
+    inputs = None
+    if plain and all(map(_immutable, vars(p.look).values())):
+        inputs = (vars(p.look).copy(), fs.opaque_materials, flip)
+    return key, data, inputs
+
+
+def _cut_items(model, by_item, planes, on):
+    """Current world-space corners and strict plane crossings, in first occurrence order.
+
+    Batch ViewerModel._box's eight homogeneous corners and matrix products. Do not use the
+    widened classifier bounds for the intersection decision: a tangent is not a cut. A model
+    that supplies a different box implementation must still be queried directly.
+    """
+    if not by_item or not any(on):
+        return [], {}
+    if getattr(model._box, "__func__", None) is not ViewerModel._box or len(by_item) < 8:
+        cut = []
+        for it, ps in by_item.items():
+            box = np.concatenate([model._box(p) for p in ps], 0)
+            for i in range(3):
+                if on[i]:
+                    dd = box @ planes[i][:3] + planes[i][3]
+                    if dd.min() < 0.0 < dd.max():
+                        cut.append((it, ps, box))
+                        break
+        return cut, {p.id: model.part_matrix(p) for _it, ps, _b in cut for p in ps}
+
+    parts = [p for ps in by_item.values() for p in ps]
+    # Procedural parts commonly all use node zero. With no item offsets the standard
+    # transform is a pure function of node within this call. Never keep it across frames.
+    if (isinstance(model, ViewerModel) and getattr(model.part_matrix, "__func__", None) is ViewerModel.part_matrix
+            and getattr(model.node_matrix, "__func__", None) is ViewerModel.node_matrix
+            and model.item_offsets is None):
+        nodes, mats = {}, {}
+        for p in parts:
+            if p.node not in nodes:
+                nodes[p.node] = model.part_matrix(p)
+            mats[p.id] = nodes[p.node]
+    else:
+        mats = {p.id: model.part_matrix(p) for p in parts}
+    lo = np.asarray([p.local_min for p in parts], np.float64)
+    hi = np.asarray([p.local_max for p in parts], np.float64)
+    corners = np.ones((len(parts), 8, 4), np.float64)
+    for axis, bit in enumerate((4, 2, 1)):
+        corners[:, :, axis] = np.where(np.arange(8) & bit, hi[:, axis, None], lo[:, axis, None])
+    transforms = np.asarray([mats[p.id] for p in parts], np.float64)
+    boxes = np.ascontiguousarray((corners @ transforms.swapaxes(1, 2))[:, :, :3])
+    ends = np.cumsum([len(ps) for ps in by_item.values()])
+    starts = np.r_[0, ends[:-1]]
+    crossed = np.zeros(len(ends), bool)
+    for i in range(3):
+        if on[i]:
+            # Keep each part's 8x3 matrix-vector product. A multipart item can cross even if
+            # *none* of its parts cross individually, so reduce across the whole item's range.
+            dd = boxes @ planes[i][:3] + planes[i][3]
+            low = np.minimum.reduceat(dd.min(1), starts)
+            high = np.maximum.reduceat(dd.max(1), starts)
+            crossed |= (low < 0.0) & (high > 0.0)
+    return [(it, ps, boxes[a:b].reshape(-1, 3)) for (it, ps), a, b, hit in
+            zip(by_item.items(), starts.tolist(), ends.tolist(), crossed.tolist()) if hit], mats
+
+
+def _single_rects(cut, VP, w, h):
+    """Batch Renderer._screen_rect for the common single-part case. Multipart items can
+    lose individual parts to classification and still use the scalar path with the remaining box.
+    """
+    if len(cut) < 8:
+        return {}
+    singles = [(it, box) for it, ps, box in cut if len(ps) == 1 and box.shape == (8, 3)]
+    if len(singles) < 8:
+        return {}
+    corners = np.ones((len(singles), 8, 4), np.float64)
+    corners[:, :, :3] = [box for _, box in singles]
+    pts = corners @ VP.T
+    full = (pts[:, :, 3] <= 1e-6).any(1)
+    # A box reaching the eye plane gets the complete target, including when w == 0.
+    pts[full] = (0.0, 0.0, 0.0, 1.0)
+    ndc = pts[:, :, :2] / pts[:, :, 3:4]
+    dims = np.array([w, h])
+    lo = np.floor((ndc.min(1) * 0.5 + 0.5) * dims) - 2
+    hi = np.ceil((ndc.max(1) * 0.5 + 0.5) * dims) + 2
+    lo[full], hi[full] = 0, dims
+    bounds = np.column_stack((np.clip(lo, 0, dims), np.clip(hi, 0, dims))).astype(np.int64)
+    return {it: (x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
+            for (it, _), (x0, y0, x1, y1) in zip(singles, bounds.tolist())}
 
 
 @dataclass
@@ -129,6 +260,70 @@ class CapPlan:
     parts: list = field(default_factory=list)    # per record: the part's index in model.parts (diagnostics)
 
 
+def _disjoint_batches(items):
+    """Consecutive items may share a parity target only when their pixel rectangles are disjoint.
+
+    The half-open scissors are hard rasterization limits. Keep both stages in original draw order,
+    including at equal cap keys. Bound the overlap search for large grids of tiny items.
+    """
+    batch = []
+    for item in items:
+        x0, y0, x1, y1 = item.rect
+        if len(batch) >= 64 or any(x0 < prev.rect[2] and prev.rect[0] < x1 and
+                                   y0 < prev.rect[3] and prev.rect[1] < y1 for prev in batch):
+            yield batch
+            batch = []
+        batch.append(item)
+    if batch:
+        yield batch
+
+
+def _gather_attachments(views, parity, clear):
+    op = "clear" if clear else "load"
+    depth = {"view": views["parity" if parity else "key"], "depth_load_op": op,
+             "depth_store_op": "store", "depth_clear_value": 1.0}
+    colours = [] if parity else [
+        {"view": views[n], "load_op": op, "store_op": "store", "clear_value": (0, 0, 0, 0)} for n, _f in CAP_TARGETS]
+    return colours, depth
+
+
+def _native_gather_begin(enc, views):
+    """Reuse at most four native attachment descriptors within this gather.
+
+    wgpu 0.32.0 marshals the same four colour attachments, depth and descriptor into CFFI
+    for every overlapping item. Only cache those immutable inputs. Each pass still gets a
+    fresh encoder via the backend's error-checked call. Keep instrumented encoders on the
+    public path so wrappers can observe each pass and supply their own timestamps.
+    """
+    if getattr(wgpu, "__version__", None) != "0.32.0" or type(enc).__module__ != "wgpu.backends.wgpu_native._api":
+        return None
+    from wgpu.backends.wgpu_native import _api
+    method = enc.begin_render_pass
+    if (type(enc) is not _api.GPUCommandEncoder or getattr(method, "__module__", None) != _api.__name__
+            or getattr(method, "__qualname__", None) != "GPUCommandEncoder.begin_render_pass"
+            or hasattr(method, "__wrapped__")):
+        return None
+    descriptors = {}
+
+    def begin(parity, clear):
+        desc = descriptors.get((parity, clear))
+        if desc is None:
+            colours, depth = _gather_attachments(views, parity, clear)
+            # Use wgpu's own converters. new_struct_p retains both nested pointers and
+            # the closure holds the views. Nothing here outlives the gather or a resize.
+            attachments = [enc._create_render_pass_color_attachment(c) for c in colours]
+            desc = _api.new_struct_p(
+                "WGPURenderPassDescriptor *", label=_api.to_c_string_view(""),
+                colorAttachments=_api.new_array("WGPURenderPassColorAttachment[]", attachments),
+                colorAttachmentCount=len(attachments),
+                depthStencilAttachment=enc._create_render_pass_stencil_attachment(depth))
+            descriptors[parity, clear] = desc
+        raw = _api.libf.wgpuCommandEncoderBeginRenderPass(enc._internal, desc)
+        return _api.GPURenderPassEncoder("", raw, enc._device)
+
+    return begin
+
+
 class CapPasses:
     """Cut-face passes on one wgpu device.  ``device`` is a wgpu device (app.gpu.device.Gpu.device)."""
 
@@ -141,6 +336,7 @@ class CapPasses:
         self.t = {}
         self.v = {}
         self.size = None
+        self._rect = None                    # union of this gather's scissors, GL row order
         self._modules = {}
         self._cmp = 0                  # geometry stage (0 plain, 1 / 2 compressed)  -- compressed geometry: non-indexed draws, vertex_index = logical index position
         self._pipes = {}
@@ -168,7 +364,8 @@ class CapPasses:
         self._cull_bgs = None
         self._bg_pg = None
         self._dsel_buf = None
-        self._shade_records = {}        # part index -> (input snapshot, ShadeU); only the previous plan's drawn parts
+        self._shade_records = {}        # part index -> (uniform key, ShadeU, immutable inputs) for the previous plan
+        self._clip_record = None
         self._uploads = {}              # fixed CPU-owned input slots -> (actual destination buffer, immutable bytes)
         self._layouts()
 
@@ -306,18 +503,19 @@ class CapPasses:
         RA, TB, CS = TU.RENDER_ATTACHMENT, TU.TEXTURE_BINDING, TU.COPY_SRC | TU.COPY_DST   # copies: parity tool readbacks and injection
         t = {"parity": d.create_texture(size=(w, h, 1), format="depth32float", usage=RA | TB, label="cap_parity"),
              "key": d.create_texture(size=(w, h, 1), format="depth32float", usage=RA | CS, label="cap_key"),
-             "nd_copy": d.create_texture(size=(w, h, 1), format="rgba32float", usage=TB | TU.COPY_DST,
-                                         label="cap_nd_copy"),
-             "col": d.create_texture(size=(w, h, 1), format="rgba32float", usage=RA | TB | TU.COPY_SRC, label="cap_col")}
+             # Lay-in needs a snapshot of nd only until SSAO. Its last read precedes encode_colour's
+             # full clear, so the later colour target can hold that snapshot (16 fewer bytes/pixel).
+             "col": d.create_texture(size=(w, h, 1), format="rgba32float", usage=RA | TB | CS, label="cap_col")}
         for name, fmt in CAP_TARGETS:
             t[name] = d.create_texture(size=(w, h, 1), format=fmt, usage=RA | TB | CS, label="cap_" + name)
         self.t = t
         self.v = {k: v.create_view() for k, v in t.items()}
         self.size = (w, h)
+        self._rect = None
         e = lambda i, k: {"binding": i, "resource": self.v[k]}
         self._bg_parity = d.create_bind_group(layout=self.bgl_parity, entries=[e(0, "parity")])
         self._bg_lay = d.create_bind_group(layout=self.bgl_lay, entries=[
-            e(0, "normal"), e(1, "id"), e(2, "zp"), e(3, "nd_copy")])
+            e(0, "normal"), e(1, "id"), e(2, "zp"), e(3, "col")])
         self._bg_mix = d.create_bind_group(layout=self.bgl_mix, entries=[
             e(0, "albedo"), e(1, "normal"), e(2, "id"), e(3, "zp")])
 
@@ -325,8 +523,26 @@ class CapPasses:
         for tex in self.t.values():
             tex.destroy()
         self.t, self.v, self.size = {}, {}, None
+        self._rect = None
+        self._bg_parity = self._bg_lay = self._bg_mix = None
+        # A model change or exiting cut mode must also release the potentially large masked
+        # index ranges and cluster boxes. Neither the next plan nor a diagnostic can reuse them.
+        self.last_mask = self._cull_bgs = None
+        for buf in self._mb.values():
+            buf.destroy()
+        self._mb.clear()
+        if self._clg[1] is not None:
+            self._clg[1].destroy()
+        self._clg = (None, None)
+        self._bg0 = self._bg_su = None
+        for buf in (self._draw_buf, self._shade_buf, self._dsel_buf):
+            if buf is not None:
+                buf.destroy()
+        self._draw_buf = self._shade_buf = self._dsel_buf = None
+        self._draw_cap = 0
         self._pages.clear()
         self._shade_records.clear()
+        self._clip_record = None
         self._uploads.clear()
         self._index_of = (None, None)
 
@@ -422,29 +638,25 @@ class CapPasses:
         for p in draws:
             if model.items[p.item].clip and not p.look.translucent:
                 by_item.setdefault(p.item, []).append(p)
-        cut = []
-        for it, ps in by_item.items():
-            box = np.concatenate([model._box(p) for p in ps], 0)
-            for i in range(3):
-                if on[i]:
-                    dd = box @ planes[i][:3] + planes[i][3]
-                    if dd.min() < 0.0 < dd.max():
-                        cut.append((it, ps, box))
-                        break
+        cut, mats = _cut_items(model, by_item, planes, on)
         if not cut:
             self._shade_records.clear()
             return None
         if self._index_of[0] is not model:
             self._index_of = (model, {p.id: i for i, p in enumerate(model.parts)})
         index_of = self._index_of[1]
-        look = look or (lambda p: look_uniforms(p, fs))
         base = {}
         GLRenderer._clip_uniforms(lambda name, value: base.__setitem__(name, value), clip)
+        self._clip_record = _pack_shade(base, self._clip_record)
+        clip_bytes = self._clip_record[1][:CLIP_BYTES]
         # which side of the cut planes each part lies on (cutclass): a part wholly on the removed side has no fragment that
         # survives the clip test in either pass and is not drawn; one wholly on the kept side skips the clip test
-        mats = {p.id: model.part_matrix(p) for _it, ps, _b in cut for p in ps}
         cls = self._classes(model, [p for _it, ps, _b in cut for p in ps], mats, planes, on, int(_mode), V, VP, camera, h)
-        items, recs, shade, ordinals, part_idx = [], [], [], [], []
+        rects = _single_rects(cut, VP, w, h)
+        items, shade, ordinals, part_idx = [], [], [], []
+        recs = np.zeros((sum(len(ps) for _, ps, _ in cut), 28), np.float32)
+        words = recs.view(np.uint32)
+        last_matrix, flip = None, 0
         shade_records = {}
         cands = []                       # draws of straddling parts that may get cluster masks: (draw, part index)
         ordinal = 0
@@ -459,8 +671,12 @@ class CapPasses:
             if not ps:
                 continue
             # the rectangle only has to hold what the remaining parts can draw
-            rect = GLRenderer._screen_rect(box if len(ps) == n_all else np.concatenate([model._box(p) for p in ps], 0),
-                                           VP, w, h)
+            if it in rects:
+                rect = rects[it]
+            else:
+                if len(ps) != n_all:
+                    box = np.concatenate([model._box(p) for p in ps], 0)
+                rect = GLRenderer._screen_rect(box, VP, w, h)
             if rect is None:
                 continue
             ci = CapItem(it, rect)
@@ -471,28 +687,28 @@ class CapPasses:
                 if page < 0 or count < 3:
                     continue
                 M = mats[p.id]
-                flip = 1 if np.linalg.det(M[:3, :3]) < 0 else 0
-                u = dict(base)
-                u.update(look(p))
-                u.update({"u_noclip": 0, "u_batched": 0, "u_flip": flip, "u_weight": 0.0})
-                packed = _pack_shade(u, self._shade_records.get(pi))
+                if M is not last_matrix or look is not None:
+                    flip = int(np.linalg.det(M[:3, :3]) < 0)
+                    last_matrix = M
+                packed = _material_record(p, fs, flip, look, base, self._shade_records.get(pi))
+                if look is None and packed[1][:CLIP_BYTES] != clip_bytes:
+                    packed = (packed[0], clip_bytes + packed[1][CLIP_BYTES:], packed[2])
                 shade_records[pi] = packed
                 shade.append(packed[1])
                 sb = int(geom.stream_base[pi, COL_STREAM])
                 has = sb >= 0 and "col" in geom.pages[page].counts
-                rec = np.zeros(28, np.float32)
-                ru = rec.view(np.uint32)
-                rec[0:16] = np.ascontiguousarray(M.T, dtype=np.float32).reshape(-1)
+                di = len(part_idx)
+                rec, ru = recs[di], words[di]
+                rec[:16].reshape(4, 4)[:] = M.T
                 rec[16:20] = geom.const_tail[pi, COL_CONST]
                 ru[20] = (sb - int(geom.vbase[pi])) & 0xFFFFFFFF if has else 0
                 ru[21] = 1 if has else 0
                 ru[22] = flip
                 rec[24:27] = (float(it + 1), 1.0 if it in fs.selected else 0.0, 0.80 if p.look.detail is not None else 0.62)
-                recs.append(rec)
                 part_idx.append(pi)
                 ordinals.append(ordinal)
                 ordinal += 1
-                ci.draws.append([len(recs) - 1, page, int(first), int(count), cls[p.id] != cutclass.KEPT, bool(flip), -1])
+                ci.draws.append([di, page, int(first), int(count), cls[p.id] != cutclass.KEPT, bool(flip), -1])
                 if cls[p.id] == cutclass.STRADDLE:
                     cands.append((ci.draws[-1], pi, ci.rect))
             if ci.draws:
@@ -501,10 +717,10 @@ class CapPasses:
         if not items:
             return None
         self.ensure_targets(w, h)
-        n = len(recs)
+        n = len(part_idx)
         self._grow(n)
         q = self.device.queue
-        self._write_if_changed("draw", self._draw_buf, np.ascontiguousarray(np.stack(recs), dtype=np.float32).tobytes())
+        self._write_if_changed("draw", self._draw_buf, recs[:n].tobytes())
         blob = bytearray(n * self.shade_stride)
         for i, b in enumerate(shade):
             blob[i * self.shade_stride:i * self.shade_stride + SHADE_SIZE] = b
@@ -643,14 +859,14 @@ class CapPasses:
 
     # ------------------------------------------------------------------ encoding
     def encode_gather(self, enc, plan, ts=None):
-        """Parity + cap passes of every cut item (2 render passes per item) into the cap targets, after the cluster mask pass
+        """Parity + cap passes of disjoint groups of cut items into the cap targets, after the cluster mask pass
         when the plan has masked parts.
         ts: (query set, begin index, end index) of GPU timestamps around all of the passes, or None."""
         w, h = plan.size
-        v = self.v
-        first = True
-        npass = 2 * len(plan.items)
-        k = 0
+        batches = list(_disjoint_batches(plan.items))
+        begin = _native_gather_begin(enc, self.v) if ts is None and len(batches) >= 4 else None
+        xs, ys, xe, ye = zip(*(ci.rect for ci in plan.items))
+        self._rect = (min(xs), min(ys), max(xe), max(ye))
         began = False
 
         def stamps(last):
@@ -685,33 +901,36 @@ class CapPasses:
                 cp.set_bind_group(3, self._bg_pg, [off])
                 cp.dispatch_workgroups(min(ns, 32768), -(-ns // 32768))
             cp.end()
-        for ci in plan.items:
-            x0, y0, x1, y1 = ci.rect
-            scissor = (x0, h - y1, x1 - x0, y1 - y0)
+        for bi, batch in enumerate(batches):
             for stage in ("parity", "cap"):
-                tw = stamps(k == npass - 1)
-                k += 1
-                if stage == "parity":
-                    rp = enc.begin_render_pass(color_attachments=[], depth_stencil_attachment={
-                        "view": v["parity"], "depth_load_op": "load", "depth_store_op": "store"}, **tw)
-                    rp.set_scissor_rect(*scissor)
-                    rp.set_pipeline(self._pipe(("reset",)))
-                    rp.draw(3)
+                parity = stage == "parity"
+                clear = bi == 0
+                if parity and not clear:
+                    # No parity information survives a batch. Clear once at the start or for a
+                    # large area. For repeated small overlapping batches keep the local reset,
+                    # avoiding a full-frame write per batch on devices without fast depth clears.
+                    clear = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in
+                                (ci.rect for ci in batch)) * 2 >= w * h
+                if begin is None:
+                    colours, depth = _gather_attachments(self.v, parity, clear)
+                    tw = stamps(not parity and bi == len(batches) - 1)
+                    rp = enc.begin_render_pass(color_attachments=colours, depth_stencil_attachment=depth, **tw)
                 else:
-                    op = "clear" if first else "load"
-                    rp = enc.begin_render_pass(
-                        color_attachments=[{"view": v[n], "load_op": op, "store_op": "store", "clear_value": (0, 0, 0, 0)}
-                                           for n, _f in CAP_TARGETS],
-                        depth_stencil_attachment={"view": v["key"], "depth_load_op": op, "depth_store_op": "store",
-                                                  "depth_clear_value": 1.0}, **tw)
-                    first = False
-                    rp.set_scissor_rect(*scissor)
+                    rp = begin(parity, clear)
+                if parity:
+                    if not clear:
+                        rp.set_pipeline(self._pipe(("reset",)))
+                        for ci in batch:
+                            x0, y0, x1, y1 = ci.rect
+                            rp.set_scissor_rect(x0, h - y1, x1 - x0, y1 - y0)
+                            rp.draw(3)
+                else:
                     rp.set_bind_group(3, self._bg_parity)
                 rp.set_bind_group(0, self._bg0)
                 group = None                  # page bound at group 2
                 ibuf = None                   # index buffer bound: a page number, or "mask"
                 pipe = None
-                for di, page, first_index, count, clip, flip, listed in ci.draws:
+                for di, page, first_index, count, clip, flip, listed in self._scissored_draws(rp, batch, h):
                     rp.set_bind_group(1, self._bg_su, [di * self.shade_stride, di * self.ubo_align])
                     if group != page:
                         rp.set_bind_group(2, plan.pages[page][0])
@@ -741,6 +960,18 @@ class CapPasses:
                         rp.draw_indexed(count, 1, first_index, 0, di)
                 rp.end()
 
+    @staticmethod
+    def _scissored_draws(rp, batch, h):
+        for ci in batch:
+            x0, y0, x1, y1 = ci.rect
+            rp.set_scissor_rect(x0, h - y1, x1 - x0, y1 - y0)
+            yield from ci.draws
+
+    def _scissor(self, gl_order):
+        w, h = self.size
+        x0, y0, x1, y1 = self._rect or (0, 0, w, h)
+        return x0, y0 if gl_order else h - y1, x1 - x0, y1 - y0
+
     def encode_lay_in(self, enc, id_tex, nd_tex):
         """Lay the cut faces into the single-sample id and nd targets (GL: CAPMIX_PRE_FS into the pre-pass).
 
@@ -748,12 +979,16 @@ class CapPasses:
         nd_tex  wgpu texture rgba32float (view-space normal, linear view depth; 0 = background), GL row order;
                 RENDER_ATTACHMENT | COPY_SRC.  A cut face wins where its window depth is smaller (GL's depth test).
         """
-        w, h = self.size
-        enc.copy_texture_to_texture({"texture": nd_tex}, {"texture": self.t["nd_copy"]}, (w, h, 1))
+        # Every pixel outside the gathered rectangles has zp == 0. Copy and test only the
+        # enclosing rectangle at its original coordinates, so sampling and depth math are identical.
+        x, y, w, h = self._scissor(True)
+        enc.copy_texture_to_texture({"texture": nd_tex, "origin": (x, y, 0)},
+                                    {"texture": self.t["col"], "origin": (x, y, 0)}, (w, h, 1))
         rp = enc.begin_render_pass(color_attachments=[
             {"view": id_tex.create_view(), "load_op": "load", "store_op": "store"},
             {"view": nd_tex.create_view(), "load_op": "load", "store_op": "store"}])
         rp.set_pipeline(self._pipe(("lay",)))
+        rp.set_scissor_rect(x, y, w, h)
         rp.set_bind_group(0, self._bg0)
         rp.set_bind_group(1, self._bg_lay)
         rp.draw(3)
@@ -766,6 +1001,7 @@ class CapPasses:
         rp = enc.begin_render_pass(color_attachments=[], depth_stencil_attachment={
             "view": depth_view, "depth_load_op": "load", "depth_store_op": "store"})
         rp.set_pipeline(self._pipe(("depth", depth_format, int(samples), bool(gl_order))))
+        rp.set_scissor_rect(*self._scissor(gl_order))
         rp.set_bind_group(0, self._bg0)
         rp.set_bind_group(1, self._bg_lay)
         rp.draw(3)
@@ -788,6 +1024,7 @@ class CapPasses:
         rp = enc.begin_render_pass(color_attachments=[{
             "view": self.v["col"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 0)}])
         rp.set_pipeline(self._pipe(("col",)))
+        rp.set_scissor_rect(*self._scissor(True))
         rp.set_bind_group(0, self._bg0)
         rp.set_bind_group(1, shade_bg)
         rp.set_bind_group(2, self._bg_mix)
@@ -808,6 +1045,7 @@ class CapPasses:
         rp = enc.begin_render_pass(color_attachments=[att], depth_stencil_attachment={
             "view": depth_view, "depth_load_op": "load", "depth_store_op": "store"})
         rp.set_pipeline(self._pipe(("mix", colour_format, depth_format, int(samples))))
+        rp.set_scissor_rect(*self._scissor(False))
         rp.set_bind_group(0, self._bg0)
         rp.set_bind_group(1, shade_bg)
         rp.set_bind_group(2, self._bg_mix)

@@ -1,17 +1,23 @@
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from operator import itemgetter
 
 from .terminology import canonical_name
 
 
+_SEPARATORS = re.compile(r"[^a-z0-9]+")
+_KIND_BONUS = {"structure": 3, "group": 2, "landmark": 0, "clinical": 1, "tissue": 1, "micro": 1,
+               "lesson": 2, "radiology": 2}
+
+
 def normalize(text):
     text = unicodedata.normalize("NFKD", text or "")
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    text = canonical_name(text).replace("—", " ")
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return text.strip()
+    if not text.isascii():
+        text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return _SEPARATORS.sub(" ", canonical_name(text)).strip()
 
 
 @dataclass
@@ -163,17 +169,19 @@ class SearchIndex:
         if not q:
             return []
         q = SYNONYMS.get(q, q)
-        qwords = q.split()
+        # All three matching rules require the longest query word somewhere in
+        # the same field. Reject misses in str.__contains__ before scoring.
+        words = dict.fromkeys(q.split())
+        needle = max(words, key=len)
+        prefixes = [(word, " " + word) for word in words]
         results = []
         for e in self.entries:
-            score = self._score(e.norm, e.words, q, qwords)
-            if e.norm_alt:
-                alt = self._score(e.norm_alt, tuple(e.norm_alt.split()), q, qwords)
-                score = max(score, alt - 4 if alt else 0)
-            if score <= 0:
+            score = self._score(e.norm, q, prefixes) if needle in e.norm else 0
+            if score < 96 and needle in e.norm_alt:
+                score = max(score, self._score(e.norm_alt, q, prefixes) - 4)
+            if not score:
                 continue
-            score += {"structure": 3, "group": 2, "landmark": 0, "clinical": 1, "tissue": 1, "micro": 1,
-                      "lesson": 2, "radiology": 2}[e.kind]
+            score += _KIND_BONUS[e.kind]
             if e.system == "attachments":
                 score -= 6
             elif e.system == "reference":
@@ -181,25 +189,57 @@ class SearchIndex:
             score -= min(len(e.norm), 80) * 0.05
             results.append((score, e))
         if not results and len(q) >= 4:
-            for e in self.entries:
-                r = max((SequenceMatcher(None, q, w).ratio() for w in e.words), default=0)
-                r = max(r, SequenceMatcher(None, q, e.norm).ratio())
-                if r >= 0.78:
-                    results.append((r * 40, e))
-        results.sort(key=lambda x: -x[0])
+            results = self._fuzzy(q)
+        results.sort(key=itemgetter(0), reverse=True)
         return [e for _, e in results[:limit]]
 
     @staticmethod
-    def _score(norm, words, q, qwords):
-        if not norm:
-            return 0
+    def _score(norm, q, prefixes):
         if norm == q:
             return 100
         if norm.startswith(q):
             return 90
-        if all(any(w.startswith(qw) for w in words) for qw in qwords):
-            first = words[0].startswith(qwords[0]) if words else False
-            return 80 if first else 75
-        if q in norm:
-            return 65
-        return 0
+        if q == prefixes[0][0]:
+            # The caller has already found this single word in the field.
+            return 75 if prefixes[0][1] in norm else 65
+        # Normalization leaves only single spaces between words. Check those
+        # boundaries directly, including for long lesson and radiology text.
+        for word, boundary in prefixes:
+            if not norm.startswith(word) and boundary not in norm:
+                return 65 if q in norm else 0
+        return 80 if norm.startswith(prefixes[0][0]) else 75
+
+    def _fuzzy(self, q):
+        """Score each distinct title or title word at most once per miss."""
+        # ratio = 2 * matched / (n + m). To reach .78, 100 * matched
+        # must be >= 39 * (n + m). Neither the shorter length nor the
+        # character multiset intersection can be smaller than matched.
+        n = len(q)
+        shortest, longest = (39 * n + 60) // 61, 61 * n // 39
+        counts = Counter(q).items()
+        ratios = {}
+        results = []
+        for e in self.entries:
+            best = 0
+            for term in (*e.words, e.norm):
+                if not shortest <= len(term) <= longest:
+                    continue
+                ratio = ratios.get(term)
+                if ratio is None:
+                    allowed_missing = (61 * n - 39 * len(term)) // 100
+                    for c, count in counts:
+                        missing = count - term.count(c)
+                        if missing > 0:
+                            allowed_missing -= missing
+                            if allowed_missing < 0:
+                                ratio = 0
+                                break
+                    else:
+                        # Keep the original matcher orientation and autojunk rules.
+                        ratio = SequenceMatcher(None, q, term).ratio()
+                    ratios[term] = ratio
+                if ratio > best:
+                    best = ratio
+            if best >= 0.78:
+                results.append((best * 40, e))
+        return results

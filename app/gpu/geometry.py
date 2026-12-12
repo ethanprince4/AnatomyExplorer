@@ -41,7 +41,8 @@ quant.py) stays float32 inside posq (flag in posb). wgsl/geom.wgsl g_pos decodes
 inflated by the realised maximum error of the part, so hi-Z culling never rejects a pixel of the decoded geometry.
 
 The buffer back end is a "sink" (GpuSink for wgpu, HostSink for tests without an adapter), both with
-create(size, label) / write(handle, offset, array) / read(handle) / finish().
+create(size, label) / write(handle, offset, array) / read(handle) / finish(). A streaming sink may implement
+finish_page(page) to seal and release each buffer as soon as the last range of the page has been written.
 """
 from __future__ import annotations
 
@@ -51,13 +52,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from app.load_control import checkpoint
 from app.viewer import lod as _lod
 
 from . import clusters as _cl
 from . import quant as _q
 
-SCAN_ROWS = 1 << 19                    # vertex rows examined / packed per step
-INDEX_CHUNK = 1 << 22                  # indices per upload step
+SCAN_ROWS = 1 << 16                    # keep the gathered 76-byte rows under 5 MiB
+INDEX_CHUNK = 1 << 20                  # indices per upload step
 VERTEX_FLOATS = 19
 BYTES_BEFORE = VERTEX_FLOATS * 4
 
@@ -79,17 +81,40 @@ def _sign_nz(v):
     return np.where(v >= 0.0, 1.0, -1.0).astype(v.dtype)
 
 
+def _oct_xy(n):
+    """Two unit-stride float32 lanes. Keep the original x+y+z order, divisions and sign of zero."""
+    x, y, z = np.ascontiguousarray(np.asarray(n, dtype=np.float32).T)
+    l1 = np.abs(x) + np.abs(y) + np.abs(z)
+    safe = l1 > 1e-30
+    if not safe.all():
+        l1[~safe] = 1.0
+    x, y = x / l1, y / l1
+    low = z < 0.0
+    if low.any():
+        # -0 is nonnegative here. copysign alone would fold it the other way.
+        qx, qy = 1.0 - np.abs(y), 1.0 - np.abs(x)
+        x = np.where(low, np.where(x >= 0.0, qx, -qx), x)
+        y = np.where(low, np.where(y >= 0.0, qy, -qy), y)
+    if not safe.all():
+        x[~safe] = y[~safe] = 0.0
+    return x, y
+
+
 def oct_encode(n):
     """(N, 3) vectors -> (N, 2) float32 octahedral coordinates in [-1, 1] (direction only; zero -> +Z)."""
-    n = np.asarray(n, dtype=np.float32)
-    l1 = np.abs(n).sum(axis=1, keepdims=True)
-    safe = l1 > 1e-30
-    p = n[:, :2] / np.where(safe, l1, 1.0)
-    low = n[:, 2] < 0.0
-    if low.any():
-        q = (1.0 - np.abs(p[:, ::-1])) * _sign_nz(p)
-        p = np.where(low[:, None], q, p)
-    return np.where(safe, p, 0.0).astype(np.float32)
+    return np.column_stack(_oct_xy(n))
+
+
+def _pack_normals(n):
+    """oct_pack(oct_encode(n)) without materialising an interleaved float array."""
+    xy = _oct_xy(n)
+    packed = np.empty((len(n), 2), dtype=np.int16)
+    for i, lane in enumerate(xy):
+        np.clip(lane, -1.0, 1.0, out=lane)
+        lane *= np.float32(32767.0)
+        np.rint(lane, out=lane)
+        packed[:, i] = lane
+    return packed.view(np.uint32).reshape(-1)
 
 
 def oct_pack(p):
@@ -182,6 +207,8 @@ class GpuSink:
     def finish(self):
         """Submit the staged writes and wait for the queue (wgpu-py 0.32's on_submitted_work_done is broken: submit a
         one-word copy and map its destination; the queue is in order)."""
+        if not self.staged:              # a write exactly at the staging limit already waited
+            return
         import wgpu
         if getattr(self, "_idle", None) is None:
             self._idle = (self.device.create_buffer(size=16, usage=wgpu.BufferUsage.COPY_SRC),
@@ -516,9 +543,6 @@ def plan_pages(model, page_bytes, flags, has_anim, max_pages=None, cmp=None, qp=
 
 
 # ------------------------------------------------------------------------------------------------ build
-_ORDER_RAM = 512 << 20                    # a range up to this size is read into RAM once and gathered there
-
-
 def _upload_ordered(sink, page, src, first, count, dest, part, cd, ri):
     """Write the indices of one cluster-ordered range: stored triangle k = source triangle perm[tfirst + k]."""
     ntri = count // 3
@@ -526,17 +550,18 @@ def _upload_ordered(sink, page, src, first, count, dest, part, cd, ri):
     if int(cd.r_ntri[ri]) != ntri:
         raise GeometryError(f"part {part.name!r}: the cluster range holds {int(cd.r_ntri[ri])} triangles, the index range {ntri}")
     tris = np.asarray(src[first:first + count], dtype=np.uint32)
-    if count * 4 <= _ORDER_RAM:
-        tris = np.ascontiguousarray(tris)               # one sequential read of the range, then gather in RAM
     tris = tris.reshape(-1, 3)
     step = INDEX_CHUNK // 3
     for a in range(0, ntri, step):
         b = min(a + step, ntri)
-        blk = np.ascontiguousarray(tris[np.asarray(cd.perm[t0 + a:t0 + b], dtype=np.int64)])
+        checkpoint()
+        blk = np.take(tris, cd.perm[t0 + a:t0 + b], axis=0)
         lo, hi = int(blk.min()), int(blk.max())
         if lo < page.v0 or hi >= page.v1:
             raise GeometryError(f"part {part.name!r} indexes vertices outside its page ({lo}..{hi} not in {page.v0}..{page.v1 - 1})")
-        sink.write(page.buffer, (page.offs["index"] + dest + 3 * a) * 4, blk.reshape(-1) - np.uint32(page.v0))
+        if page.v0:
+            blk -= np.uint32(page.v0)   # take returned a private gather
+        sink.write(page.buffer, (page.offs["index"] + dest + 3 * a) * 4, blk.reshape(-1))
 
 
 def _compress_tables(cd, n_parts):
@@ -566,15 +591,23 @@ def _quant_plan(model, cd, geo_ids, n):
     bud = np.zeros(n, dtype=np.float64)
     tables = {}
     nfloat = 0
-    bits_sum = 0
     for i in geo_ids:
+        checkpoint()
         p = model.parts[i]
-        vo = np.asarray(cd.vorder[p.vertex_base:p.vertex_base + p.vertex_count]).astype(np.int64)
-        pos = np.asarray(vertices[vo, 0:3], dtype=np.float32)
-        tab, w, em, st = _q.plan_part(pos, budget[i])
-        tables[i] = tab
-        blocks[i], words[i], err[i], bud[i] = st["blocks"], w, em, budget[i]
-        nfloat += st["float_blocks"]
+        vo = np.asarray(cd.vorder[p.vertex_base:p.vertex_base + p.vertex_count])
+        blocks[i], bud[i] = -(-len(vo) // _q.BLOCK), budget[i]
+        tab = tables[i] = np.empty((blocks[i], _q.TABLE_WORDS), dtype=np.uint32)
+        for a in range(0, len(vo), SCAN_ROWS):
+            checkpoint()
+            chunk, w, em, st = _q.plan_part(vertices[vo[a:a + SCAN_ROWS], :3], budget[i])
+            if words[i] + w >= 1 << 32:
+                raise GeometryError("a part's quantised positions exceed 2^32 words")
+            chunk[:, 0] += np.uint32(words[i])
+            first = a // _q.BLOCK
+            tab[first:first + len(chunk)] = chunk
+            words[i] += w
+            err[i] = max(err[i], em)
+            nfloat += st["float_blocks"]
     return {"blocks": blocks, "words": words, "err": err, "budget": bud, "tables": tables, "pixels": _q.qerr_pixels(),
             "world_per_pixel": wpp, "min_distance": dmin, "float_blocks": nfloat, "total_blocks": int(blocks.sum())}
 
@@ -596,17 +629,17 @@ def _inflate_bounds(cd, err):
     return dataclasses.replace(cd, cl_geom=geom)
 
 
-def _upload_quantised(sink, page, vertices, vo, vbase, qbase, tab):
-    """Write the block table and the fixed-point data of one part's positions (first-use order ``vo``)."""
-    pos = np.asarray(vertices[vo, 0:3], dtype=np.float32)
-    data = _q.encode_part(pos, tab)
-    tabp = tab.copy()
-    tabp[:, 0] += np.uint32(qbase)
+def _upload_quantised(sink, page, pos, vbase, qbase, tab):
+    """Encode the positions already gathered for this batch. Offsets in tab are relative to the part."""
+    start = int(tab[0, 0])
+    local = tab.copy()
+    local[:, 0] -= np.uint32(start)
+    data = _q.encode_part(pos, local)
+    local[:, 0] += np.uint32(qbase + start)
     o = page.offs
-    sink.write(page.buffer, (o["posb"] + (vbase // _q.BLOCK) * _q.TABLE_WORDS) * 4, tabp)
-    step = 1 << 24
-    for a in range(0, len(data), step):
-        sink.write(page.buffer, (o["posq"] + qbase + a) * 4, np.ascontiguousarray(data[a:a + step]))
+    sink.write(page.buffer, (o["posb"] + (vbase // _q.BLOCK) * _q.TABLE_WORDS) * 4, local)
+    if len(data):
+        sink.write(page.buffer, (o["posq"] + qbase + start) * 4, data)
 
 
 def _upload_compressed(sink, page, src, first, count, dest, part, cd, ri, vbase, newof):
@@ -619,43 +652,43 @@ def _upload_compressed(sink, page, src, first, count, dest, part, cd, ri, vbase,
     if dest % CL_POS:
         raise GeometryError(f"part {part.name!r}: compressed range at index position {dest} is not cluster aligned")
     tris = np.asarray(src[first:first + count], dtype=np.uint32)
-    if count * 4 <= _ORDER_RAM:
-        tris = np.ascontiguousarray(tris)
     tris = tris.reshape(-1, 3)
     vb = part.vertex_base
     o = page.offs
     step = (INDEX_CHUNK // 3) // 64 * 64
     for a in range(0, ntri, step):
+        checkpoint()
         b = min(a + step, ntri)
         m = b - a
         ncl = -(-m // 64)
-        sel = tris[np.asarray(cd.perm[t0 + a:t0 + b], dtype=np.int64)].astype(np.int64) - vb
-        if sel.min() < 0 or sel.max() >= part.vertex_count:
+        sel = np.take(tris, cd.perm[t0 + a:t0 + b], axis=0)
+        if int(sel.min()) < vb or int(sel.max()) >= vb + part.vertex_count:
             raise GeometryError(f"part {part.name!r} indexes vertices outside its own range")
-        new = newof[sel].reshape(-1)
+        sel -= np.uint32(vb)
         cb = np.asarray(cd.cl_base[c0 + a // 64:c0 + a // 64 + ncl])
         wide = (cb >> np.uint32(31)) != 0
-        base = (cb & np.uint32(0x7FFFFFFF)).astype(np.int64)
-        flat = np.full(ncl * CL_POS, -1, dtype=np.int64)
-        flat[:m * 3] = new
-        blk = flat.reshape(ncl, CL_POS)
-        pad = blk < 0
-        blk = np.where(pad, base[:, None], blk)                         # padding: the cluster's base vertex (zero-area slots)
+        base = cb & np.uint32(0x7FFFFFFF)
+        blk = np.empty((ncl, CL_POS), dtype=np.uint32)
+        flat = blk.reshape(-1)
+        # Bounds were checked above. mode='clip' lets take write straight into the output.
+        np.take(newof, sel.reshape(-1), out=flat[:m * 3], mode="clip")
+        flat[m * 3:] = base[-1]         # pad only the last cluster
         if not np.array_equal(blk.min(axis=1), base):
             raise GeometryError(f"part {part.name!r}: the cluster cache's base vertices do not match the vertex order")
-        off = blk - base[:, None]
-        if (off[~wide] > 65535).any():
+        if ((blk.max(axis=1) - base > 65535) & ~wide).any():
             raise GeometryError(f"part {part.name!r}: a cluster not flagged wide spans more than 16 bits")
-        pl = blk + vbase                                                # page-local vertex
-        low = np.where(wide[:, None], pl & 0xFFFF, off).astype(np.uint16)
-        cdir = (base + vbase).astype(np.uint32)
+        cdir = base + np.uint32(vbase)
         nw = int(wide.sum())
         if nw:
             slot = page.nwide + np.arange(nw, dtype=np.uint32)
-            cdir[wide] = np.uint32(WIDE) | slot.astype(np.uint32)
-            hi = (pl[wide] >> 16).astype(np.uint16)
+            cdir[wide] = np.uint32(WIDE) | slot
+            hi = ((blk[wide] + np.uint32(vbase)) >> 16).astype(np.uint16)
             sink.write(page.buffer, (o["idxhi"] + int(page.nwide) * CL_WORDS) * 4, np.ascontiguousarray(hi).view(np.uint32))
             page.nwide += nw
+            # WIDE stores page-local indices, so subtract -vbase modulo 2**32.
+            base[wide] = np.uint32((-vbase) & 0xFFFFFFFF)
+        blk -= base[:, None]
+        low = blk.astype(np.uint16)
         pc = dest // CL_POS + a // 64
         sink.write(page.buffer, (o["cdir"] + pc) * 4, cdir)
         sink.write(page.buffer, (o["idx16"] + pc * CL_WORDS) * 4, np.ascontiguousarray(low).view(np.uint32))
@@ -674,8 +707,12 @@ def _scan_constants(vertices, parts, part_ids):
         bits = first.view(np.uint32)
         todo = set(range(len(VARIABLE)))
         for a in range(0, n, SCAN_ROWS):
+            checkpoint()
             blk = np.asarray(vertices[v0 + a:v0 + min(a + SCAN_ROWS, n), 6:19]).view(np.uint32)
-            diff = (blk != bits).any(axis=0)
+            changed = blk != bits
+            if not changed.any():        # common case: every tail is the part constant
+                continue
+            diff = changed.any(axis=0)
             for k in list(todo):
                 c0, c1 = cols[VARIABLE[k]]
                 if diff[c0:c1].any():
@@ -689,6 +726,7 @@ def _scan_constants(vertices, parts, part_ids):
 def _anim_nonzero(src, p):
     """Does the part carry any non-zero procedural-animation data (morph targets or phase)?"""
     for a in range(0, p.vertex_count, SCAN_ROWS):
+        checkpoint()
         blk = src[p.vertex_base + a:p.vertex_base + min(a + SCAN_ROWS, p.vertex_count)]
         if np.any(blk["m"]) or np.any(blk["phase"]):
             return True
@@ -847,6 +885,7 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
         else:
             index_range = {(int(a), int(b)): ri for ri, (a, b) in enumerate(zip(clusters.r_part, clusters.r_slot))}
 
+    finish_page = getattr(sink, "finish_page", None)
     for pi, (page, index_layout) in enumerate(layouts):
         # ---- one buffer for the whole page
         page.buffer = sink.create(page.words * 4, f"page{pi}")
@@ -857,8 +896,8 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
                 b = min(a + SCAN_ROWS, page.v1)
                 blk = np.asarray(vertices[a:b])
                 sink.write(page.buffer, (o["pos"] + (a - page.v0) * 3) * 4, np.ascontiguousarray(blk[:, 0:3]))
-                nrm = np.ascontiguousarray(blk[:, 3:6])
-                packed = oct_pack(oct_encode(nrm))
+                nrm = blk[:, 3:6]
+                packed = _pack_normals(nrm)
                 sink.write(page.buffer, (o["nrm"] + (a - page.v0)) * 4, packed)
                 if measure:
                     _measure_normals(nrm, packed, nrm_stats)
@@ -877,15 +916,18 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
             # ---- every stream of every part, gathered in the part's first-use vertex order
             for i in page.parts:
                 p = parts[i]
-                vo = np.asarray(clusters.vorder[p.vertex_base:p.vertex_base + p.vertex_count]).astype(np.int64)
+                vo = np.asarray(clusters.vorder[p.vertex_base:p.vertex_base + p.vertex_count])
                 for a in range(0, p.vertex_count, SCAN_ROWS):
                     b = min(a + SCAN_ROWS, p.vertex_count)
-                    blk = np.asarray(vertices[vo[a:b]])
+                    blk = np.take(np.asarray(vertices), vo[a:b], axis=0) if vertices.flags.c_contiguous else vertices[vo[a:b]]
                     at_v = int(vbase[i]) + a
                     if qp is None:
                         sink.write(page.buffer, (o["pos"] + at_v * 3) * 4, np.ascontiguousarray(blk[:, 0:3]))
-                    nrm = np.ascontiguousarray(blk[:, 3:6])
-                    packed = oct_pack(oct_encode(nrm))
+                    else:
+                        tab = qplans["tables"][i][a // _q.BLOCK:-(-b // _q.BLOCK)]
+                        _upload_quantised(sink, page, blk[:, :3], at_v, int(qbase[i]), tab)
+                    nrm = blk[:, 3:6]
+                    packed = _pack_normals(nrm)
                     sink.write(page.buffer, (o["nrm"] + at_v) * 4, packed)
                     if measure:
                         _measure_normals(nrm, packed, nrm_stats)
@@ -894,8 +936,6 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
                             c0, c1, bpv = STREAMS[g]
                             sink.write(page.buffer, (o[g] + (stream_base[i, k] + a) * (bpv // 4)) * 4,
                                        np.ascontiguousarray(blk[:, c0:c1]))
-                if qp is not None:
-                    _upload_quantised(sink, page, vertices, vo, int(vbase[i]), int(qbase[i]), qplans["tables"][i])
         for i in page.parts:
             if anim_base[i] >= 0:
                 p = parts[i]
@@ -918,15 +958,15 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
                     if lo < page.v0 or hi >= page.v1:
                         raise GeometryError(f"part {parts[i].name!r} indexes vertices outside its page "
                                             f"({lo}..{hi} not in {page.v0}..{page.v1 - 1})")
-                    sink.write(page.buffer, (o["index"] + dest + a) * 4, blk - np.uint32(page.v0))
+                    sink.write(page.buffer, (o["index"] + dest + a) * 4, blk - np.uint32(page.v0) if page.v0 else blk)
         else:
             cur_part, newof = -1, None
             for src, first, count, dest, i, slot in index_layout:
                 if i != cur_part:
                     p = parts[i]
-                    vo = np.asarray(clusters.vorder[p.vertex_base:p.vertex_base + p.vertex_count]).astype(np.int64) - p.vertex_base
-                    newof = np.empty(p.vertex_count, dtype=np.int64)
-                    newof[vo] = np.arange(p.vertex_count, dtype=np.int64)
+                    vo = np.asarray(clusters.vorder[p.vertex_base:p.vertex_base + p.vertex_count]) - np.uint32(p.vertex_base)
+                    newof = np.empty(p.vertex_count, dtype=np.uint32)
+                    newof[vo] = np.arange(p.vertex_count, dtype=np.uint32)
                     cur_part = i
                 ri = index_range.get((i, slot))
                 if ri is None:
@@ -934,6 +974,8 @@ def build_geometry(model, sink, page_bytes, measure=False, progress=None, max_pa
                 _upload_compressed(sink, page, src, first, count, dest, parts[i], clusters, ri, int(vbase[i]), newof)
             if page.nwide * CL_WORDS != page.counts.get("idxhi", 0):
                 raise GeometryError(f"page {pi}: {page.nwide} wide clusters, {page.counts.get('idxhi', 0) // CL_WORDS} planned")
+        if finish_page is not None:
+            finish_page(page)
         pages.append(page)
         if progress:
             progress(pi + 1, len(layouts))

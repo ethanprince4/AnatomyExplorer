@@ -28,6 +28,8 @@ class FakeState:
 
 
 class FakeView:
+    _set_catalogue_clipping = ModelView._set_catalogue_clipping
+
     def __init__(self, sidecar=None, cameras=None):
         self.vmodel = SimpleNamespace(kind="glb", sidecar=sidecar or {})
         self.vmodel.cameras = cameras or {}

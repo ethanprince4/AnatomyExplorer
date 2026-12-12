@@ -38,7 +38,7 @@ from app.viewer import lod as _lod
 CLUSTER_TRIS = 64
 BUILD_VERSION = 2                      # 2: page independent build, + vorder, cl_base (vertex renumbering, u16 index bases)
 WIDE = 0x80000000                      # cl_base flag: the cluster's vertex span does not fit 16 bits
-_CHUNK = 1 << 21                       # triangles per vectorised step (a multiple of CLUSTER_TRIS)
+_CHUNK = 1 << 16                       # triangles per worker step (a multiple of CLUSTER_TRIS)
 LEVEL_COUNT = _lod.LEVELS + 1
 POLL_S = 0.05                          # build_clusters: the longest the caller's thread waits between two progress calls
 THREAD_PREFIX = "cluster-build"        # name of the build's pool threads
@@ -126,7 +126,7 @@ def morton_codes(centroids, lo, span):
 
 # ------------------------------------------------------------------------------------------------ one range
 def _build_range(pos, dn, tris, lo, span, stop=None):
-    """pos (V,3) f32 part vertices, dn (V,) f32 |dpos|, tris (n,3) integer part-local vertex ids.
+    """pos (V,3) f32 part vertices, dn (V,) f32 |dpos| (None for all zero), tris (n,3) integer part-local vertex ids.
     Returns (perm uint32 (n,), geom (nc, 8) float32). ``stop`` (a threading.Event) is asked before every step: once
     it is set the build was given up and _Stopped is raised."""
     def check():
@@ -138,8 +138,12 @@ def _build_range(pos, dn, tris, lo, span, stop=None):
     for a in range(0, n, _CHUNK):
         check()
         t = tris[a:a + _CHUNK]
-        cen = (pos[t[:, 0]].astype(np.float64) + pos[t[:, 1]] + pos[t[:, 2]]) * (1.0 / 3.0)
+        p = np.take(pos, t, axis=0)
+        cen = np.add(p[:, 0], p[:, 1], dtype=np.float64)
+        cen += p[:, 2]
+        cen *= 1.0 / 3.0
         code[a:a + _CHUNK] = morton_codes(cen, lo, span)
+        del cen, p
     check()
     order = np.argsort(code)
     del code
@@ -148,18 +152,22 @@ def _build_range(pos, dn, tris, lo, span, stop=None):
     for a in range(0, n, _CHUNK):
         check()
         b = min(a + _CHUNK, n)
-        t = tris[order[a:b]]
-        p = pos[t]                                         # (m, 3, 3)
-        tlo, thi = p.min(axis=1), p.max(axis=1)
-        td = dn[t].max(axis=1)
+        t = np.take(tris, order[a:b], axis=0)
+        p = np.take(pos, t, axis=0)                        # (m, 3, 3)
+        # Avoid a pair of tiny axis reductions per triangle. Keep the same vertex
+        # comparison order (including signed zero), then reduce whole clusters.
+        tlo = np.minimum(p[:, 0], p[:, 1])
+        thi = np.maximum(p[:, 0], p[:, 1])
+        np.minimum(tlo, p[:, 2], out=tlo)
+        np.maximum(thi, p[:, 2], out=thi)
         starts = np.arange(0, b - a, CLUSTER_TRIS)
         clo = np.minimum.reduceat(tlo, starts, axis=0)
         chi = np.maximum.reduceat(thi, starts, axis=0)
-        cd = np.maximum.reduceat(td, starts)
         k0 = a // CLUSTER_TRIS
         k1 = k0 + len(starts)
         geom[k0:k1, 0:3] = (clo.astype(np.float64) + chi) * 0.5
-        geom[k0:k1, 3] = cd
+        if dn is not None:
+            geom[k0:k1, 3] = np.maximum.reduceat(np.take(dn, t).reshape(-1), 3 * starts)
         geom[k0:k1, 4:7] = (chi.astype(np.float64) - clo) * 0.5
         # float32 rounding of centre / half must not shrink the box
         c32 = geom[k0:k1, 0:3].astype(np.float64)
@@ -237,24 +245,35 @@ def plan_ranges(model):
     return keys, level_range, uncullable, r_level
 
 
-def _first_use(st, vc, first, seen):
-    """first[v] = min(first[v], seen + position of the first use of v in the flat stream st)."""
-    f = np.full(vc, np.iinfo(np.int64).max, dtype=np.int64)
-    f[st[::-1]] = np.arange(len(st) - 1, -1, -1, dtype=np.int64) + seen        # a repeated index keeps the last write = earliest use
-    np.minimum(first, f, out=first)
+def _first_use(tris, perm, first, seen, stop):
+    """Scatter in reverse so the earliest encounter wins, even across chunk boundaries."""
+    f = first if not seen else np.full_like(first, np.iinfo(first.dtype).max)
+    for end in range(len(perm), 0, -_CHUNK):
+        if stop.is_set():
+            raise _Stopped()
+        start = max(0, end - _CHUNK)
+        st = np.take(tris, perm[start:end], axis=0).reshape(-1)
+        f[st[::-1]] = np.arange(seen + 3 * end - 1, seen + 3 * start - 1, -1, dtype=first.dtype)
+    if seen:
+        np.minimum(first, f, out=first)
 
 
 def _cluster_bases(nv):
     """nv (n, 3) renumbered corner vertices of a range in cluster order -> (nc,) uint32 base | WIDE."""
     n = len(nv)
     nc = -(-n // CLUSTER_TRIS)
-    flat = np.empty(nc * CLUSTER_TRIS * 3, dtype=np.int64)
-    flat[:n * 3] = nv.reshape(-1)
-    flat[n * 3:] = nv[-1, 0]                                   # padding repeats a real vertex of the last cluster
+    if n % CLUSTER_TRIS:
+        flat = np.empty(nc * CLUSTER_TRIS * 3, dtype=nv.dtype)
+        flat[:n * 3] = nv.reshape(-1)
+        flat[n * 3:] = nv[-1, 0]                               # padding repeats a real vertex of the last cluster
+    else:
+        flat = nv
     blk = flat.reshape(nc, CLUSTER_TRIS * 3)
     lo = blk.min(axis=1)
     span = blk.max(axis=1) - lo
-    return (lo.astype(np.uint32) | np.where(span > 65535, np.uint32(WIDE), np.uint32(0))).astype(np.uint32)
+    out = lo.astype(np.uint32, copy=False)
+    out[span > 65535] |= np.uint32(WIDE)
+    return out
 
 
 def build_clusters(model, geom=None, threads=None, progress=None):
@@ -297,39 +316,64 @@ def build_clusters(model, geom=None, threads=None, progress=None):
         vb, vc = p.vertex_base, p.vertex_count
         blk = np.asarray(model.vertices[vb:vb + vc, 0:9])
         pos = np.ascontiguousarray(blk[:, 0:3])
-        dn = np.sqrt((blk[:, 6:9].astype(np.float64) ** 2).sum(axis=1)).astype(np.float32)
-        lo = pos.min(axis=0).astype(np.float64)
-        span = np.maximum(pos.max(axis=0).astype(np.float64) - lo, 1e-12)
-        first = np.full(vc, np.iinfo(np.int64).max, dtype=np.int64)
+        dn = None
+        if np.any(blk[:, 6:9]):
+            delta = blk[:, 6:9].astype(np.float64)
+            np.square(delta, out=delta)
+            dn = np.sqrt(delta.sum(axis=1)).astype(np.float32)
+            del delta
+        lo = np.array([x.min() for x in pos.T], dtype=np.float64)
+        span = np.maximum(np.array([x.max() for x in pos.T], dtype=np.float64) - lo, 1e-12)
+        corners = 3 * sum(int(r_ntri[ri]) for ri in by_part[pi])
+        dtype = np.uint32 if corners <= np.iinfo(np.uint32).max else np.int64
+        first = np.full(vc, np.iinfo(dtype).max, dtype=dtype)
         seen = 0
-        for ri in by_part[pi]:
-            src = _source_indices(model, p, keys[ri][1])
-            tris = np.asarray(src, dtype=np.int64).reshape(-1, 3) - vb
-            if len(tris) != r_ntri[ri]:
-                raise ClusterError(f"part {p.name!r} range {ri}: index count differs from the range table")
-            if len(tris) and (tris.min() < 0 or tris.max() >= vc):
-                bad.append(pi)
-                return
-            pm, g = _build_range(pos, dn, tris, lo, span, stop)
-            t0, c0 = int(r_tfirst[ri]), int(r_cfirst[ri])
-            perm[t0:t0 + len(pm)] = pm
-            cgeom[c0:c0 + len(g)] = g
-            st = tris[pm].reshape(-1)
-            _first_use(st, vc, first, seen)
-            seen += len(st)
-            del tris, st
-        order = np.argsort(first, kind="stable")             # first-use order; vertices no range uses keep their order at the end
-        newof = np.empty(vc, dtype=np.int64)
-        newof[order] = np.arange(vc, dtype=np.int64)
-        vorder[vb:vb + vc] = (order + vb).astype(np.uint32)
         for ri in by_part[pi]:
             if stop.is_set():
                 raise _Stopped()
             src = _source_indices(model, p, keys[ri][1])
-            tris = np.asarray(src, dtype=np.int64).reshape(-1, 3) - vb
+            tris = np.asarray(src).reshape(-1, 3)
+            if len(tris) != r_ntri[ri]:
+                raise ClusterError(f"part {p.name!r} range {ri}: index count differs from the range table")
+            if len(tris) and (int(tris.min()) < vb or int(tris.max()) >= vb + vc):
+                bad.append(pi)
+                return
+            tris = np.ascontiguousarray(tris, dtype=np.uint32)
+            if vb:
+                tris = tris - np.uint32(vb)
+            pm, g = _build_range(pos, dn, tris, lo, span, stop)
+            t0, c0 = int(r_tfirst[ri]), int(r_cfirst[ri])
+            perm[t0:t0 + len(pm)] = pm
+            cgeom[c0:c0 + len(g)] = g
+            _first_use(tris, pm, first, seen, stop)
+            seen += tris.size
+            del tris, pm, g
+        del pos, dn
+        if stop.is_set():
+            raise _Stopped()
+        order = np.argsort(first, kind="stable")             # first-use order; vertices no range uses keep their order at the end
+        del first
+        newof = np.empty(vc, dtype=np.uint32)
+        newof[order] = np.arange(vc, dtype=np.uint32)
+        order += vb
+        vorder[vb:vb + vc] = order
+        del order
+        for ri in by_part[pi]:
+            if stop.is_set():
+                raise _Stopped()
+            src = _source_indices(model, p, keys[ri][1])
+            tris = np.asarray(src, dtype=np.uint32).reshape(-1, 3)
             t0, c0 = int(r_tfirst[ri]), int(r_cfirst[ri])
             pm = perm[t0:t0 + int(r_ntri[ri])]
-            cbase[c0:c0 + int(r_ccount[ri])] = _cluster_bases(newof[tris[pm]])
+            for a in range(0, len(pm), _CHUNK):
+                if stop.is_set():
+                    raise _Stopped()
+                selected = np.take(tris, pm[a:a + _CHUNK], axis=0)
+                if vb:
+                    selected -= np.uint32(vb)
+                bases = _cluster_bases(np.take(newof, selected))
+                start = c0 + a // CLUSTER_TRIS
+                cbase[start:start + len(bases)] = bases
 
     todo = sorted(by_part, key=lambda pi: -sum(int(r_ntri[r]) for r in by_part[pi]))
     n_threads = threads or min(8, max(1, (__import__("os").cpu_count() or 2)))

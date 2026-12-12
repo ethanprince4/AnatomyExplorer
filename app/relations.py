@@ -120,6 +120,25 @@ class RelationsIndex:
             self.points, self.offsets = None, None
             self.failed = True
 
+    def _selection_points(self, sids):
+        """Sample in concatenation order without materializing a large group."""
+        if len(sids) == 1:
+            sid = sids[0]
+            points = self.points[self.offsets[sid]:self.offsets[sid + 1]]
+            if len(points) <= 3000:
+                return points
+        ids = np.asarray(sids, dtype=np.intp)
+        starts = self.offsets[ids].astype(np.intp, copy=False)
+        counts = self.offsets[ids + 1].astype(np.intp, copy=False) - starts
+        ends = counts.cumsum()
+        if ends[-1] <= 3000:
+            return np.concatenate([self.points[start:start + size] for start, size in zip(starts, counts)])
+        pick = np.random.default_rng(1).choice(int(ends[-1]), 3000, replace=False)
+        # Each selected structure occupies [ends - counts, ends) in the
+        # virtual concatenation. Keep duplicates and the original RNG order.
+        owners = np.searchsorted(ends, pick, side="right")
+        return self.points[pick + (starts - (ends - counts))[owners]]
+
     def neighbours(self, sids, limit=24, margin=0.02):
         """Return [(base, [sids], distance_m, system_key)] sorted by distance.
 
@@ -137,56 +156,52 @@ class RelationsIndex:
         lo = ds.bbox_min[sids] - margin
         hi = ds.bbox_max[sids] + margin
         overlap = np.zeros(ds.n, dtype=bool)
+        xmin, ymin, zmin = ds.bbox_min.T
+        xmax, ymax, zmax = ds.bbox_max.T
         for a, b in zip(lo, hi):
-            overlap |= np.all((ds.bbox_max >= a) & (ds.bbox_min <= b), axis=1)
+            overlap |= ((xmax >= a[0]) & (xmin <= b[0]) & (ymax >= a[1]) &
+                        (ymin <= b[1]) & (zmax >= a[2]) & (zmin <= b[2]))
         cands = [c for c in np.flatnonzero(overlap)
                  if ds.structures[c]["system"] not in EXCLUDED_SYSTEMS and not ds.structures[c].get("role")
                  and ds.structures[c]["base"] not in sel_bases and self.offsets[c + 1] > self.offsets[c]]
         if not cands:
             return []
-        sel_pts = np.concatenate([self.points[self.offsets[s]:self.offsets[s + 1]] for s in sids])
-        if len(sel_pts) > 3000:
-            sel_pts = sel_pts[np.random.default_rng(1).choice(len(sel_pts), 3000, replace=False)]
         from scipy.spatial import cKDTree
-        tree = cKDTree(sel_pts)
-        best = {}
-        batch, owners = [], []
+        tree = cKDTree(self._selection_points(sids))
+        by_base = {}
+        batch, owners, starts = [], [], []
 
         def flush():
             if not batch:
                 return
             pts = np.concatenate(batch)
-            own = np.concatenate(owners)
             # Avoid a batch-by-selection distance matrix and float32
             # cancellation for near-touching structures far from the origin.
             dmin = tree.query(pts, k=1, eps=0.0, p=2, workers=1)[0]
-            order = np.argsort(own, kind="stable")
-            own_sorted, d_sorted = own[order], dmin[order]
-            starts = np.flatnonzero(np.r_[True, own_sorted[1:] != own_sorted[:-1]])
-            mins = np.minimum.reduceat(d_sorted, starts)
-            for c, d in zip(own_sorted[starts], mins):
-                best[int(c)] = float(d)
+            # flatnonzero already supplied ascending structure IDs. Each owns
+            # one contiguous slice, so no per-point owner array or sort.
+            for c, distance in zip(owners, np.minimum.reduceat(dmin, starts)):
+                s = ds.structures[c]
+                key, d = s["base"], float(distance)
+                if key not in by_base:
+                    by_base[key] = [key, [], d, s["system"]]
+                entry = by_base[key]
+                entry[1].append(c)
+                entry[2] = min(entry[2], d)
             batch.clear()
             owners.clear()
+            starts.clear()
 
         count = 0
         for c in cands:
             pts = self.points[self.offsets[c]:self.offsets[c + 1]]
             batch.append(pts)
-            owners.append(np.full(len(pts), c, dtype=np.int64))
+            owners.append(int(c))
+            starts.append(count)
             count += len(pts)
             if count > 6000:
                 flush()
                 count = 0
         flush()
-        by_base = {}
-        for c, d in best.items():
-            s = ds.structures[c]
-            key = s["base"]
-            if key not in by_base:
-                by_base[key] = [key, [], d, s["system"]]
-            entry = by_base[key]
-            entry[1].append(c)
-            entry[2] = min(entry[2], d)
         out = sorted(by_base.values(), key=lambda e: e[2])
         return [tuple(e) for e in out[:limit]]

@@ -25,15 +25,12 @@ struct CullLay {
 @compute @workgroup_size(192)
 fn gather(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     let a = lay.d.x + dsel.x * 16u;
-    let k = wid.y * 32768u + wid.x;
+    let k = wid.y * crw[a + 12u] + wid.x;       // actual width of the balanced indirect grid
     let fit = crw[a] / 192u;
     if (k >= fit) {
         return;
     }
     let e = crl[crw[lay.d.z + dsel.x * 2u] + k];
-    var w = e.y;
-    if (li / 3u < (e.w & 255u)) {
-        w = e.y + li;
-    }
+    let w = e.y + select(0u, li, li < 3u * (e.w & 255u));
     cidx[crw[a + 2u] + k * 192u + li] = g_index(0u, w) | ((e.w >> 8u) << dsel.y);
 }

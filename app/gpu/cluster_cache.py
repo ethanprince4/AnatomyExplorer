@@ -17,10 +17,11 @@
   a digest of every file, checked on open) last, one rename; a good entry is never removed to be replaced; an entry
   is removed whole or left whole; what dead writers left is cleared before the free-disk floor is asked; no save
   under that floor; a refused or failed key is remembered for the run. Anything
-  that goes wrong means "no cache" and the caller builds. Nothing here raises into the renderer.
+  that goes wrong means "no cache" and the caller builds. Load cancellation propagates.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -29,6 +30,8 @@ from pathlib import Path
 
 import numpy as np
 
+from app.cache_io import array_crc32
+from app.load_control import LoadCancelled, checkpoint
 from app.viewer import prepared_cache as _prep
 
 from . import clusters as cl
@@ -39,6 +42,12 @@ SHAPING_MODULES = ("app.gpu.cluster_cache", "app.gpu.clusters")
 # the page layout (r_page, r_first, page_cfirst) is NOT cached: the cluster set is independent of it (clusters.bind_layout)
 _ARRAYS = ("r_part", "r_ntri", "r_cfirst", "r_tfirst", "r_ccount", "level_range", "uncullable",
            "cl_geom", "cl_range", "perm", "vorder", "cl_base", "r_level", "r_slot")
+_FILES = tuple(f"{name}.npy" for name in _ARRAYS)
+
+
+def valid_key(key):
+    """A caller-supplied cache key must name a single derived entry, never a path."""
+    return isinstance(key, str) and len(key) == 40 and all(c in "0123456789abcdef" for c in key)
 
 
 def cache_root():
@@ -72,7 +81,7 @@ def prepared_identity(model):
         return None
     folder = Path(name).parent
     try:
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        meta = json.loads(_read_bounded(folder / "meta.json", (256 << 10) + 4096 * len(model.parts)))
         if meta.get("version") != _prep.FORMAT_VERSION or folder.name != meta.get("key"):
             return None
         return str(meta["key"])
@@ -109,24 +118,84 @@ def make_key(model, geom=None):
                                      sort_keys=True).encode()).hexdigest()[:40]
 
 
+def _read_bounded(path, limit):
+    """Never let a damaged metadata file determine the size of a read."""
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        if size > limit:
+            raise ValueError("oversize cache metadata")
+        data = stream.read(size + 1)
+    if len(data) != size:
+        raise ValueError("cache metadata changed during read")
+    return data
+
+
+def payload_crc32(array):
+    """Checksum every byte in physical order. At most one helper and one pair in flight.
+
+    Large arrays use ordered, independent CRCs so two cores can scan in parallel.
+    Always join the helper before cancellation can unwind and close a mapping.
+    """
+    step = 4 << 20
+    if array.nbytes < 2 * step:
+        return array_crc32(array)
+    raw = np.asarray(array).ravel(order="K").view(np.uint8)
+    checks = []
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="cache-crc") as pool:
+        for start in range(0, raw.size, 2 * step):
+            checkpoint()
+            mid = start + step
+            if mid >= raw.size:
+                checks.append(array_crc32(raw[start:]))
+                break
+            first = pool.submit(array_crc32, raw[start:mid])
+            second = array_crc32(raw[mid:mid + step])
+            checks.extend((first.result(), second))
+    checkpoint()
+    return checks
+
+
+def _array_record(array):
+    """Keep shape and type as well as the checksum. Never interpret a damaged header as another layout."""
+    return [array.dtype.str, list(array.shape), payload_crc32(array)]
+
+
 def _read_entry(folder, key):
     """(meta, memory-mapped arrays) of the entry in ``folder``, or None: its meta.json must name this key and version
     and list every array file with the byte size and digest it has on disk. An entry written before those were recorded is
     not accepted."""
     try:
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-        if meta.get("version") != cl.BUILD_VERSION or meta.get("key") != key:
+        checkpoint()
+        meta = json.loads(_read_bounded(folder / "meta.json", 256 << 10))
+        if (meta.get("version") != cl.BUILD_VERSION or meta.get("key") != key
+                or set(meta["files"]) != set(_FILES) or not isinstance(meta["stats"], dict)):
             return None
-        if not _prep.files_match(folder, meta, [f"{n}.npy" for n in _ARRAYS]):
+        if not _prep.files_match(folder, meta, _FILES):
             return None
-        return meta, {n: np.load(folder / f"{n}.npy", mmap_mode="r") for n in _ARRAYS}
+        arrays = {}
+        for name in _ARRAYS:
+            checkpoint()
+            path = folder / f"{name}.npy"
+            with path.open("rb") as stream:
+                if np.lib.format.read_magic(stream) != (1, 0):
+                    return None
+            arr = np.lib.format.open_memmap(path, mode="r", max_header_size=256)
+            record = meta["arrays"][name]
+            if (len(record) != 3 or arr.dtype.kind not in "buif" or arr.ndim not in (1, 2)
+                    or arr.offset + arr.nbytes != meta["files"][f"{name}.npy"]
+                    or [arr.dtype.str, list(arr.shape)] != record[:2] or payload_crc32(arr) != record[2]):
+                return None
+            arrays[name] = arr
+        return meta, arrays
+    except LoadCancelled:
+        raise
     except Exception:
         return None
 
 
 def load(key):
     root = cache_root()
-    if root is None or key is None:
+    if root is None or not valid_key(key):
         return None
     folder = root / key
     try:
@@ -138,6 +207,8 @@ def load(key):
         _prep.mark_opened(folder)       # never raises: a store that cannot be written (read-only) still serves its entries
         return cl.ClusterData(stats=dict(meta["stats"], cached=True), r_page=np.zeros(R, np.int32), r_first=np.zeros(R, np.int64),
                               page_cfirst=np.zeros(1, np.int64), **arrays)
+    except LoadCancelled:
+        raise
     except Exception:
         return None
 
@@ -146,10 +217,12 @@ def save(key, cd):
     """Write the entry of ``key`` the safe way (prepared_cache: flushed files, meta.json last, one rename, a good entry
     never replaced, the free-disk floor). A save that is refused or fails is remembered for this run and not tried again."""
     root = cache_root()
-    if root is None or key is None or _prep.refused(root, key):
+    if root is None or not valid_key(key) or _prep.refused(root, key):
         return False
     try:
         why = _write(key, cd, root)
+    except LoadCancelled:
+        raise
     except Exception as exc:
         why = f"{type(exc).__name__}: {exc}"
     if why:
@@ -167,7 +240,8 @@ def _write(key, cd, root):
     if final.exists() and valid(final):
         return None                     # another writer finished first: its entry stays
     _prep.clear_leftovers(root)         # what dead writers left must not be what makes the floor refuse this save
-    need = sum(getattr(cd, n).nbytes for n in _ARRAYS)
+    # Include room for the NPY headers and manifest when asking the cap and free floor.
+    need = sum(getattr(cd, n).nbytes + 128 for n in _ARRAYS) + 4096
     if need > cap_bytes():
         return "larger than the cache size limit"
     if not _prep.disk_allows(root, need):
@@ -177,10 +251,16 @@ def _write(key, cd, root):
     temp = claim.path
     try:
         temp.mkdir()
+        records = {}
         for n in _ARRAYS:
-            _prep.write_array(temp / f"{n}.npy", np.asarray(getattr(cd, n)))
+            checkpoint()
+            array = np.asarray(getattr(cd, n))
+            records[n] = _array_record(array)
+            _prep.write_array(temp / f"{n}.npy", array)
+        checkpoint()
         _prep.write_meta(temp, {"version": cl.BUILD_VERSION, "key": key, "code": _prep.code_id(SHAPING_MODULES),
-                                "created": time.time(), "stats": cd.stats})
+                                "created": time.time(), "stats": cd.stats, "arrays": records})
+        checkpoint()
         if not _prep.commit(temp, final, valid):
             return "the entry could not be put in place"
         prune(root, keep=key)

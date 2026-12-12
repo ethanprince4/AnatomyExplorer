@@ -32,24 +32,52 @@ class MoreResults:
 
 def fold(entries,ds):
     """Fold group members without changing the search index or activation targets."""
-    groups=[e for e in entries if e.kind=='group']
-    group_ids={id(e):set(ids(e,ds)) for e in groups}
-    body_groups=[g for g in groups if g.system not in ('attachments','reference')]
-    group_bases={id(g):{str(ds.structures[sid].get('base','')).casefold() for sid in group_ids[id(g)]}
-                 for g in body_groups}
+    # Resolve a hierarchy only once, even when many children fold into it.
+    # Keep the original list for duplicate-sensitive result signatures.
+    group_members = {}
+    group_ids = {}
+    parents = {}
+    body_groups = []
+    attachments = any(e.system == 'attachments' for e in entries)
+    for group in entries:
+        if group.kind != 'group':
+            continue
+        members = group_members[id(group)] = ids(group, ds)
+        own = group_ids[id(group)] = set(members)
+        for sid in own:
+            parents.setdefault(sid, []).append((group, own))
+        if attachments and group.system not in ('attachments', 'reference'):
+            title = group.title.casefold()
+            bases = {str(ds.structures[sid].get('base', '')).casefold() for sid in own}
+            bases.add(title)
+            body_groups.append((group, title, bases))
     seen=set()
+    chosen_groups = set()
     result=[]
     for e in entries:
-        own=set(ids(e,ds)) if e.kind in ('structure','group') else set()
-        parent=next((g for g in groups if g is not e and own and own<=group_ids[id(g)] and
-                     (len(own)<len(group_ids[id(g)]) or e.kind=='structure')),None)
-        if e.system=='attachments':
-            bases={str(ds.structures[sid].get('base','')).casefold() for sid in own}
-            parent=next((g for g in body_groups if e.title.casefold()==g.title.casefold()
-                         or g.title.casefold() in bases or bases & group_bases[id(g)]),parent)
+        members = group_members[id(e)] if e.kind == 'group' else ids(e, ds)
+        own = group_ids[id(e)] if e.kind == 'group' else set(members) if e.kind == 'structure' else ()
+        parent = None
+        if own:
+            # Every possible parent contains any one of the child's IDs.
+            # The inverted lists preserve the original ranked group order.
+            for group, container in parents.get(next(iter(own)), ()):
+                if group is not e and own <= container and (len(own) < len(container) or e.kind == 'structure'):
+                    parent = group
+                    break
+        if e.system == 'attachments' and body_groups:
+            bases = {str(ds.structures[sid].get('base', '')).casefold() for sid in own}
+            title = e.title.casefold()
+            parent = next((g for g, name, names in body_groups
+                           if title == name or not bases.isdisjoint(names)), parent)
         chosen=parent or e
         # Duplicate groups with identical members are one actionable result.
-        signature=(chosen.kind,chosen.title,tuple(sorted(ids(chosen,ds))))
+        if chosen.kind == 'group':
+            if id(chosen) in chosen_groups:
+                continue
+            chosen_groups.add(id(chosen))
+            members = group_members[id(chosen)]
+        signature=(chosen.kind,chosen.title,tuple(sorted(members)))
         if signature not in seen:
             seen.add(signature);result.append(chosen)
     return result
@@ -124,9 +152,11 @@ class WallResultDelegate(QStyledItemDelegate):
         query=self.panel.edit.text().strip()
         if structure:
             rank=index.data(ROLE_RANK)
-            candidates=set(ids(entry,self.panel.ds))
             markers=getattr(self.panel.wall_viewport,'on_body_search_markers',())
-            in_view=any(sid in candidates for _,sid,*_ in markers)
+            candidates = self.panel._wall_members.get(id(entry))
+            if candidates is None:
+                candidates = self.panel._wall_members[id(entry)] = set(ids(entry, self.panel.ds))
+            in_view=any(marker[1] in candidates for marker in markers)
             circle=QPointF(r.x()+13,r.y()+19)
             pen=QPen(theme.qc(theme.TEXT if active else theme.palette()['leader']),1)
             if not in_view:pen.setStyle(Qt.DashLine)

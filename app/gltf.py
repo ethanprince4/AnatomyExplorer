@@ -8,7 +8,8 @@ rest pose. Node transforms are applied, so the result is in the file's own Y-up 
 import numpy as np
 
 from .load_control import checkpoint
-from .gltf_data import Accessors, GltfError, read_container, load_buffers, scene_topology
+from .gltf_data import (Accessors, GeometryBudget, GltfError, _at, _finite, check_attribute,
+                        load_buffers, read_container, scene_topology, triangles)
 
 
 class Primitive:
@@ -77,25 +78,18 @@ class Gltf:
 
     def image_bytes(self, texture_index):
         """Encoded bytes (PNG/JPEG/...) of a texture's image, or None."""
-        tex = self.json.get("textures", [])[texture_index]
+        tex = _at(self.json.get("textures", []), texture_index, "texture")
         src = tex.get("source")
         if src is None:
             ext = tex.get("extensions") or {}
             src = next((e.get("source") for e in ext.values() if isinstance(e, dict) and "source" in e), None)
         if src is None:
             return None
-        img = self.json["images"][src]
-        if "bufferView" in img:
-            raw, _ = self._view_bytes(img["bufferView"])
-            return bytes(raw)
-        uri = img.get("uri", "")
-        if uri.startswith("data:"):
-            import base64
-            return base64.b64decode(uri.split(",", 1)[1])
-        return None
+        img = _at(self.json.get("images", []), src, "texture image")
+        return self._accessors.image_bytes(img)
 
     def sampler_repeats(self, texture_index):
-        tex = self.json.get("textures", [])[texture_index]
+        tex = _at(self.json.get("textures", []), texture_index, "texture")
         s = self.json.get("samplers", [])[tex["sampler"]] if "sampler" in tex else {}
         return s.get("wrapS", 10497) == 10497, s.get("wrapT", 10497) == 10497
 
@@ -106,84 +100,100 @@ class Gltf:
     def walk(self):
         """(node index, world matrix, [names from the root]) for every node in the default scene."""
         nodes = self.json.get("nodes", [])
-        stack = [(n, np.identity(4), []) for n in reversed(self.scene_roots())]
+        identity = np.identity(4)
+        stack = [(n, identity, 0) for n in reversed(self.scene_roots())]
+        path = []
         while stack:
             checkpoint()
-            i, parent, path = stack.pop()
+            i, parent, depth = stack.pop()
             node = nodes[i]
-            m = parent @ _node_matrix(node)
-            here = path + [node.get("name", "")]
-            yield i, m, here
+            with np.errstate(over="ignore", invalid="ignore"):
+                m = parent @ _node_matrix(node)
+            if not np.isfinite(m).all():
+                raise GltfError("non-finite world transform")
+            del path[depth:]
+            path.append(node.get("name", ""))
+            yield i, m, path.copy()
             for c in reversed(node.get("children", [])):
-                stack.append((c, m, here))
+                stack.append((c, m, depth + 1))
 
     def primitives(self, keep=None):
         """Every triangle primitive in world space. `keep(path)` can drop whole branches (e.g. animation frames)."""
         nodes = self.json.get("nodes", [])
         meshes = self.json.get("meshes", [])
         out = []
+        budget = GeometryBudget()
         for i, m, path in self.walk():
             node = nodes[i]
             if "mesh" not in node or (keep is not None and not keep(path)):
                 continue
             lin = m[:3, :3]
-            normal_m = np.linalg.inv(lin).T if abs(np.linalg.det(lin)) > 1e-12 else lin
-            flip = np.linalg.det(lin) < 0
-            for prim in meshes[node["mesh"]]["primitives"]:
+            try:
+                det = np.linalg.det(lin)
+                normal_m = np.linalg.inv(lin).T if abs(det) > 1e-12 else lin
+            except np.linalg.LinAlgError as exc:
+                raise GltfError("invalid mesh transform") from exc
+            flip = det < 0
+            for prim in meshes[node["mesh"]].get("primitives", []):
                 mode = prim.get("mode", 4)
                 if mode not in (4, 5, 6):
                     continue                      # points and lines have nothing to shade
-                attrs = prim["attributes"]
+                attrs = prim.get("attributes", {})
                 if "POSITION" not in attrs:
                     continue
-                pos = self.accessor(attrs["POSITION"]).astype(np.float64)
-                if pos.shape[1] != 3 or not np.isfinite(pos).all():
-                    raise GltfError("positions must be finite VEC3 values")
-                if "indices" in prim:
-                    idx = self._accessors.indices(prim["indices"], len(pos)).astype(np.int64)
-                else:
-                    idx = np.arange(len(pos), dtype=np.int64)
-                if mode == 5:
-                    k = np.arange(len(idx) - 2)
-                    tri = np.stack([idx[k], idx[k + 1], idx[k + 2]], 1)
-                    tri[1::2] = tri[1::2][:, [1, 0, 2]]
-                elif mode == 6:
-                    k = np.arange(1, len(idx) - 1)
-                    tri = np.stack([np.full_like(k, idx[0]), idx[k], idx[k + 1]], 1)
-                else:
-                    tri = idx[:len(idx) - len(idx) % 3].reshape(-1, 3)
-                if len(tri) == 0:
+                pos = self.accessor(attrs["POSITION"])
+                count = len(pos)
+                check_attribute("POSITION", pos, count)
+                tri = triangles(self._accessors, prim, count, budget, world=True, flip=flip)
+                if tri is None:
                     continue
-                if tri.min() < 0 or tri.max() >= len(pos):
-                    raise GltfError(f"mesh {node['mesh']} has indices past its vertices")
-                if flip:
-                    tri = tri[:, [0, 2, 1]]
-                nrm = None
-                if "NORMAL" in attrs:
-                    nrm = self.accessor(attrs["NORMAL"]).astype(np.float64)
+
                 mat = prim.get("material")
-                texcoord = self.materials[mat].texcoord if mat is not None and mat < len(self.materials) else 0
-                uv = self.accessor(attrs[f"TEXCOORD_{texcoord}"]).astype(np.float32) \
-                    if f"TEXCOORD_{texcoord}" in attrs else None
-                color = None
-                if "COLOR_0" in attrs:
-                    c = self.accessor(attrs["COLOR_0"]).astype(np.float32)
-                    if c.shape[1] == 3:
-                        c = np.concatenate([c, np.ones((len(c), 1), np.float32)], 1)
-                    color = c
-                # primitives may index into one shared vertex array: keep only the vertices this one uses
-                used = np.zeros(len(pos), dtype=bool)
-                used[tri.ravel()] = True
-                if not used.all():
-                    remap = np.cumsum(used) - 1
+                texcoord = self.materials[mat].texcoord if mat is not None else 0
+                uv_key = f"TEXCOORD_{texcoord}"
+                nrm = self.accessor(attrs["NORMAL"]) if "NORMAL" in attrs else None
+                uv = self.accessor(attrs[uv_key]) if uv_key in attrs else None
+                color = self.accessor(attrs["COLOR_0"]) if "COLOR_0" in attrs else None
+                for semantic, array in (("NORMAL", nrm), (uv_key, uv), ("COLOR_0", color)):
+                    if array is not None:
+                        check_attribute(semantic, array, count)
+
+                # Compact shared vertex pools before conversion. Keep the public
+                # primitive arrays independent of the read-only accessor cache.
+                used = np.zeros(count, dtype=bool)
+                used[tri] = True
+                kept = np.count_nonzero(used)
+                width = 3 + 3 * (nrm is not None) + 2 * (uv is not None) + 4 * (color is not None)
+                budget.add(kept * width * 4 + len(path) * 8)
+                if kept != count:
+                    remap = np.cumsum(used, dtype=np.int64)
+                    remap -= 1
                     tri = remap[tri]
+                    del remap
                     pos = pos[used]
                     nrm = nrm[used] if nrm is not None else None
                     uv = uv[used] if uv is not None else None
                     color = color[used] if color is not None else None
-                wpos = (pos @ lin.T + m[:3, 3]).astype(np.float32)
-                if nrm is not None:
-                    n = nrm @ normal_m.T
-                    nrm = (n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)).astype(np.float32)
+                if uv is not None:
+                    uv = uv.astype(np.float32, copy=kept == count)
+                if color is not None:
+                    if color.shape[1] == 3:
+                        rgba = np.empty((kept, 4), np.float32)
+                        rgba[:, :3], rgba[:, 3] = color, 1
+                        color = rgba
+                    else:
+                        color = color.astype(np.float32, copy=kept == count)
+                with np.errstate(over="ignore", invalid="ignore"):
+                    world = pos @ lin.T
+                    world += m[:3, 3]
+                    wpos = world.astype(np.float32)
+                    del world
+                    if nrm is not None:
+                        n = nrm @ normal_m.T
+                        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+                        nrm = n.astype(np.float32)
+                        del n
+                if not _finite(wpos) or (nrm is not None and not _finite(nrm)):
+                    raise GltfError("non-finite transformed mesh attributes")
                 out.append(Primitive(i, path, wpos, nrm, tri, uv, color, mat))
         return out

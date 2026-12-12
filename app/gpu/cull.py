@@ -7,7 +7,8 @@
 
 ``encode`` records the whole visibility pass (it begins both render passes itself, because compute has to run between
 the phases): cull phase 1 -> pass 1 (clears id + depth) -> depth pyramid from the real MSAA depth (farthest sample)
--> cull phase 2 -> pass 2 (loads) -> visibility record for the next frame. Parts the cullers cannot bound (see
+-> cull phase 2 -> pass 2 (loads). In accept-all mode phase 1 alone writes both the picture and next frame's
+visibility record. Parts the cullers cannot bound (see
 clusters.py) come back in ``res.unculled`` (positions in ``frame``); ``draw_unculled(render_pass, positions)`` is called
 inside pass 1 so the renderer can draw them with its own path. See S/gpu_port/cull/INTEGRATION.md for the contract.
 
@@ -20,8 +21,8 @@ compacted index buffer and no GPU copy of the triangle order (the order table ``
 picks: geometry.TriangleOrder, ClusterCuller.decode_ids).
 
 Compact index budget (M3). Drawing every cluster by vertex pulling costs 3 vertex invocations per triangle and loses the post-transform
-cache (bad on integrated GPUs, whose vertex outputs go through memory). So a bounded compact index buffer ``cidx`` (``budget_tris`` x
-12 B, never proportional to the model) is filled by a gather pass (wgsl/cull_gather.wgsl, after each phase's cull) with the 192 index
+cache (bad on integrated GPUs, whose vertex outputs go through memory). So a bounded compact index buffer ``cidx`` (at most
+``budget_tris`` x 12 B, capped by the indexed pages' capacity) is filled by a gather pass (wgsl/cull_gather.wgsl, after each phase's cull) with the 192 index
 words of the first list slots of each page (finalize_p* splits the budget between the pages), and ONE indexed indirect draw per
 (page, phase) draws them (wgsl/cull_idx.wgsl: primitive_index gives the id). The slots over the budget are drawn by the pulled draw
 of M2, in the same render pass: same ids, same picture, only slower. Both phases share ``cidx`` (phase 2's gather runs after pass 1).
@@ -33,7 +34,8 @@ wherever it is an indirect source), plus ``crl`` (the visible-cluster lists). cu
 fragment 0, cull_idx vertex 2 (cro, the page) / fragment 2 (crw, crl); the resolve's decode group (cull_decode.wgsl) 1.
 
 Capacity. Page g has ``cap[g]`` list slots, the sum over the page's cullable parts of their largest per-level cluster count. A
-cluster is drawn at most once per frame and only one level of a part is live, so the capacity can never be exceeded;
+cluster is drawn at most once per frame and only one level of a part is live. The two cut classes grow from opposite
+ends of this allocation, each phase in the original draw order. Together they can never exceed the capacity;
 ``ST_OVERFLOW`` counts any breach (always 0).
 """
 from __future__ import annotations
@@ -195,7 +197,7 @@ class ClusterCuller:
         if budget_tris is None:
             budget_tris = int(os.environ.get(BUDGET_ENV, DEFAULT_BUDGET_TRIS))
         self.requested_budget = max(0, int(budget_tris))
-        self.budget_slots = self.budget_tris = 0           # the effective budget (prepare)
+        self.budget_slots = self.budget_tris = self.index_slots = 0
         self.cd = None
         self.buf = {}
         self._pipes, self._modules, self._bgl = {}, {}, {}
@@ -204,7 +206,6 @@ class ClusterCuller:
         self.stats_wanted = False           # encode() copies the frame's counters into a free ring slot (the renderer's choice input)
         self._sslot = None
         self._size = None
-        self._flip = 0
         self._xf_last = None
         self._parts_key = self._parts_in = None
         self._reset_vis = True
@@ -269,7 +270,7 @@ class ClusterCuller:
             m = self._module(("vis", self.id_format), self.vis_wgsl())
             self._pipes[key] = self.device.create_render_pipeline(
                 layout=self._pl(self.bgl_vis0, self.bgl_vis1, self.bgl_vis2),
-                vertex={"module": m, "entry_point": "vs"},
+                vertex={"module": m, "entry_point": "vs_clip" if clip else "vs"},
                 fragment={"module": m, "entry_point": "fs_clip" if clip else "fs", "targets": [{"format": self.id_format}]},
                 primitive={"topology": "triangle-list", "cull_mode": "none", "front_face": "ccw"},
                 depth_stencil={"format": "depth32float", "depth_write_enabled": True, "depth_compare": "less"},
@@ -291,7 +292,7 @@ class ClusterCuller:
             m = self._module(("idx", self.id_format), self.idx_wgsl())
             self._pipes[key] = self.device.create_render_pipeline(
                 layout=self._pl(self.bgl_idx0, self.bgl_vis1, self.bgl_vis2),
-                vertex={"module": m, "entry_point": "vs"},
+                vertex={"module": m, "entry_point": "vs_clip" if clip else "vs"},
                 fragment={"module": m, "entry_point": "fs_clip" if clip else "fs", "targets": [{"format": self.id_format}]},
                 primitive={"topology": "triangle-list", "cull_mode": "none", "front_face": "ccw"},
                 depth_stencil={"format": "depth32float", "depth_write_enabled": True, "depth_compare": "less"},
@@ -343,8 +344,10 @@ class ClusterCuller:
             self.hzb.destroy()
             self.hzb = None
         self.cd = None
-        self._order_m = None
-        self.budget_slots = self.budget_tris = 0
+        self._order_m = self._order_inputs = None
+        self._depth_view = self._mark_ids = self._mark_bg = None
+        self.hzb_bytes = 0
+        self.budget_slots = self.budget_tris = self.index_slots = 0
         for s in self._sring:
             try:
                 s[0].destroy()
@@ -371,8 +374,8 @@ class ClusterCuller:
         self.P, self.R, self.C, self.G = P, R, C, G
         self.cap = cl.page_capacity(cd, G)
         self.slot_base = 1 + np.concatenate([[0], np.cumsum(self.cap)[:-1]]).astype(np.int64)
-        self.slot_base2 = self.slot_base + int(self.cap.sum())       # the second set of lists: the straddling clusters of a cut view
-        self.n_slots = int(1 + 2 * self.cap.sum())
+        self.slot_base2 = self.slot_base + self.cap           # exclusive upper end: the straddling list grows backwards
+        self.n_slots = int(1 + self.cap.sum())
         if C >= (1 << 25):
             raise cl.ClusterError(f"{C} clusters do not fit the 31-bit culled id (cluster << 6 | triangle)")
         if int(self.cap.max(initial=0)) * CLUSTER_VERTS >= (1 << 32):
@@ -381,9 +384,11 @@ class ClusterCuller:
         max_bind = int(lim.get("max_storage_buffer_binding_size", lim.get("max-storage-buffer-binding-size", 1 << 30)))
         self.cd_page_clusters = np.diff(np.asarray(cd.page_cfirst, dtype=np.int64))
         self._page_info(P)
-        self._order_m = order_moments(cd)
+        if order_mode(getattr(self.gpu, "adapter_type", "")) == "auto":
+            self._order_m = order_moments(cd)
         sec = self._sections(cd)
-        for name, nbytes in (("cro", sec["cro_words"] * 4), ("cra", sec["cra_words"] * 4), ("crw", sec["crw_words"] * 4)):
+        for name, nbytes in (("cro", sec["cro_words"] * 4), ("cra", sec["cra_words"] * 4),
+                             ("crw", sec["crw_words"] * 4), ("crl", self.n_slots * 16)):
             if nbytes > max_bind:
                 raise cl.ClusterError(f"{name} needs {nbytes} bytes, binding limit {max_bind}")
         ST, UN = BU.STORAGE | BU.COPY_DST, BU.UNIFORM | BU.COPY_DST
@@ -395,8 +400,8 @@ class ClusterCuller:
             cro[vec4_at * 4:vec4_at * 4 + a_.size] = a_
 
         put(lay[0], np.asarray(cd.cl_geom, dtype=np.float32))
-        put(lay[1], cd.cl_range.astype(np.uint32))
-        put(lay[2], np.frombuffer(np.ascontiguousarray(cd.range_table()).tobytes(), dtype=np.uint32))
+        put(lay[1], np.asarray(cd.cl_range, dtype=np.uint32))
+        put(lay[2], cd.range_table())
         pt = np.zeros((2 * G, 4), dtype=np.uint32)
         for g in range(G):
             pt[g] = (cd.page_cfirst[g], cd.page_cfirst[g + 1], self.slot_base[g], self.cap[g])
@@ -408,17 +413,12 @@ class ClusterCuller:
         self._new("cra", sec["cra_words"] * 4, BU.STORAGE | BU.COPY_SRC | BU.COPY_DST)
         self._new("crw", sec["crw_words"] * 4, BU.STORAGE | BU.INDIRECT | BU.COPY_SRC | BU.COPY_DST)
         self._new("crl", self.n_slots * 16, BU.STORAGE | BU.COPY_SRC)
-        if self.budget_slots:
-            self._new("cidx", self.budget_slots * 192 * 4, BU.STORAGE | BU.INDEX | BU.COPY_SRC)
-        self.lay_ub = []
-        for f in range(2):
-            lw = np.zeros(20, dtype=np.uint32)
-            lw[0:4], lw[4:8], lw[8:12], lw[12:16] = sec["lay"], sec["lay_b"], sec["lay_c"], sec["lay_d"]
-            lw[16], lw[17] = sec["vis"][f], sec["vis"][1 - f]
-            lw[18], lw[19] = self.budget_slots, G
-            b_ = self._new(f"lay{f}", 80, UN)
-            self.queue.write_buffer(b_, 0, lw)
-            self.lay_ub.append(b_)
+        if self.index_slots:
+            self._new("cidx", self.index_slots * CLUSTER_VERTS * 4, BU.STORAGE | BU.INDEX | BU.COPY_SRC)
+        lw = np.zeros(20, dtype=np.uint32)
+        lw[0:4], lw[4:8], lw[8:12], lw[12:16] = sec["lay"], sec["lay_b"], sec["lay_c"], sec["lay_d"]
+        lw[18], lw[19] = self.index_slots, G
+        self.queue.write_buffer(self._new("lay0", 80, UN), 0, lw)
         self._new("frame_ub", FRAME_BYTES, UN)
         self._new("cfg_ub", 48, UN)
         self._new("nslots_ub", 16, UN)
@@ -428,29 +428,25 @@ class ClusterCuller:
         for g in range(G):
             page = geom.pages[g]
             self.pgo_ub.append(self.device.create_buffer_with_data(data=page.offsets_words(), usage=UN, label=f"cullpgo{g}"))
-            sels, dsels = [], []
-            for ph in range(2):
-                b = self.device.create_buffer(size=16, usage=UN, label=f"sel{g}.{ph}")
-                self.queue.write_buffer(b, 0, np.array([g, ph, 0, 0], dtype=np.uint32))
-                sels.append(b)
-            self.sel_ub.append(sels)
+            b = self._new(f"sel{g}", 16, UN)
+            self.queue.write_buffer(b, 0, np.array([g, 0, 0, 0], dtype=np.uint32))
+            self.sel_ub.append(b)
         for v in range(2 * G):              # list v = page v % G, class v // G (0: kept side / no cut, 1: straddles the cut planes)
             g = v % G
             dsels = []
             for ph in range(2):
-                b2 = self.device.create_buffer(size=16, usage=UN, label=f"dsel{v}.{ph}")
+                b2 = self._new(f"dsel{v}.{ph}", 16, UN)
                 self.queue.write_buffer(b2, 0, np.array([v * 2 + ph, self.pinfo[g, 0], self.pinfo[g, 2], 0], dtype=np.uint32))
                 dsels.append(b2)
             self.dsel_ub.append(dsels)
         self._wait()
         self._make_static_groups()
-        self._flip = 0
         self._reset_vis = True
         self._xf_last = None
         self._parts_key = self._parts_in = None
         self._hzb_key = None
         self._size = None
-        self._cull0_bgs, self._mark_bgs = {}, {}
+        self._mark_bg = None
         mem = self.memory_report()
         self.prepare_stats = dict(cd.stats, clusters_s=t_clusters, prepare_s=time.perf_counter() - t0,
                                   capacity_blocks=[int(c) for c in self.cap], memory=mem)
@@ -488,6 +484,14 @@ class ClusterCuller:
         if not slots:
             self.idx_pages = [False] * G
             self.pinfo[:, 1] = 0
+        # A cluster belongs to one cut class and one phase. Even the entire model at the
+        # costliest LOD therefore needs at most this many slots in a single gather.
+        self.indexed_pages = tuple(g for g in range(G) if self.cap[g] and self.idx_pages[g])
+        indexed_cap = sum(int(self.cap[g]) for g in self.indexed_pages)
+        self.index_slots = min(self.budget_slots, indexed_cap)
+        self.pull_pages = tuple(g for g in range(G) if self.cap[g] and
+                                (not self.idx_pages[g] or indexed_cap > self.index_slots))
+        self._page_dispatches = tuple((g, _grid(-(-int(n) // 64))) for g, n in enumerate(self.cd_page_clusters) if n)
 
     def _sections(self, cd):
         """Where every table lives in cro (vec4 units), cra / crw (words); fills self._where (name -> buffer, byte offset, bytes)
@@ -504,29 +508,24 @@ class ClusterCuller:
         b_w = b_z + G
         cro_end = b_w + q4(max(len(self.pgp), 1))
         c_x, c_y = 0, 16 * G
-        c_z = c_y + 16
-        cra_end = c_z + C
+        cra_end = c_y + 16
         d_x = 0
         d_y = d_x + 64 * G                 # args: 16 words per (list, phase), 2 lists per page
         d_z = d_y
         d_w = d_z + 8 * G                  # dinfo: 2 words per (list, phase)
-        e_x = d_w
-        e_y = e_x + C
-        k_x = e_y + C                      # keep flag per cluster (class and rank in its workgroup, 0: not kept; rewritten every phase)
+        k_x = d_w                          # one word per cluster: history, phase-2 candidate, class and rank
         wg_x = k_x + C                     # per workgroup and class: survivors, then (after cull_scan) the offset in the list
         crw_end = wg_x + 2 * max(self.wg_total, 1)
         w = self._where = {}
         for name, buf, at, words in (("cl_geom", "cro", a_x * 4, 8 * C), ("cl_range", "cro", a_y * 4, C), ("rng", "cro", a_z * 4, 8 * R),
                                      ("ptab", "cro", a_w * 4, 8 * G), ("part_xf", "cro", b_x * 4, 20 * P),
                                      ("range_active", "cro", b_y * 4, R), ("pinfo", "cro", b_z * 4, 4 * G), ("pgp", "cro", b_w * 4, len(self.pgp)), ("pstate", "cra", c_x, 16 * G), ("stats", "cra", c_y, 16),
-                                     ("seen", "cra", c_z, C), ("args", "crw", d_x, 64 * G),
-                                     ("dinfo", "crw", d_z, 8 * G), ("vis0", "crw", e_x, C),
-                                     ("vis1", "crw", e_y, C), ("kflag", "crw", k_x, C), ("wgcnt", "crw", wg_x, 2 * max(self.wg_total, 1))):
+                                     ("args", "crw", d_x, 64 * G),
+                                     ("dinfo", "crw", d_z, 8 * G), ("kflag", "crw", k_x, C), ("wgcnt", "crw", wg_x, 2 * max(self.wg_total, 1))):
             w[name] = (buf, at * 4, words * 4)
         w["slot_cluster"] = ("crl", 0, 16 * n)
         return {"cro_words": cro_end * 4, "cra_words": cra_end, "crw_words": crw_end,
-                "lay": (a_x, a_y, a_z, a_w), "lay_b": (b_x, b_y, b_z, b_w), "lay_c": (c_x, c_y, c_z, 0), "lay_d": (d_x, k_x, d_z, wg_x),
-                "vis": (e_x, e_y)}
+                "lay": (a_x, a_y, a_z, a_w), "lay_b": (b_x, b_y, b_z, b_w), "lay_c": (c_x, c_y, 0, 0), "lay_d": (d_x, k_x, d_z, wg_x)}
 
     def _bg(self, layout, entries):
         ents = []
@@ -537,18 +536,16 @@ class ClusterCuller:
                 ents.append({"binding": i, "resource": {"buffer": r, "offset": 0, "size": r.size}})
         return self.device.create_bind_group(layout=layout, entries=ents)
 
-    def _whole(self, name):
-        buf = self.buf[name]
-        return {"buffer": buf, "offset": 0, "size": buf.size}
-
     def _make_static_groups(self):
         b = self.buf
-        self.bg_sel_c = [self._bg(self.bgl_sel_c, [self.sel_ub[g][0]]) for g in range(self.G)]
+        self.bg_sel_c = [self._bg(self.bgl_sel_c, [sel]) for sel in self.sel_ub]
+        self.bg_cull0 = self._bg(self.bgl_cull0, [b["frame_ub"], b["cfg_ub"], b["cro"], b["cra"], b["crw"],
+                                                 b["lay0"], b["crl"]])
         self.bg_vis1 = [self._bg(self.bgl_vis1, [self.geom.pages[g].buffer, self.pgo_ub[g]]) for g in range(self.G)]
         self.bg_vis2 = [[self._bg(self.bgl_vis2, [self.dsel_ub[v][ph]]) for ph in range(2)] for v in range(2 * self.G)]
         self.bg_vis0 = self._bg(self.bgl_vis0, [b["frame_ub"], b["cro"], b["crw"], b["lay0"], b["crl"]])
         self.bg_idx0 = self._bg(self.bgl_idx0, [b["frame_ub"], b["cro"], b["crw"], b["lay0"], b["crl"]])
-        if self.budget_slots:
+        if self.index_slots:
             self.bg_gat0 = self._bg(self.bgl_gat0, [b["lay0"], b["crl"], b["crw"], b["cidx"]])
             self.bg_gat1 = [self._bg(self.bgl_gat1, [self.geom.pages[g].buffer, self.pgo_ub[g]]) for g in range(self.G)]
 
@@ -557,17 +554,19 @@ class ClusterCuller:
         tri = max(cd.n_tris, 1)
         wh = self._where
         parts = {"cl_geom": wh["cl_geom"][2], "cl_range": wh["cl_range"][2], "rng": wh["rng"][2],
-                 "vis_flags": wh["vis0"][2] + wh["vis1"][2], "visible_lists": wh["slot_cluster"][2],
-                 "seen(stats)": wh["seen"][2], "part_xf+range_active": wh["part_xf"][2] + wh["range_active"][2],
+                 "vis_flags": wh["kflag"][2], "visible_lists": wh["slot_cluster"][2],
+                 "seen(stats)": 0, "part_xf+range_active": wh["part_xf"][2] + wh["range_active"][2],
                  "perm": 0, "vlook": 0, "compacted": 0}          # the old index-copy design's tables: gone (kept as 0 for the tools)
         parts["compact_index(bounded)"] = int(b["cidx"].size) if "cidx" in b else 0
         parts["page_tables(pinfo,pgp)"] = wh["pinfo"][2] + wh["pgp"][2]
-        total = sum(parts.values())
+        # Include the scan scratch, indirect records and padding in the allocation total.
+        total = sum(int(b[k].size) for k in ("cro", "crw", "cra", "crl")) + parts["compact_index(bounded)"]
+        parts["other_tables+padding"] = total - sum(parts.values())
         hz = getattr(self, "hzb_bytes", 0)
         return {"bytes": parts, "total_bytes": total, "per_triangle": total / tri,
                 "static_per_triangle": (total - parts["compact_index(bounded)"]) / tri,
                 "compacted_per_triangle": parts["compact_index(bounded)"] / tri, "budget_tris": self.budget_tris,
-                "budget_requested": self.requested_budget, "hzb_bytes": hz,
+                "budget_requested": self.requested_budget, "allocated_index_slots": self.index_slots, "hzb_bytes": hz,
                 "cpu_perm_bytes": int(cd.perm.nbytes), "cpu_perm_mapped": isinstance(cd.perm, np.memmap)}
 
     # ------------------------------------------------------------------ size dependent resources
@@ -581,17 +580,17 @@ class ClusterCuller:
             self.hz_levels, self.hz_dims = levels, (hw, hh)
             self.hzb = self.device.create_texture(size=(hw, hh, 1), format="r32float", mip_level_count=levels,
                                                   usage=TU.STORAGE_BINDING | TU.TEXTURE_BINDING, label="cull_hzb")
-            self.hzb_bytes = sum(max(1, -(-hw >> l)) * max(1, -(-hh >> l)) * 4 for l in range(levels))
+            self.hzb_bytes = sum(max(1, hw >> l) * max(1, hh >> l) * 4 for l in range(levels))
             self.hz_full = self.hzb.create_view(base_mip_level=0, mip_level_count=levels)
             self.hz_mips = [self.hzb.create_view(base_mip_level=l, mip_level_count=1) for l in range(levels)]
             self.bg_hzb_read = self._bg(self.bgl_hzb_read, [(0, self.hz_full)])
             self.bg_hzbn = [self._bg(self.bgl_hzbn, [(0, self.hz_mips[l - 1]), (1, self.hz_mips[l])]) for l in range(1, levels)]
             self._size = key
-            self._view_key = None
+            self._depth_view = None
+            self._mark_bg = None
         # views of the renderer's targets (they change only with the size)
-        vk = (id(id_view), id(depth_view), samples)
-        if self._view_key != vk:
-            ms = samples > 1
+        ms = samples > 1
+        if self._depth_view is not depth_view:
             ms_prelude = ("alias DepthTex = texture_depth_multisampled_2d;\nfn load_depth(p: vec2<i32>, s: i32) -> f32 "
                           "{ return textureLoad(dsrc, p, s); }") if ms else (
                 "alias DepthTex = texture_depth_2d;\nfn load_depth(p: vec2<i32>, s: i32) -> f32 { return textureLoad(dsrc, p, 0); }")
@@ -601,6 +600,9 @@ class ClusterCuller:
             self._bgl[("hzb0", ms)] = self.bgl_hzb0
             self.pipe_hzb0 = self._compute(("hzb0", samples), code, "hzb0", self._pl(self.bgl_hzb0))
             self.bg_hzb0 = self._bg(self.bgl_hzb0, [(0, depth_view), (1, self.hz_mips[0])])
+            self._depth_view = depth_view
+        # The governor reads the two counters in finalize, never the per-sample diagnostics.
+        if self.collect_stats and (self._mark_bg is None or self._mark_ids is not id_view):
             idt = ("texture_multisampled_2d<u32>" if ms else "texture_2d<u32>")
             if self.id_format == "r32uint":
                 ld = f"fn load_id(p: vec2<i32>, s: i32) -> u32 {{ return textureLoad(vis_id, p, {'s' if ms else '0'}).x; }}"
@@ -616,47 +618,32 @@ class ClusterCuller:
             self.pipe_mark = self._compute(("mark", samples, self.id_format), code, "mark", self._pl(self.bgl_mark))
             self.pipe_apply = self._compute(("mark", samples, self.id_format), code, "apply", self._pl(self.bgl_mark))
             self._mark_ids = id_view
-            self._view_key = vk
-            self._mark_bgs = {}
-
-    def _mark_group(self, id_view):
-        b = self.buf
-        key = self._flip
-        bg = self._mark_bgs.get(key)
-        if bg is None:
-            bg = self._bg(self.bgl_mark, [(0, id_view), (1, self._whole("cro")), (2, self._whole("cra")), (3, self._whole("crw")),
-                                          (4, self._whole(f"lay{self._flip}")), (5, {"buffer": b["nslots_ub"], "offset": 0, "size": 16})])
-            self._mark_bgs[key] = bg
-        return bg
-
-    def _cull0_group(self):
-        b = self.buf
-        cache = self.__dict__.setdefault("_cull0_bgs", {})
-        if self._flip not in cache:
-            cache[self._flip] = self._bg(self.bgl_cull0, [b["frame_ub"], b["cfg_ub"], b["cro"], b["cra"], b["crw"],
-                                                          b[f"lay{self._flip}"], b["crl"]])
-        return cache[self._flip]
+            self._mark_bg = self._bg(self.bgl_mark, [(0, id_view), self.buf["cro"], self.buf["cra"], self.buf["crw"],
+                                                     self.buf["lay0"], self.buf["nslots_ub"]])
 
     def _cull_pipes(self):
+        if self._cull_pipes_c is not None:
+            return self._cull_pipes_c
         code = _read("clip.wgsl") + "\n" + _read("cull_tables.wgsl") + "\n" + _read("cull_test.wgsl")
         lay = self._pl(self.bgl_cull0, self.bgl_sel_c, self.bgl_hzb_read)
-        return {n: self._compute("cull_test", code, n, lay) for n in ("cull_p1", "cull_p2", "cull_scan", "cull_fill", "finalize_p1", "finalize_p2")}
+        self._cull_pipes_c = {n: self._compute("cull_test", code, n, lay)
+                              for n in ("cull_p1", "cull_p2", "cull_scan", "cull_fill", "finalize_p1", "finalize_p2")}
+        return self._cull_pipes_c
 
     def _gather_pass(self, cp, ph, classes=1):
         """Fill the compact index buffer with the first slots of every page's list (indirect dispatch from crw)."""
-        if not self.budget_slots:
+        if not self.index_slots:
             return
         if ("cull_gather", "gather") not in self._pipes:
             self._compute("cull_gather", self.gather_wgsl(), "gather", self._pl(self.bgl_gat0, self.bgl_gat1, self.bgl_vis2))
         cp.set_pipeline(self._pipes[("cull_gather", "gather")])
         cp.set_bind_group(0, self.bg_gat0)
-        for v in range(self.G * classes):
-            g = v % self.G
-            if not self.idx_pages[g]:
-                continue
-            cp.set_bind_group(1, self.bg_gat1[g])
-            cp.set_bind_group(2, self.bg_vis2[v][ph])
-            cp.dispatch_workgroups_indirect(self.buf["crw"], self._where["args"][1] + (v * 2 + ph) * 64 + 48)
+        for k in range(classes):
+            for g in self.indexed_pages:
+                v = g + self.G * k
+                cp.set_bind_group(1, self.bg_gat1[g])
+                cp.set_bind_group(2, self.bg_vis2[v][ph])
+                cp.dispatch_workgroups_indirect(self.buf["crw"], self._where["args"][1] + (v * 2 + ph) * 64 + 48)
 
     # ------------------------------------------------------------------ per frame
     def reset(self):
@@ -688,10 +675,17 @@ class ClusterCuller:
             xu[idx, 18] = np.asarray(fp.slot0, dtype=np.uint32)[cullable]
         xu[idx, 19] = self.part_ord[idx]
         active = np.zeros(R, dtype=np.uint32)
-        active[lr[cullable]] = 1
-        return xf, active, unculled, int(cullable.sum())
+        r = lr[cullable]
+        active[r] = 1
+        # The same rows feed auto order. Keep their original float64 matrices and row order
+        # so even a near-zero score rounds exactly as before. Rebuilt on every parts-key miss.
+        self._order_inputs = self._order_rows(m, r) if self._order_m is not None else None
+        return xf, active, unculled, len(idx)
 
-    def order_flags(self, view, parts):
+    def _order_rows(self, matrices, ranges):
+        return matrices[:, :3, :3], self._order_m[ranges], np.asarray(self.cd.r_page[ranges], dtype=np.int64)
+
+    def order_flags(self, view, parts, inputs=None):
         """The three cfg words (cl.y .. cl.w): bit g set = the lists of page g are written last cluster first. Drawing in index order is
         right when the index grows away from the camera (front to back: the early depth test rejects what is behind), so a page is
         reversed when the camera looks against the drift of its active ranges. Depends only on the camera and the cull inputs."""
@@ -700,22 +694,26 @@ class ClusterCuller:
         bits = [0, 0, 0]
         if mode == "fwd" or G == 0:
             return bits
-        rev = np.ones(G, dtype=bool)
         if mode == "auto":
-            part = np.asarray(parts.part, dtype=np.int64)
-            level = np.asarray(parts.level, dtype=np.int64)
-            cd = self.cd
-            lr = cd.level_range[part, np.minimum(level, cl.LEVEL_COUNT - 1)]
-            ok = (~cd.uncullable[part]) & (lr >= 0)
-            score = np.zeros(self.G, dtype=np.float64)
-            if ok.any():
-                f = -np.asarray(view, dtype=np.float64)[2, :3]                     # the viewing direction in world space
-                m3 = np.asarray(parts.matrix, dtype=np.float64)[ok][:, :3, :3]
-                fp_ = np.einsum("nji,j->ni", m3, f)                                # ... in part space (the transpose of the part's linear map)
-                r = lr[ok]
-                sc = np.einsum("ni,ni->n", fp_, self._order_m[r])                  # > 0: the index grows away from the camera
-                score = np.bincount(np.asarray(cd.r_page, dtype=np.int64)[r], weights=sc, minlength=self.G)
+            if inputs is None:                    # standalone call, or order mode changed after prepare
+                part = np.asarray(parts.part, dtype=np.int64)
+                level = np.asarray(parts.level, dtype=np.int64)
+                cd = self.cd
+                if self._order_m is None:
+                    self._order_m = order_moments(cd)
+                lr = cd.level_range[part, np.minimum(level, cl.LEVEL_COUNT - 1)]
+                ok = (~cd.uncullable[part]) & (lr >= 0)
+                inputs = self._order_rows(np.asarray(parts.matrix, dtype=np.float64)[ok], lr[ok])
+            m3, moments, pages = inputs
+            if not len(pages):
+                return bits
+            f = -np.asarray(view, dtype=np.float64)[2, :3]                     # the viewing direction in world space
+            fp_ = np.einsum("nji,j->ni", m3, f)                               # ... in part space (the transpose of the part's linear map)
+            sc = np.einsum("ni,ni->n", fp_, moments)                          # > 0: the index grows away from the camera
+            score = np.bincount(pages, weights=sc, minlength=self.G)
             rev = score[:G] < 0.0
+        else:
+            rev = np.ones(G, dtype=bool)
         for g in np.nonzero(rev)[0]:
             bits[int(g) // 32] |= 1 << (int(g) % 32)
         return bits
@@ -747,24 +745,19 @@ class ClusterCuller:
         cfg[4], cfg[5] = self.depth_eps, self.pad_px
         classify = clip.any and self.classify_clip
         cu[8] = 1 if classify else 0
-        cu[9:12] = self.order_flags(view, parts)
+        cu[9:12] = self.order_flags(view, parts, self._order_inputs)
         cfg[6] = 1.0 if accept_all else 0.0
         q.write_buffer(b["cfg_ub"], 0, cfg)
         if self._reset_vis:
-            self._clear(enc, "vis0")
-            self._clear(enc, "vis1")
-            self._clear(enc, "seen")
+            self._clear(enc, "kflag")
             self._reset_vis = False
-        self._clear(enc, f"vis{1 - self._flip}")
         self._clear(enc, "pstate")
         self._clear(enc, "stats")
         pipes = self._cull_pipes()
-        cd = self.cd
         G = self.G
-        bg0 = self._cull0_group()
         qs = self._qs() if self.profile else None
 
-        def tw(i, last=False):
+        def tw(i):
             if qs is None:
                 return None
             return {"query_set": qs, "beginning_of_pass_write_index": 2 * i, "end_of_pass_write_index": 2 * i + 1}
@@ -773,27 +766,19 @@ class ClusterCuller:
 
         def phase_compute(cp, name, fin, ph):
             cp.set_pipeline(pipes[name])
-            cp.set_bind_group(0, bg0)
+            cp.set_bind_group(0, self.bg_cull0)
             cp.set_bind_group(2, self.bg_hzb_read)
-            for g in range(G):
-                n = int(cd.page_cfirst[g + 1] - cd.page_cfirst[g])
-                if n == 0:
-                    continue
+            for g, grid in self._page_dispatches:
                 cp.set_bind_group(1, self.bg_sel_c[g])
-                x, y, _ = _grid(-(-n // 64))
-                cp.dispatch_workgroups(x, y, 1)
+                cp.dispatch_workgroups(*grid)
             # the survivors of every list in cluster order: offsets of the workgroups (one scan workgroup per list), then the entries
             cp.set_pipeline(pipes["cull_scan"])
             cp.set_bind_group(1, self.bg_sel_c[0])
             cp.dispatch_workgroups(G * classes, 1, 1)
             cp.set_pipeline(pipes["cull_fill"])
-            for g in range(G):
-                n = int(cd.page_cfirst[g + 1] - cd.page_cfirst[g])
-                if n == 0:
-                    continue
+            for g, grid in self._page_dispatches:
                 cp.set_bind_group(1, self.bg_sel_c[g])
-                x, y, _ = _grid(-(-n // 64))
-                cp.dispatch_workgroups(x, y, 1)
+                cp.dispatch_workgroups(*grid)
             cp.set_pipeline(pipes[fin])
             cp.set_bind_group(1, self.bg_sel_c[0])
             cp.dispatch_workgroups(1, 1, 1)
@@ -812,43 +797,48 @@ class ClusterCuller:
         if draw_unculled is not None and len(unculled):
             draw_unculled(rp, unculled)
         rp.end()
-        # ---- depth pyramid from this frame's real depth, then phase 2
-        cp = enc.begin_compute_pass(timestamp_writes=tw(2))
-        cp.set_pipeline(self.pipe_hzb0)
-        cp.set_bind_group(0, self.bg_hzb0)
-        cp.dispatch_workgroups(-(-self.hz_dims[0] // 8), -(-self.hz_dims[1] // 8), 1)   # 8x8 texels (16x16 pixels) per group
-        cp.end()
-        cp = enc.begin_compute_pass(timestamp_writes=tw(3))
-        pn = self._pipes.get((("hzbn",), "hzbn")) or self._compute(("hzbn",), _read("cull_hzbn.wgsl"), "hzbn", self._pl(self.bgl_hzbn))
-        for l in range(1, self.hz_levels):
-            dw, dh = max(1, -(-self.hz_dims[0] >> l)), max(1, -(-self.hz_dims[1] >> l))
+        # In accept-all mode phase 1 also set next frame's visibility (including clip-removed
+        # clusters). The second phase could neither draw anything nor change that record.
+        self._phase_passes = 2 if accept_all else 6
+        if not accept_all:
+            cp = enc.begin_compute_pass(timestamp_writes=tw(2))
+            cp.set_pipeline(self.pipe_hzb0)
+            cp.set_bind_group(0, self.bg_hzb0)
+            cp.dispatch_workgroups(-(-self.hz_dims[0] // 8), -(-self.hz_dims[1] // 8), 1)
+            cp.end()
+            cp = enc.begin_compute_pass(timestamp_writes=tw(3))
+            pn = self._pipes.get((("hzbn",), "hzbn")) or self._compute(("hzbn",), _read("cull_hzbn.wgsl"), "hzbn", self._pl(self.bgl_hzbn))
             cp.set_pipeline(pn)
-            cp.set_bind_group(0, self.bg_hzbn[l - 1])
-            cp.dispatch_workgroups(-(-dw // 8), -(-dh // 8), 1)
-        cp.end()
-        cp = enc.begin_compute_pass(timestamp_writes=tw(4))
-        phase_compute(cp, "cull_p2", "finalize_p2", 1)
-        cp.end()
-        rp = enc.begin_render_pass(
-            color_attachments=[{"view": id_view, "load_op": "load", "store_op": "store"}],
-            depth_stencil_attachment={"view": depth_view, "depth_load_op": "load", "depth_store_op": "store"},
-            timestamp_writes=tw(5))
-        self._draws(rp, samples, clip_on, classify, 1)
-        rp.end()
-        # ---- phase 2 already wrote next frame's phase-1 set (vis_next). The id image is only read to count the
+            # occluded() always steps one mip finer when its search leaves level 0,
+            # so the coarsest mip is never sampled. Keep the full level count for the search.
+            for l in range(1, self.hz_levels - 1):
+                dw, dh = max(1, self.hz_dims[0] >> l), max(1, self.hz_dims[1] >> l)
+                cp.set_bind_group(0, self.bg_hzbn[l - 1])
+                cp.dispatch_workgroups(-(-dw // 8), -(-dh // 8), 1)
+            cp.end()
+            cp = enc.begin_compute_pass(timestamp_writes=tw(4))
+            phase_compute(cp, "cull_p2", "finalize_p2", 1)
+            cp.end()
+            rp = enc.begin_render_pass(
+                color_attachments=[{"view": id_view, "load_op": "load", "store_op": "store"}],
+                depth_stencil_attachment={"view": depth_view, "depth_load_op": "load", "depth_store_op": "store"},
+                timestamp_writes=tw(5))
+            self._draws(rp, samples, clip_on, classify, 1)
+            rp.end()
+        # ---- The id image is only read to count the
         # clusters that really own a sample (statistics: the "truly visible" column); the renderer needs no such pass.
         self._marked = self.collect_stats
         if self.collect_stats:
-            cp = enc.begin_compute_pass(timestamp_writes=tw(6))
+            cp = enc.begin_compute_pass(timestamp_writes=tw(self._phase_passes))
             cp.set_pipeline(self.pipe_mark)
-            cp.set_bind_group(0, self._mark_group(id_view))
+            cp.set_bind_group(0, self._mark_bg)
             cp.dispatch_workgroups(-(-w // 8), -(-h // 8), 1)
             cp.set_pipeline(self.pipe_apply)
             cp.dispatch_workgroups(*_grid(-(-self.C // 64)))
             cp.end()
         if qs is not None:
-            # every resolved query must have been written: the mark pass owns slots 8/9 and is skipped without statistics
-            enc.resolve_query_set(qs, 0, 14 if self.collect_stats else 12, b["ts_buf"], 0)
+            # Every resolved query must have been written, including on accept-all frames.
+            enc.resolve_query_set(qs, 0, 2 * (self._phase_passes + int(self._marked)), b["ts_buf"], 0)
         self._sslot = None
         if self.stats_wanted:
             slot = self._free_slot()
@@ -856,7 +846,6 @@ class ClusterCuller:
                 buf, at, nbytes = self._where["stats"]
                 enc.copy_buffer_to_buffer(self.buf[buf], at, slot[0], 0, 64)
                 self._sslot = slot
-        self._flip = 1 - self._flip
         self._last_clip = clip_on
         return CullResult(unculled=unculled, clip=clip_on, n_parts=n_cull)
 
@@ -869,25 +858,23 @@ class ClusterCuller:
         fragment stage, only the straddling lists (class 1) with the discard; without it every list takes the discard when clip."""
         base = self._where["args"][1]
         classes = 2 if classify else 1
-        if self.budget_slots:                  # the slots inside the budget: one indexed indirect draw per page
+        if self.index_slots:                  # the slots inside the budget: one indexed indirect draw per page
             rp.set_bind_group(0, self.bg_idx0)
             rp.set_index_buffer(self.buf["cidx"], "uint32", 0, self.buf["cidx"].size)
             for k in range(classes):
                 rp.set_pipeline(self._idx_pipe(samples, bool(clip) and (k == 1 or not classify)))
-                for g in range(self.G):
+                for g in self.indexed_pages:
                     v = g + self.G * k
-                    if self.cap[g] == 0 or not self.idx_pages[g]:
-                        continue
                     rp.set_bind_group(1, self.bg_vis1[g])
                     rp.set_bind_group(2, self.bg_vis2[v][ph])
                     rp.draw_indexed_indirect(self.buf["crw"], base + (v * 2 + ph) * 64)
+        if not self.pull_pages:
+            return
         for k in range(classes):                # the rest (or everything with budget 0): pulled, non-indexed
             rp.set_pipeline(self._vis_pipe(samples, bool(clip) and (k == 1 or not classify)))
             rp.set_bind_group(0, self.bg_vis0)
-            for g in range(self.G):
+            for g in self.pull_pages:
                 v = g + self.G * k
-                if self.cap[g] == 0:
-                    continue
                 rp.set_bind_group(1, self.bg_vis1[g])
                 rp.set_bind_group(2, self.bg_vis2[v][ph])
                 rp.draw_indirect(self.buf["crw"], base + (v * 2 + ph) * 64 + 32)
@@ -946,14 +933,15 @@ class ClusterCuller:
     def read_timings(self, period_ns):
         """GPU milliseconds of the last encode per stage (needs profile=True and a timestamp period).
         hzb0 / hzbn / cull2 are the hi-Z mip 0, the remaining hi-Z mips and the phase-2 test; hzb_cull2 is their sum."""
-        ts = np.frombuffer(bytes(self.queue.read_buffer(self.buf["ts_buf"], 0, 112)), dtype=np.uint64).astype(np.float64)
+        count = self._phase_passes + int(self._marked)
+        ts = np.frombuffer(bytes(self.queue.read_buffer(self.buf["ts_buf"], 0, 16 * count)), dtype=np.uint64).astype(np.float64)
         ms = (ts[1::2] - ts[0::2]) * period_ns * 1e-6
         names = ("cull1", "pass1", "hzb0", "hzbn", "cull2", "pass2", "mark")
-        self.timings = {n: float(v) for n, v in zip(names, ms)}
-        self.timings["hzb_cull2"] = float(ms[2:5].sum())
-        if not getattr(self, "_marked", False):
-            self.timings["mark"] = 0.0
-            ms = ms[:6]
+        self.timings = dict.fromkeys(names, 0.0)
+        self.timings.update((n, float(v)) for n, v in zip(names, ms[:self._phase_passes]))
+        if self._marked:
+            self.timings["mark"] = float(ms[-1])
+        self.timings["hzb_cull2"] = float(ms[2:min(self._phase_passes, 5)].sum())
         self.timings["total_ms"] = float(ms.sum())
         return self.timings
 

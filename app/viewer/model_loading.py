@@ -90,13 +90,16 @@ def prepare_model(entry, token):
     model = None
     try:
         with load_scope(token):
-            model = _prepare_model(entry, token)
+            from .prepared_cache import opening, save_async
+            with opening(entry):
+                model = _prepare_model(entry, token)
+            checkpoint()
             from .model import ViewerModel
             if isinstance(model, ViewerModel) and model.lod is None:
                 from .lod import build
                 model.lod = build(model, checkpoint)
             # A library file leaves its prepared arrays behind for the next open (background, silent).
-            from .prepared_cache import save_async
+            checkpoint()
             save_async(model)
             # CPU-only clusters, page bake/validation and bounded preread belong to this worker too.
             from ..gpu.prep import ensure_clusters, ensure_pages

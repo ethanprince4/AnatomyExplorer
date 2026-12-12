@@ -11,7 +11,7 @@ from .draw_ranges import BOX_FLOOR, CHUNK_TRIANGLES, Chunks, DrawRanges
 from PySide6.QtGui import QColor
 
 from .config import BACKGROUND_DARK, BACKGROUND_LIGHT, SHADING
-from .state import STATE_TEX_WIDTH, srgb_to_linear, state_rows, state_texel
+from .state import F_OVERRIDE, STATE_TEX_WIDTH, srgb_to_linear, state_rows, state_texel
 
 VERTEX_FORMAT = "3f 3f u2 u2"
 VERTEX_ATTRS = ("in_pos", "in_nrm", "in_obj", "in_mat")
@@ -104,7 +104,8 @@ def _mat4_bytes(m):
 class Renderer:
     GATHER_MAX = 256       # points per batched id/depth readback (matches u_pts in shaders.GATHER_FS)
     PASSES = ("opaque", "transparent", "mask")
-    LOOP_DRAWS = 64        # without glMultiDrawElementsIndirect (below OpenGL 4.3): at most this many draws a pass
+    LOOP_DRAWS = 64        # on GL 4.1, draw through the smallest gaps above this many draws
+    MAX_LOOP_DRAWS = 512   # hard limit even when the gaps are large
     RANGES_INLINE_BYTES = 32 << 20     # larger index buffers are examined on a thread, so loading waits for nothing
     CHUNK_TRIANGLES = CHUNK_TRIANGLES  # size of the pieces the covered test works on
     OCC_SCALE = 4                      # the covered test runs at 1/OCC_SCALE of the frame's width and height
@@ -207,7 +208,13 @@ class Renderer:
 
         # Choose only after the uploaded geometry's auxiliary/animation buffers
         # and detail mode are known. The generic program/VAO remain available.
-        self._init_static_transparent()
+        self.p_opaque_static = self.vao_opaque_static = None
+        self.p_transparent_static = self.vao_transparent_static = None
+        if self._can_static() and os.environ.get("ANATOMY_STATIC_TRANSPARENT", "1") != "0":
+            self.p_transparent_static, self.vao_transparent_static = self._static_pair(
+                "transparent", shaders.STATIC_TRANSPARENT_FS)
+            if not self.cap_depth:
+                self.p_opaque_static, self.vao_opaque_static = self._static_pair("opaque", shaders.STATIC_OPAQUE_FS)
 
         rng = np.random.default_rng(7)
         noise = np.zeros((4, 4, 4), dtype=np.float32)
@@ -234,6 +241,8 @@ class Renderer:
         self._state_version = 0
         self._lists_key = None
         self._lists = None
+        self._ao_region = None
+        self._ao_safe = False
         self._cmd_buf = {}
         self._cmd_data = {}
         self._indirect = ctx.version_code >= 430
@@ -258,13 +267,14 @@ class Renderer:
         self.last_vp = np.identity(4)
         self.last_slice_plane = None
         self.frame_ok = False
+        self._image_key = None
 
     @staticmethod
     def _format_for(prog, fmt=VERTEX_FORMAT, attrs=VERTEX_ATTRS):
         """The buffer's layout for one program: attributes the program does not use become padding."""
         return " ".join(f if a in prog else f"{FORMAT_SIZE[f]}x" for f, a in zip(fmt.split(), attrs))
 
-    def _can_static_transparent(self):
+    def _can_static(self):
         """Feature contract of the actual geometry, independent of draw ranges.
 
         Material/color/alpha remain smooth per-vertex values, so mixed triangles
@@ -276,15 +286,10 @@ class Renderer:
                 and not hasattr(self.ds, "anim_bytes")
                 and not bool(getattr(self.ds, "detail_shading", False)))
 
-    def _init_static_transparent(self):
-        self.p_transparent_static = self.vao_transparent_static = None
-        # Diagnostic A/B switch, sampled once per renderer; no user-facing setting.
-        if os.environ.get("ANATOMY_STATIC_TRANSPARENT", "1") == "0" or not self._can_static_transparent():
-            return
+    def _static_pair(self, name, fragment_shader):
         prog = None
         try:
-            prog = self.ctx.program(vertex_shader=shaders.STATIC_TRANSPARENT_VS,
-                                    fragment_shader=shaders.STATIC_TRANSPARENT_FS)
+            prog = self.ctx.program(vertex_shader=shaders.STATIC_GEOMETRY_VS, fragment_shader=fragment_shader)
             vao = self._geo_vao(prog)  # same VBO/IBO/stride, bound to this program
         except Exception:  # a driver can reject the specialization; keep the generic pair
             if prog is not None:
@@ -292,14 +297,19 @@ class Renderer:
                     prog.release()
                 except Exception:  # the context may already be lost
                     pass
-            log.warning("Static transparent shader unavailable; using generic program", exc_info=True)
-            return
+            log.warning("Static %s shader unavailable; using generic program", name, exc_info=True)
+            return None, None
         # Publish only the complete pair; GL objects belong to this renderer/context.
-        self.p_transparent_static, self.vao_transparent_static = prog, vao
+        return prog, vao
+
+    def _opaque_pair(self):
+        if self.p_opaque_static is not None and not self.cap_depth and self._can_static():
+            return self.p_opaque_static, self.vao_opaque_static
+        return self.p_opaque, self.vao_opaque
 
     def _transparent_pair(self):
         # Recheck feature mode before every draw, including detail/animation changes.
-        if self.p_transparent_static is not None and self._can_static_transparent():
+        if self.p_transparent_static is not None and self._can_static():
             return self.p_transparent_static, self.vao_transparent_static
         return self.p_transparent, self.vao_transparent
 
@@ -315,8 +325,11 @@ class Renderer:
                 self._ranges_ready.set()
             try:
                 # an animated model moves its vertices, so boxes of its pieces would say nothing
-                if ranges is not None and self._indirect and not self.animated:
-                    self._chunks_result = Chunks.build(ranges, vertices, indices, self.CHUNK_TRIANGLES)
+                # Large static atlases also use the boxes on GL 4.1 for section and close-up draws.
+                large = len(indices) > self.RANGES_INLINE_BYTES and self._can_static()
+                if ranges is not None and (self._indirect or large) and not self.animated:
+                    size = min(1024, self.CHUNK_TRIANGLES) if large else self.CHUNK_TRIANGLES
+                    self._chunks_result = Chunks.build(ranges, vertices, indices, size)
             finally:
                 self._chunks_ready.set()
 
@@ -341,6 +354,7 @@ class Renderer:
 
     def _frame_lists(self, vp, clip, settings):
         """{pass: (first index, index count) arrays} for this frame, or None: draw the whole buffer."""
+        self._ao_region = None
         r = self._adopt_ranges()
         if r is None or not self.use_ranges or self._state_version == 0 or len(self._state_flags) != r.n:
             return None
@@ -348,36 +362,83 @@ class Renderer:
         planes = np.asarray(clip[0], dtype=np.float32)
         on = tuple(int(x) for x in clip[1])
         mode = int(clip[2]) if len(clip) > 2 else 0
-        ch = self.chunks if (self.use_occlusion and self._indirect and not self.animated
-                             and self._occ is not False) else None
-        key = (self._state_version, float(ghost), np.asarray(vp).tobytes(), planes.tobytes(), on, mode,
-               self._indirect, ch is not None)
+        ch = None if self.animated else self.chunks
+        cover = ch is not None and self.use_occlusion and self._indirect and self._occ is not False
+        view_key = np.asarray(vp).tobytes()
+        bounds = None if self.animated else r.projected_bounds(vp)
+        # Containment is a proof that the order and contents of the lists are independent of the view.
+        # Occlusion and the AO scissor still need the current matrix on every frame.
+        key = (self._state_version, float(ghost), None if bounds is not None else view_key, planes.tobytes(),
+               on, mode, self._indirect, ch is not None, cover, self.animated, self.LOOP_DRAWS, self.MAX_LOOP_DRAWS)
         if key == self._lists_key:
-            return self._lists
+            lists = self._lists
+            if self._ao_safe:
+                self._ao_region = r.ao_region(bounds, self.size)
+            o = lists.get("occ")
+            if o is not None and o["key"][1] != view_key:
+                # Drop the per-view piece masks. A different angle can expose a previously hidden piece.
+                lists["occ"] = {"state": o["state"], "key": (o["state"], view_key), "ghost": ghost,
+                                "clip": (planes, on, mode), "vp": np.array(vp, dtype=np.float64)}
+            return lists
         # an animated model moves its vertices, so its boxes say nothing about where it is drawn
-        where = (None, None) if self.animated else (vp, (planes, on, mode))
-        masks = r.passes(self._state_flags, self._state_opacity, ghost, *where)
-        lists = {}
+        section = (planes, on, mode) if any(on) and not self.animated else None
+        view = None if self.animated or bounds is not None else vp
+        masks = r.passes(self._state_flags, self._state_opacity, ghost, view, section)
+        # Mixed pass triangles can have one vertex replaced by the shader's rejected position.
+        # Leave such structures intact and do not assume their image fits the original bounds.
+        mixed = masks[0] & masks[1]
+        self._ao_safe = not mixed.any() and not self.cap_depth
+        if self._ao_safe:
+            self._ao_region = r.ao_region(bounds, self.size)
+        pieces = None
+        if ch is not None and (section is not None or view is not None):
+            # A large artery, for example, can cross the view or section even though most of its
+            # branches are entirely outside. Keep the same index order in all three passes.
+            outside = ch.cut_away(section, self._state_flags) if section is not None else np.zeros(ch.n, bool)
+            if view is not None:
+                partial = (masks[0] | masks[1]) & ~r.inside_view(view)
+                outside |= ch.outside_view(view, partial)
+            pieces = ~outside | mixed[ch.struct]
+        lists = {"uniform_state": {}}
         for name, mask in zip(self.PASSES, masks):
-            first, count = r.runs(mask)
+            if pieces is not None and mask.any():
+                first, count = ch.runs(pieces & mask[ch.struct])
+            else:
+                first, count = r.runs(mask)
+            runs = len(first)
             if not self._indirect:
-                first, count = r.bridge(first, count, self.LOOP_DRAWS)
+                first, count = r.bridge(first, count, self.LOOP_DRAWS, self.MAX_LOOP_DRAWS)
+            if runs and runs == len(first) and name != "mask":
+                # Bridging can include hidden structures. Only an exact list with identical state may
+                # replace both vertex texture fetches by one uniform. Keep per-vertex material alpha.
+                flags = self._state_texture[0, :r.n, 3][mask]
+                alpha = self._state_opacity[mask]
+                if (flags[0] > 0 and not int(flags[0] + 0.5) & F_OVERRIDE and (flags == flags[0]).all()
+                        and (alpha == alpha[0]).all()):
+                    lists["uniform_state"][name] = (float(flags[0]), float(alpha[0]))
             lists[name] = (first, count, int(count.sum()) // 3)
             if self._indirect and len(first):
                 data = r.commands(first, count).tobytes()
                 if data != self._cmd_data.get(name):
+                    # Orphaning destroys the previous commands. If this or a later pass fails,
+                    # neither the old list nor this buffer can be reused on a return to that view.
+                    self._lists_key = None
+                    self._cmd_data.pop(name, None)
                     buf = self._cmd_buf.get(name)
                     if buf is None:
-                        buf = self._cmd_buf[name] = self.ctx.buffer(reserve=max(len(r.order), 1) * 20, dynamic=True)
-                    buf.orphan()
+                        capacity = ch.n if ch is not None else len(r.order)
+                        buf = self._cmd_buf[name] = self.ctx.buffer(reserve=max(capacity, 1) * 20, dynamic=True)
+                    else:
+                        # The background chunk builder may have finished since the first upload.
+                        buf.orphan(max(buf.size, len(data)))
                     buf.write(data)
                     self._cmd_data[name] = data
                     buf.extra = {"draws": len(first), "triangles": lists[name][2]}
-        if ch is not None and lists["opaque"][2] >= self.OCC_MIN_TRIANGLES:
+        if cover and lists["opaque"][2] >= self.OCC_MIN_TRIANGLES:
             # All that decides where opaque surfaces are: per structure shown / ghosted / not cut (flag bits 1, 2,
             # 64) and opacity, the sections, and the view. Selection, hover and colours are not in it.
             state = (float(ghost), (self._state_flags & 67).tobytes(), self._state_opacity.tobytes(), key[3:6])
-            lists["occ"] = {"state": state, "key": (state, key[2]), "ghost": ghost, "clip": (planes, on, mode),
+            lists["occ"] = {"state": state, "key": (state, view_key), "ghost": ghost, "clip": (planes, on, mode),
                             "vp": np.array(vp, dtype=np.float64)}
         self._lists_key, self._lists = key, lists
         return lists
@@ -584,6 +645,7 @@ class Renderer:
         key = (o["key"], self.size, self.OCC_SCALE)
         again = key == self._occ_key                # same view and state as the last frame
         if again and self._occ_final:
+            uniforms(self.p_opaque)
             tri, n = self._draw_pieces(self.vao_opaque, self._occ_need)
             self.last_stats["opaque"] = (tri, n)
             self.last_stats["covered"] = (self._occ_total[0], 0, tri, self._occ_total[1], int(self._occ_need.sum()))
@@ -618,6 +680,7 @@ class Renderer:
             fbo.clear(depth=1.0)
             self.gbuffer.use()
         need = cand & (passed | near)
+        uniforms(self.p_opaque)
         tri1, n1 = self._draw_pieces(self.vao_opaque, need)
         final = refine or not test.any()
         if not final and tri1 > 1.25 * tri0 + self.OCC_LOOSE_TRIANGLES:
@@ -653,6 +716,7 @@ class Renderer:
             vao.render(moderngl.TRIANGLES, vertices=c, first=f)
 
     def _upload_materials(self):
+        self._image_key = None
         data = np.zeros((4, 1024, 4), dtype=np.float32)
         for i, m in enumerate(self.ds.materials):
             data[0, i, :3] = srgb_to_linear(m["color"])
@@ -671,7 +735,7 @@ class Renderer:
             return
         self._released = True
         objs = [self.vao_opaque, self.vao_transparent, self.vao_mask, self.vao_cap, self.vao_parity, self.p_cap,
-                self.vao_transparent_static, self.p_transparent_static,
+                self.vao_transparent_static, self.p_transparent_static, self.vao_opaque_static, self.p_opaque_static,
                 self.p_parity, self.p_capmix, getattr(self, "capmix_vao", None), *self.fs.values(),
                 self.p_opaque, self.p_transparent, self.p_mask, self.p_ssao, self.p_blur, self.p_composite,
                 self.p_final, self.p_fxaa, self.p_gather, self.gather_vao, self.gather_fbo, self.gather_tex, self.vbo, self.ibo, self.aux, self.anim, self.state_tex, self.mats_tex,
@@ -770,6 +834,7 @@ class Renderer:
 
     def set_animation(self, frame, t):
         """One animation frame: the per-part texels from Animation.frame and the cycle phase t (0..1)."""
+        self._image_key = None
         self.anim_tex.write(np.ascontiguousarray(frame, dtype=np.float32).tobytes())
         self.anim_t = float(t) % 1.0
 
@@ -779,6 +844,7 @@ class Renderer:
         if (w, h) == self.size:
             return
         self.frame_ok = False
+        self._image_key = None
         self.size = (0, 0)
         self._release_owned(self._TARGETS)
         ctx = self.ctx
@@ -828,12 +894,13 @@ class Renderer:
         c = QColor(settings.get(key, default))
         return (c.redF(), c.greenF(), c.blueF())
 
-    def _set_geometry_uniforms(self, prog, vp, view, eye, key, fill, settings, clip):
+    def _set_geometry_uniforms(self, prog, vp, view, eye, key, fill, settings, clip, list_state=(0.0, 0.0)):
         if "u_viewproj" in prog:
             prog["u_viewproj"].write(_mat4_bytes(vp))
         if "u_view3" in prog:
             prog["u_view3"].write(np.asarray(view[:3, :3], dtype="f4").T.tobytes())
         self._set(prog, "u_state", 0)
+        self._set(prog, "u_list_state", list_state)
         self._set(prog, "u_mats", 1)
         self._set(prog, "u_detail", self.detail)
         self._set(prog, "u_textured", int(self.textured))
@@ -908,14 +975,21 @@ class Renderer:
         self.cap_fbo.use()
         self.cap_fbo.clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
         parts = self.cap_parts
+        regions = {}
         if slice_only:
             plane = clip[0][next(i for i, on in enumerate(clip[1]) if on)]
-            parts = [part for part, keep in zip(parts, self._slice_candidates(plane)) if keep]
+            candidates = self._slice_candidates(plane)
+            parts = [part for part, keep in zip(parts, candidates) if keep]
+            if self.use_ranges and not self.animated and self._adopt_ranges() is not None:
+                regions = dict(zip(parts, self.ranges.part_regions(vp, self.cap_sids[candidates], self.size)))
         self.last_cap_candidate_count = len(parts)
         domains = self._slice_cap_domains(parts) if slice_only else [([part], [part], ()) for part in parts]
         for boundaries, visible_members, boundary_sids in domains:
             self.parity_fbo.use()
-            self.parity_fbo.clear(1.0, 1.0, 1.0, 1.0)
+            # A cap reads parity only at its own pixel. Clear the bounds of *both* front and back
+            # faces; the joint stomach domain and unproved/animated layouts retain the whole clear.
+            region = regions.get(boundaries[0]) if len(boundaries) == 1 else None
+            self.parity_fbo.clear(1.0, 1.0, 1.0, 1.0, viewport=region)
             ctx.disable(moderngl.DEPTH_TEST)
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = moderngl.ONE, moderngl.ONE
@@ -939,6 +1013,10 @@ class Renderer:
             ctx.disable(moderngl.BLEND)
             ctx.enable(moderngl.DEPTH_TEST)
             self.cap_fbo.use()
+            if not boundary_sids:
+                first, count = visible_members[0]
+                self.vao_cap.render(moderngl.TRIANGLES, vertices=count, first=first)
+                continue
             cap_members = visible_members
             owner = None
             if boundary_sids and len(visible_members) == 1:
@@ -964,7 +1042,49 @@ class Renderer:
         self.capmix_vao.render(moderngl.TRIANGLES, vertices=3)
         ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
+    def _static_image_key(self, view, proj, eye, key, fill, distance, settings, clip, hover_id, has_selection):
+        """Inputs to passes 1-6. The target, screen size and FXAA belong only to the final window draw.
+
+        The geometry and materials are owned by this renderer. State uploads advance _state_version.
+        Snapshot inputs by value because the caller can change matrices, planes and colours in place.
+        """
+        # Unproved layouts include the mutable sentinel VBO used by production picking diagnostics.
+        if (not self._state_version or not self.use_ranges or self.cap_depth or not self._can_static()
+                or self._adopt_ranges() is None):
+            return None
+        colors = (self._rgb(settings, "selection_color", "#4dc7ff"), self._rgb(settings, "hover_color", "#ffd966"),
+                  self._rgb(settings, "bg_spot", "#303539"))
+        if settings.get("custom_background"):
+            background = (self._rgb(settings, "bg_top", "#1d2127"), self._rgb(settings, "bg_bottom", "#090a0d"))
+        else:
+            background = bool(settings.get("dark_background", True))
+        return (self._state_version, self.size, self.use_occlusion, self._indirect, self.last_vp.tobytes(),
+                np.asarray(view, dtype=np.float64).tobytes(), np.asarray(proj, dtype=np.float64).tobytes(),
+                np.asarray((eye, key, fill), dtype=np.float64).tobytes(), float(distance),
+                np.asarray(clip[0], dtype=np.float64).tobytes(), tuple(int(x) for x in clip[1]),
+                int(clip[2]) if len(clip) > 2 else 0, settings.get("color_mode") == 1,
+                float(settings.get("ghost_alpha", 0.1)), bool(settings.get("ssao", True)),
+                float(settings.get("ssao_strength", 1.0)), colors, background,
+                float(settings.get("bg_spot_strength", 0.0)), int(hover_id), bool(settings.get("hover_outline", True)),
+                bool(has_selection))
+
+    def _draw_ao(self, fbo, name, region):
+        """Keep the full viewport (hence pixel rays, noise and blur taps), scissoring only the writes."""
+        fbo.use()
+        if region is None:
+            self.fs[name].render(vertices=3)
+            return
+        # Every pixel outside this padded box is background, whose SSAO and blurred AO are exactly 1.
+        fbo.clear(1.0, 1.0, 1.0, 1.0)
+        try:
+            fbo.scissor = region
+            self.fs[name].render(vertices=3)
+        finally:
+            fbo.scissor = None
+
     def render(self, target, camera, settings, clip, hover_id=-1, has_selection=False, radiology_slice=False):
+        previous = self._image_key if self.frame_ok else None
+        self._image_key = None
         self.frame_ok = False
         ctx = self.ctx
         w, h = self.size
@@ -998,6 +1118,20 @@ class Renderer:
         fill = _normalize(right * 0.80 - up * 0.20 + back * 0.45)
 
         ctx.disable(moderngl.BLEND | moderngl.CULL_FACE)
+        distance = camera.distance if settings.get("ssao", True) else 0.0
+        image_key = self._static_image_key(view, proj, eye, key, fill, distance, settings, clip, hover_id, has_selection)
+        if image_key is not None:
+            image_key = (slice_only, image_key)
+        if image_key is not None and image_key == previous:
+            # Qt can supply a fresh or cleared target even when the entire scene is unchanged. Resolve
+            # again from our LDR attachment, retaining the matching ID, depth and selection attachments.
+            self.last_stats = {"opaque": (0, 0), "transparent": (0, 0)}
+            if has_selection:
+                self.last_stats["mask"] = (0, 0)
+            ctx.disable(moderngl.DEPTH_TEST)
+            self._present(target, settings)
+            self._image_key, self.frame_ok = image_key, True
+            return
         ctx.enable(moderngl.DEPTH_TEST)
         ctx.depth_func = "<"
         self.state_tex.use(0)
@@ -1009,17 +1143,19 @@ class Renderer:
         self.gbuffer.use()
         self.gbuffer.depth_mask = True
         self.gbuffer.clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
-        self._set_geometry_uniforms(self.p_opaque, vp, view, eye, key, fill, settings, clip)
-        self._set(self.p_opaque, "u_pass", 0)
         self.last_stats = {}
         lists = None if slice_only else self._frame_lists(vp, clip, settings)
+        list_state = lists.get("uniform_state", {}) if lists else {}
         if not slice_only:
             def uniforms(prog):
-                self._set_geometry_uniforms(prog, vp, view, eye, key, fill, settings, clip)
+                self._set_geometry_uniforms(prog, vp, view, eye, key, fill, settings, clip,
+                                            list_state.get("opaque", (0., 0.)))
                 self._set(prog, "u_pass", 0)
 
             if lists is None or "occ" not in lists or not self._draw_opaque_covered(lists, vp, proj, uniforms):
-                self._draw_pass(self.vao_opaque, "opaque", lists)
+                p_opaque, vao_opaque = self._opaque_pair() if lists is not None else (self.p_opaque, self.vao_opaque)
+                uniforms(p_opaque)
+                self._draw_pass(vao_opaque, "opaque", lists)
         if (self.cap_depth or slice_only) and any(clip[1]):
             self._draw_caps(vp, view, eye, key, fill, settings, clip, slice_only=slice_only)
 
@@ -1035,8 +1171,13 @@ class Renderer:
 
         # 3. ambient occlusion
         ao_on = bool(settings.get("ssao", True))
-        if ao_on:
-            self.ao_fbo.use()
+        if ao_on and lists is not None and not self.cap_depth and not lists["opaque"][2]:
+            # An all-transparent scene has clear depth everywhere.
+            for fbo in (self.ao_fbo, self.blur_fbo):
+                fbo.use()
+                fbo.clear(1.0, 1.0, 1.0, 1.0)
+        elif ao_on:
+            region = self._ao_region if lists is not None else None
             self.depth_tex.use(0)
             self.normal_tex.use(1)
             self.noise_tex.use(2)
@@ -1052,12 +1193,11 @@ class Renderer:
             k = 0.010 if self.detail else 0.035
             self._set(p, "u_radius", float(np.clip(camera.distance * k, 0.0015, 0.06)))
             self._set(p, "u_noise_scale", (w / 4.0, h / 4.0))
-            self.fs["ssao"].render(vertices=3)
-            self.blur_fbo.use()
+            self._draw_ao(self.ao_fbo, "ssao", region)
             self.ao_tex.use(0)
             self._set(self.p_blur, "u_src", 0)
             self._set(self.p_blur, "u_texel", (1.0 / w, 1.0 / h))
-            self.fs["blur"].render(vertices=3)
+            self._draw_ao(self.blur_fbo, "blur", region)
 
         # 4. composite opaque + AO + background into display space
         dark = settings.get("dark_background", True)
@@ -1089,7 +1229,8 @@ class Renderer:
         self.mats_tex.use(1)
         self.albedo.use(ALBEDO_UNIT)
         p_transparent, vao_transparent = self._transparent_pair()
-        self._set_geometry_uniforms(p_transparent, vp, view, eye, key, fill, settings, clip)
+        self._set_geometry_uniforms(p_transparent, vp, view, eye, key, fill, settings, clip,
+                                    list_state.get("transparent", (0., 0.)))
         self._set(p_transparent, "u_pass", 1)
         if not slice_only:
             self._draw_pass(vao_transparent, "transparent", lists)
@@ -1114,7 +1255,12 @@ class Renderer:
         self._set(p, "u_has_selection", int(has_selection and not slice_only))
         self.fs["final"].render(vertices=3)
 
+        self._present(target, settings)
+        self._image_key, self.frame_ok = image_key, True
+
+    def _present(self, target, settings):
         # 7. FXAA to the window
+        w, h = self.size
         target.use()
         target.scissor = None       # the pass must cover the whole window whatever an earlier pass left behind
         sw, sh = self.screen_size or (w, h)
@@ -1124,7 +1270,6 @@ class Renderer:
         self._set(self.p_fxaa, "u_texel", (1.0 / w, 1.0 / h))
         self._set(self.p_fxaa, "u_enabled", int(settings.get("fxaa", True)))
         self.fs["fxaa"].render(vertices=3)
-        self.frame_ok = True
 
     # ------------------------------------------------------------------ queries
     def _read_float(self, x, y, attachment):

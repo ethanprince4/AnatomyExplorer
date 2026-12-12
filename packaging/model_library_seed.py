@@ -43,15 +43,22 @@ def post_library_data(directory):
     if not rows:
         raise ValueError('Release library has no models. Select a completed post-refine library.')
     assets = {}
+    destinations = {}
     def file_ref(value, context):
         path = Path(value)
-        if path.is_absolute() or not (root / path).resolve().is_relative_to(root):
+        if path.anchor or '..' in path.parts or not (root / path).resolve().is_relative_to(root):
             raise ValueError(f'{context}: release paths must stay relative to the library: {value}')
         source = (root / path).resolve()
         if not source.is_file():
             raise FileNotFoundError(f'{context}: declared release asset is missing: {value}')
         # Keep teaching sidecars, without obsolete pre-refinement filenames.
         public = path.with_name(path.name.replace('_pre_refine', '').replace('-pre-refine', ''))
+        # The same published name may be referenced more than once, but must
+        # resolve to one source even on a case-insensitive destination volume.
+        key = public.as_posix().casefold()
+        entry = (public.as_posix(), source)
+        if key == 'library.json' or destinations.setdefault(key, entry) != entry:
+            raise ValueError(f'{context}: conflicting release asset path: {public}')
         assets[public.as_posix()] = source
         return public.as_posix()
     def asset(value, context):
@@ -88,15 +95,7 @@ def post_library_data(directory):
     return release, assets
 
 
-def stage_post_library(directory, staging_parent=None, *, link_assets=False):
-    """Stage a complete post-only library; ordinary exports are isolated copies.
-
-    Disposable release builds can link immutable data to avoid another full
-    library allocation. Neither the source nor this staging tree may be edited
-    in that mode. All selected rows and declared companions remain mandatory.
-    """
-    root = Path(directory).resolve()
-    release, assets = post_library_data(root)
+def _temporary_stage(root, staging_parent):
     if staging_parent is not None:
         parent = Path(staging_parent).resolve()
         # Reject inside-source output even if it would be ignored by collection.
@@ -107,23 +106,50 @@ def stage_post_library(directory, staging_parent=None, *, link_assets=False):
         parent = None
     temporary = tempfile.TemporaryDirectory(prefix='ae-post-release-', dir=parent)
     _STAGES.append(temporary)
-    stage = Path(temporary.name)
-    for relative,source in sorted(assets.items()):
-        destination=stage / relative
-        destination.parent.mkdir(parents=True,exist_ok=True)
-        if link_assets:
-            from release_storage import immutable_copy
-            immutable_copy(source, destination)
-        else:
-            shutil.copy2(source,destination)
-    (stage / 'library.json').write_text(json.dumps(release,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+    return Path(temporary.name)
+
+
+def _write_seed(stage, release, assets, *, link_assets=False, direct_assets=False):
+    """Return PyInstaller (source, destination directory) pairs for the selected files.
+
+    PyInstaller keeps a source file's basename. Only a public rename or generated
+    metadata needs staging when the collector can read the original directly.
+    """
+    base = Path('data/local_model_library')
+    files = []
+    for relative, source in sorted(assets.items()):
+        public = Path(relative)
+        if not direct_assets or public.name != source.name:
+            destination = stage / public
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if link_assets:
+                from release_storage import immutable_copy
+                immutable_copy(source, destination)
+            else:
+                shutil.copy2(source, destination)
+            source = destination
+        files.append((str(source), str(base / public.parent)))
+    manifest = stage / 'library.json'
+    manifest.write_text(json.dumps(release, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    files.append((str(manifest), str(base)))
+    return files
+
+
+def stage_post_library(directory, staging_parent=None, *, link_assets=False):
+    """Stage a complete post-only library; ordinary exports are isolated copies."""
+    root = Path(directory).resolve()
+    release, assets = post_library_data(root)
+    stage = _temporary_stage(root, staging_parent)
+    _write_seed(stage, release, assets, link_assets=link_assets)
     return stage
 
 
-def seed_files(directory, staging_parent=None, *, link_assets=False):
-    stage = stage_post_library(directory, staging_parent, link_assets=link_assets)
-    return [(str(source), str(Path('data/local_model_library') / source.relative_to(stage).parent))
-            for source in sorted(stage.rglob('*')) if source.is_file()]
+def seed_files(directory, staging_parent=None, *, link_assets=False, direct_assets=False):
+    """By default provide an isolated stage. Frozen builds opt into direct collection."""
+    root = Path(directory).resolve()
+    release, assets = post_library_data(root)
+    stage = _temporary_stage(root, staging_parent)
+    return _write_seed(stage, release, assets, link_assets=link_assets, direct_assets=direct_assets)
 
 
 def install_seed_files(files, frozen_root):
@@ -146,9 +172,9 @@ def export_post_library(directory, output):
         raise ValueError('Release output must be outside the editable source library')
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise ValueError(f'Release output must be an empty directory: {target}')
-    stage = stage_post_library(source)
+    release, assets = post_library_data(source)
     target.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(stage, target, dirs_exist_ok=True)
+    _write_seed(target, release, assets)
     return target
 
 

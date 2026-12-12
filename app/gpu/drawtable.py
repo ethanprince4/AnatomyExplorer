@@ -12,6 +12,7 @@ A draw of more than 2**bits triangles is split over consecutive slots; a visibil
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -23,6 +24,17 @@ XF_FLOATS = 28                           # of a row: the model matrix (16, colum
 
 class SlotError(RuntimeError):
     """The frame's draw slots do not fit a 32-bit visibility id (args[0]: the slot count at 8 primitive bits)."""
+
+
+def _material_equal(a, b):
+    """Some procedural looks supply NumPy colours, including inside nested recipes."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return np.array_equal(a, b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_material_equal(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_material_equal(x, y) for x, y in zip(a, b))
+    return a == b
 
 
 class PartStatics:
@@ -46,8 +58,83 @@ class PartStatics:
                 self.key[i, k] = keys[k] if k < len(keys) else keys[0]
         anim = getattr(geom, "anim_base", None)
         self.anim = (np.asarray(anim).reshape(-1)[:n] >= 0) if anim is not None else np.zeros(n, dtype=bool)
-        # app.viewer.renderer._transparent_pass, the part's own share: a covering or a translucent look
-        self.see_through = np.fromiter((p.role == "covering" or bool(p.look.translucent) for p in parts), dtype=bool, count=n)
+        self.set_materials(parts)
+        # The usual level-0 list is already in GL order. A subset in model order keeps that property.
+        self.ordered = bool(np.all(self.key[1:, 0] >= self.key[:-1, 0]))
+        self.complete = bool(np.all(self.count[:, 0] >= 3) and np.all(self.page >= 0))
+
+    def set_materials(self, parts):
+        # Keep the small mutable look dictionaries separate from immutable geometry. In particular
+        # stripe and mottle recipes can be edited in place, and a Look can be shared by many parts.
+        self.materials = deepcopy([(p.role, vars(p.look)) for p in parts])
+        self.see_through = np.fromiter((p.role == "covering" or bool(p.look.translucent) for p in parts),
+                                       dtype=bool, count=self.n)
+
+    def materials_changed(self, parts):
+        # Dictionary equality compares the usual scalar/tuple fields in C. No new look keys or
+        # packed records are constructed on an ordinary camera frame.
+        for p, (role, look) in zip(parts, self.materials):
+            try:
+                if p.role != role or p.look.__dict__ != look:
+                    return True
+            except ValueError:  # multi-element arrays have no scalar truth value
+                if not _material_equal(vars(p.look), look):
+                    return True
+        return False
+
+
+class PartTransforms:
+    """The standard ViewerModel transforms, split at the point where the per-frame translations are added.
+
+    A separation or reveal changes translation only. Keep the exact node matrices, scale, determinant and
+    (lazily, for drawn parts only) inverse of the linear part until a rest transform changes. The scalar
+    renderer path remains available for models that supply their own part transforms or bounds.
+    """
+
+    def __init__(self, model):
+        parts = model.parts
+        n = len(parts)
+        self.nodes = [p.node for p in parts]
+        self.rest = np.asarray([model.node_matrix(node) for node in self.nodes]).reshape(n, 4, 4)
+        self.centre = np.ones((n, 4, 1), dtype=np.float64)
+        self.centre[:, :3, 0] = [p.local_centre for p in parts]
+        self.scale = np.linalg.norm(self.rest[:, :3, :3], axis=1).max(axis=1)
+        self.radius = self.scale * np.asarray([p.local_radius for p in parts], dtype=np.float64)
+        self.flip = (np.linalg.det(self.rest[:, :3, :3]) < 0).astype(np.int64)
+        self.have = np.zeros(n, dtype=bool)
+        self.inverse = np.empty((n, 3, 3), dtype=np.float32)
+
+    def frame(self, model, item, clip):
+        """As ViewerModel.part_matrix / part_sphere. Keep both additions in order and transform the
+        homogeneous local centre *after* translation, including for offscreen parts (frustum and LOD).
+        """
+        M = self.rest
+        if model.node_offsets or model.item_offsets is not None:
+            M = M.copy()
+            moved = np.zeros(len(item), dtype=bool)
+            if model.node_offsets:
+                offsets = model.node_offsets
+                moved = np.fromiter(map(offsets.__contains__, self.nodes), bool, len(item))
+                if moved.any():
+                    M[moved, :3, 3] += [offsets[node] for node in self.nodes if node in offsets]
+            if model.item_offsets is not None:
+                ex = model.item_offsets[item]
+                np.add(M[:, :3, 3], ex, out=M[:, :3, 3], where=(moved | ex.any(axis=1))[:, None])
+        centres = (M @ self.centre)[:, :3, 0].copy()
+        weights = model.node_weights
+        weight = np.fromiter((weights.get(node, 0.0) for node in self.nodes), np.float64, len(item))
+        noclip = (np.frombuffer(clip, dtype=np.uint8)[item] == 0).astype(np.int64)
+        return (centres, self.radius), dict(M=M, flip=self.flip, weight=weight, noclip=noclip)
+
+    def fill_rows(self, xa, miss):
+        need = miss[~self.have[miss]]
+        if len(need):
+            self.inverse[need] = np.linalg.inv(self.rest[need, :3, :3])
+            self.have[need] = True
+        # The transpose of the inverse transpose is the inverse itself, padded out to three vec4s.
+        row = xa["row"]
+        row[miss, :16] = xa["M"][miss].transpose(0, 2, 1).reshape(-1, 16)
+        row[:, 16:].reshape(-1, 3, 4)[miss, :, :3] = self.inverse[miss]
 
 
 def split_parts(ps, vis, ghost, alpha, opaque_materials, inside):
@@ -55,10 +142,10 @@ def split_parts(ps, vis, ghost, alpha, opaque_materials, inside):
     shown and its bounding sphere is in the frustum (``inside``, per part); it takes the translucent pass when its item is
     x-rayed or below full opacity, or (unless materials are forced opaque) it is a covering or has a translucent look."""
     it = ps.item
-    keep = np.asarray(vis)[it].astype(bool) & np.asarray(inside, dtype=bool).reshape(-1)
-    through = np.asarray(ghost)[it].astype(bool) | (np.asarray(alpha)[it].astype(np.float64) < 0.999)
+    keep = np.asarray(vis, dtype=bool)[it] & np.asarray(inside, dtype=bool).reshape(-1)
+    through = np.asarray(ghost, dtype=bool)[it] | (np.asarray(alpha, dtype=np.float64)[it] < 0.999)
     if not opaque_materials:
-        through = through | ps.see_through
+        through |= ps.see_through
     return np.flatnonzero(keep & ~through), np.flatnonzero(keep & through)
 
 
@@ -67,6 +154,8 @@ def order_draws(ps, draw_idx, level):
     every part of the model. Parts without geometry on a page or with less than a triangle at that level are dropped."""
     idx = np.asarray(draw_idx, dtype=np.int64).reshape(-1)
     k = np.asarray(level, dtype=np.int64)[idx]
+    if ps.complete and ps.ordered and not k.any() and np.all(idx[1:] >= idx[:-1]):
+        return idx, k, ps.first[idx, 0], ps.count[idx, 0]
     kk = np.where(k < ps.levels, k, 0)
     first, count = ps.first[idx, kk], ps.count[idx, kk]
     ok = (count >= 3) & (ps.page[idx] >= 0)
@@ -116,14 +205,20 @@ def build_rows(idx, k, first, count, bits_max, xrow, item, page, flags, weight, 
     tris = count // 3
     bits, per, n_slots = pick_bits(tris, bits_max)
     cap = 1 << bits
-    start = np.cumsum(per) - per                       # row (slot - 1) of each draw's first slot
-    rows = np.repeat(np.arange(len(idx), dtype=np.int64), per)
-    a = (np.arange(n_slots, dtype=np.int64) - start[rows]) * cap       # first triangle of the slot within its draw
-    n = np.minimum(cap, tris[rows] - a)
+    if n_slots == len(idx) and np.all(per == 1):
+        rows = slice(None)
+        n, e_first = tris, first
+        slot0 = np.arange(1, n_slots + 1, dtype=np.int64)
+    else:
+        start = np.cumsum(per) - per                   # row (slot - 1) of each draw's first slot
+        rows = np.repeat(np.arange(len(idx), dtype=np.int64), per)
+        a = (np.arange(n_slots, dtype=np.int64) - start[rows]) * cap
+        n = np.minimum(cap, tris[rows] - a)
+        e_first = first[rows] + 3 * a
+        slot0 = start + 1
     table = np.zeros((n_slots + 1, DRAW_FLOATS), dtype=np.float32)
     body = table[1:]
     bu = body.view(np.uint32)
-    e_first = first[rows] + 3 * a
     e_part, e_level = idx[rows], k[rows]
     body[:, 0:XF_FLOATS] = xrow[rows]
     bu[:, 28] = e_first
@@ -137,7 +232,7 @@ def build_rows(idx, k, first, count, bits_max, xrow, item, page, flags, weight, 
     bu[:, 37] = rec[rows]
     bu[:, 38] = tex_slot[rows]
     entries = list(zip(range(1, n_slots + 1), e_part.tolist(), e_level.tolist(), e_first.tolist(), (3 * n).tolist()))
-    return table, entries, bits, start + 1
+    return table, entries, bits, slot0
 
 
 # ---- the translucent pass (oit.py): the OitDraw records of oit.wgsl from per-part arrays

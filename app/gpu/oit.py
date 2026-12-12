@@ -34,6 +34,14 @@ FRAME_BYTES = 80
 FEATURE_FIELDS = (("FEAT_STRIPE", "u_stripe"), ("FEAT_MOTTLE", "u_mottle"),
                   ("FEAT_TEX", "u_has_tex"), ("FEAT_DETAIL", "u_detail_on"))
 FEATURE_ALL = (1 << len(FEATURE_FIELDS)) - 1
+_NO_DISCARD = FEATURE_ALL + 1             # internal draw/bundle bit, outside the four shading features
+
+
+class _KeptParts(SimpleNamespace):
+    @property
+    def blocks(self):
+        """Expanded per-part ShadeU bytes for parity tools. The draw path uses the compact table directly."""
+        return self.uniforms[self.uniform_slot]
 
 
 def _native_resolve_enabled(device, override):
@@ -71,6 +79,23 @@ def feature_masks(blocks):
         value = words[:, FIELD_BY_NAME[name].offset // 4]
         on = value != 0 if name == "u_detail_on" else value == 1
         masks |= on.astype(np.uint8) << bit
+    return masks
+
+
+def _pipeline_masks(blocks):
+    """Specialize only when neither a plane nor a texture can kill a fragment.
+
+    Use the final, merged uniform bytes for each draw. Item opacity, ghost and
+    facing are applied after the alpha test and cannot rule it out.
+    """
+    masks = feature_masks(blocks)
+    words = blocks.view(np.int32)
+    first = FIELD_BY_NAME["u_clip_on"].offset // 4
+    no_clip = ((words[:, FIELD_BY_NAME["u_noclip"].offset // 4] == 1)
+               | ~words[:, first:first + 3].any(axis=1))
+    no_cutout = ((words[:, FIELD_BY_NAME["u_has_tex"].offset // 4] != 1)
+                 | (blocks.view(np.float32)[:, FIELD_BY_NAME["u_alpha_cut"].offset // 4] <= 0.0))
+    masks[no_clip & no_cutout] |= _NO_DISCARD
     return masks
 
 
@@ -234,8 +259,14 @@ class OitPass:
         self._page_ub = []
         self._page_bg = []
         if geom is None:
+            self._bg0 = self._bg0_anim = None
+            self._bg1.clear()
+            for buf in (self._su_buf, self._draw_buf):
+                if buf is not None:
+                    buf.destroy()
+            self._su_buf = self._draw_buf = None
+            self._su_cap = self._draw_cap = 0
             return
-        self._page_ub = []
         for page in geom.pages:
             ub = self.device.create_buffer_with_data(data=page.offsets_words(), usage=BU.UNIFORM, label=f"oit.page{page.index}")
             self._page_ub.append(ub)
@@ -283,15 +314,17 @@ class OitPass:
             self._bg1.clear()
 
     # ------------------------------------------------------------------ pipelines
-    def pipeline(self, samples, features=FEATURE_ALL):
-        # At most 16 variants per sample/depth configuration. Geometry-stage changes
+    def pipeline(self, samples, features=FEATURE_ALL, *, no_discard=False):
+        # At most two variants per feature mask and sample/depth configuration. Geometry-stage changes
         # clear this cache in set_geometry; camera/animation/uniform values are not keys.
         features = int(features) & FEATURE_ALL
-        key = (samples, self.depth_format, features)
+        key = (samples, self.depth_format, no_discard, features)
         if key not in self._pipes:
             one = {"src_factor": "one", "dst_factor": "one", "operation": "add"}
             alpha = {"src_factor": "zero", "dst_factor": "one-minus-src-alpha", "operation": "add"}
             blend = {"color": one, "alpha": alpha}          # renderer.py:833 blend_func (ONE, ONE, ZERO, ONE_MINUS_SRC_ALPHA)
+            constants = {name: bool(features & (1 << bit)) for bit, (name, _) in enumerate(FEATURE_FIELDS)}
+            constants["OIT_DISCARD"] = not no_discard
             self._pipes[key] = self.device.create_render_pipeline(
                 layout=self.layout,
                 vertex={"module": self.module, "entry_point": "vs_oit", "buffers": []},
@@ -299,10 +332,9 @@ class OitPass:
                 depth_stencil={"format": self.depth_format, "depth_write_enabled": False, "depth_compare": "less"},
                 multisample={"count": samples},
                 fragment={"module": self.module, "entry_point": "fs_oit",
-                          "constants": {name: bool(features & (1 << bit))
-                                        for bit, (name, _) in enumerate(FEATURE_FIELDS)}, "targets": [
+                          "constants": constants, "targets": [
                     {"format": ACCUM_FORMAT, "blend": blend}, {"format": WEIGHT_FORMAT, "blend": blend}]},
-                label=f"oit features={features:04b} x{samples}")
+                label=f"oit features={features:04b} discard={not no_discard} x{samples}")
         return self._pipes[key]
 
     def _resolve_pipeline(self, samples):
@@ -376,7 +408,7 @@ class OitPass:
         for k, dr in enumerate(draws):
             b = pack_shading_uniforms(dr.uniforms)
             su[k * self.su_stride:k * self.su_stride + len(b)] = np.frombuffer(b, np.uint8)
-        masks = feature_masks(su.reshape(n, self.su_stride))
+        masks = _pipeline_masks(su.reshape(n, self.su_stride))
         q.write_buffer(self._su_buf, 0, su)
         q.write_buffer(self._draw_buf, 0, rec)
         if self._kept is not None:            # encode_parts' records and blocks are no longer what the buffers hold
@@ -397,7 +429,7 @@ class OitPass:
         for k, dr in enumerate(draws):
             mask = int(masks[k])
             if mask != last_mask:
-                rp.set_pipeline(self.pipeline(samples, mask))
+                rp.set_pipeline(self.pipeline(samples, mask, no_discard=bool(mask & _NO_DISCARD)))
                 last_mask = mask
             pg = int(self.geom.page_of[dr.part])
             if pg != page:
@@ -449,17 +481,18 @@ class OitPass:
     def _kept_state(self, n_parts, looks):
         k = self._kept
         if k is None or k.looks is not looks or len(k.slot_of) != n_parts or k.geom is not self.geom:
-            k = self._kept = SimpleNamespace(
+            k = self._kept = _KeptParts(
                 looks=looks, geom=self.geom, slot_of=np.full(n_parts, -1, dtype=np.int64), n_slots=0,
-                rows=np.zeros((0, DRAW_FLOATS), np.float32), blocks=np.zeros((0, self.su_stride), np.uint8),
-                slot_look=np.zeros(0, dtype=np.int64), look_mat=np.zeros((0, SHADE_SIZE), np.uint8), glob=None,
+                rows=np.zeros((0, DRAW_FLOATS), np.float32), slot_look=np.zeros(0, dtype=np.int64),
+                uniforms=np.zeros((0, self.su_stride), np.uint8), uniform_slot=np.empty(0, np.int64),
+                glob=None, glob_runs=None, masks=None,
                 rows_on=None, su_on=None, epoch=None, bundles={}, bg1={}, codes=None, run=[], builds=0, uploads=[0, 0],
                 part=None)
         return k
 
     def _slots(self, k, part):
         """The slot of every part of the list (a part keeps its slot while it stays in the kept state, so its record and its
-        ShadeU block stay where they are when the list changes). Slots are handed out as parts first appear and all dropped
+        uniform lookup stay where they are when the list changes). Slots are handed out as parts first appear and all dropped
         when they outnumber the list four to one."""
         slot = k.slot_of[part]
         miss = slot < 0
@@ -473,10 +506,11 @@ class OitPass:
                 new = part
             k.slot_of[new] = np.arange(k.n_slots, k.n_slots + len(new))
             k.n_slots += len(new)
+            k.rows_on = None
             cap = len(k.rows)
             if k.n_slots > cap:
                 cap = max(k.n_slots, cap * 2, 64)
-                for name, fill in (("rows", 0), ("blocks", 0), ("slot_look", -1)):
+                for name, fill in (("rows", 0), ("slot_look", -1)):
                     old = getattr(k, name)
                     grown = np.full((cap,) + old.shape[1:], fill, dtype=old.dtype)
                     grown[:len(old)] = old
@@ -484,8 +518,38 @@ class OitPass:
             slot = k.slot_of[part]
         return slot
 
-    def _bundle(self, k, pipe, samples, items, spec, part, first, count, tex, slot, texture):
-        """One draw as a render bundle: everything the pass sets for it, so a frame only names the bundles it runs."""
+    def _uniform_slots(self, k, slot, look, glob, glob_runs):
+        """One aligned ShadeU per distinct retained look, shared by all slots using that look.
+
+        A look is an immutable packed record in the renderer's append-only table. All frame
+        overrides are common, while item, animation, ghost and facing inputs remain per draw.
+        Rebuild the indirection only on look changes. Include hidden slots so they can return
+        without stale globals. Changing which fields are global also restores the old look bytes.
+        """
+        runs = tuple(map(tuple, glob_runs))
+        if k.glob_runs != runs or not np.array_equal(k.slot_look[slot], look):
+            ids = k.slot_look[:k.n_slots].copy()
+            ids[slot] = look
+            # First occurrence order keeps the existing offsets stable when slots are appended.
+            indices = {}
+            offsets = [indices.setdefault(i, len(indices)) for i in ids.tolist()]
+            data = b"".join(k.looks[i] for i in indices)
+            blocks = np.zeros((len(indices), self.su_stride), np.uint8)
+            blocks[:, :SHADE_SIZE] = np.frombuffer(data, np.uint8).reshape(len(indices), SHADE_SIZE)
+            k.uniform_slot = np.asarray(offsets, np.int64)
+            k.uniforms = blocks
+            k.slot_look[:k.n_slots] = ids
+            k.glob_runs, k.glob = runs, None
+        glob = bytes(glob)
+        if k.glob != glob:
+            g = np.frombuffer(glob, dtype=np.uint8)
+            for a, b in runs:
+                k.uniforms[:, a:b] = g[a:b]
+            k.masks = _pipeline_masks(k.uniforms)     # after global overrides, never from authored materials
+            k.glob, k.su_on = glob, None
+        return k.uniform_slot[slot]
+
+    def _part_group1(self, k, items, spec, tex, texture):
         bg1 = k.bg1.get(tex)
         if bg1 is None:
             view = self._white if tex < 0 else texture(tex)
@@ -495,20 +559,35 @@ class OitPass:
                 {"binding": 3, "resource": spec}, {"binding": 4, "resource": view},
                 {"binding": 5, "resource": self.s_ao}, {"binding": 6, "resource": self.s_env},
                 {"binding": 7, "resource": self.s_tex}])
+        return bg1
+
+    def _bundle(self, k, samples, items, spec, texture, draws):
+        """Consecutive draws in their original order. A bundle resets state, so bind from scratch at its start."""
         be = self.device.create_render_bundle_encoder(color_formats=[ACCUM_FORMAT, WEIGHT_FORMAT],
                                                       depth_stencil_format=self.depth_format, sample_count=samples,
                                                       depth_read_only=True, stencil_read_only=True)
-        pg = int(self.geom.page_of[part])
-        be.set_pipeline(pipe)
-        be.set_bind_group(0, self._bg0)
-        be.set_bind_group(2, self._page_bg[pg])
-        be.set_bind_group(1, bg1, [slot * self.su_stride])
-        if self._cmp:
-            be.draw(count, 1, first, slot)
-        else:
-            page = self.geom.pages[pg]
-            be.set_index_buffer(page.buffer, "uint32", page.index_byte_offset, page.index_bytes)
-            be.draw_indexed(count, 1, first, 0, slot)
+        prev_mask = prev_page = prev_binding = None
+        for part, first, count, tex, mask, slot, uniform in draws.tolist():
+            if mask != prev_mask:
+                be.set_pipeline(self.pipeline(samples, mask, no_discard=bool(mask & _NO_DISCARD)))
+                if prev_mask is None:
+                    be.set_bind_group(0, self._bg0)
+                prev_mask = mask
+            pg = int(self.geom.page_of[part])
+            if pg != prev_page:
+                be.set_bind_group(2, self._page_bg[pg])
+                if not self._cmp:
+                    page = self.geom.pages[pg]
+                    be.set_index_buffer(page.buffer, "uint32", page.index_byte_offset, page.index_bytes)
+                prev_page = pg
+            if (tex, uniform) != prev_binding:
+                bg1 = self._part_group1(k, items, spec, tex, texture)
+                be.set_bind_group(1, bg1, [uniform * self.su_stride])
+                prev_binding = (tex, uniform)
+            if self._cmp:
+                be.draw(count, 1, first, slot)
+            else:
+                be.draw_indexed(count, 1, first, 0, slot)
         k.builds += 1
         return be.finish()
 
@@ -526,9 +605,9 @@ class OitPass:
         texture   image index -> albedo view
 
         What is kept, and what it is checked against every frame: a part's record (the bytes of ``rows``, compared), its
-        ShadeU block (the look index it was made from; ``glob``, compared), the frame uniform (compared), and one render
-        bundle per (part, level, texture, features), valid while the pipeline configuration, the three bind groups' resources and the slots are
-        the same objects. The draws run in list order, as encode() runs them."""
+        ShadeU block (the look index it was made from, global ranges and bytes), the frame uniform (compared), and render
+        bundles keyed by the exact draw ranges, bindings and features while pipeline configuration and resources are the
+        same objects. The draws run in list order, as encode() runs them."""
         n = len(part)
         if not n:
             raise ValueError("OitPass.encode_parts: no draws")
@@ -536,7 +615,7 @@ class OitPass:
             raise RuntimeError("OitPass.set_geometry has not been called")
         if targets["samples"] != samples:
             raise ValueError("targets were made for another sample count")
-        d, q = self.device, self.device.queue
+        q = self.device.queue
         k = self._kept_state(len(self.geom.page_of), looks)
         slot = self._slots(k, part)
         k.part = part                        # the list of the last frame (read by tests)
@@ -546,31 +625,14 @@ class OitPass:
             k.rows[slot] = rows
             k.rows_on = None
         self._grow("draw_buf", k.n_slots * DRAW_FLOATS * 4, BU.STORAGE | BU.COPY_DST)
-        self._grow("su_buf", k.n_slots * self.su_stride, BU.UNIFORM | BU.COPY_DST)
         if k.rows_on is not self._draw_buf:
             q.write_buffer(self._draw_buf, 0, np.ascontiguousarray(k.rows[:k.n_slots]))
             k.rows_on = self._draw_buf
             k.uploads[0] += 1
-        # ---- the ShadeU blocks: the look record of each slot, then the frame-wide fields over all of them
-        g = np.frombuffer(glob, dtype=np.uint8)
-        stale = k.slot_look[slot] != look
-        if stale.any():
-            if len(k.look_mat) < len(looks):
-                k.look_mat = np.frombuffer(b"".join(looks), dtype=np.uint8).reshape(len(looks), SHADE_SIZE)
-            sl = slot[stale]
-            blk = k.look_mat[look[stale]].copy()
-            for a, b in glob_runs:
-                blk[:, a:b] = g[a:b]
-            k.blocks[sl, :SHADE_SIZE] = blk
-            k.slot_look[sl] = look[stale]
-            k.su_on = None
-        if k.glob != glob:
-            for a, b in glob_runs:
-                k.blocks[:k.n_slots, a:b] = g[a:b]
-            k.glob = glob
-            k.su_on = None
+        uniform = self._uniform_slots(k, slot, look, glob, glob_runs)
+        self._grow("su_buf", k.uniforms.nbytes, BU.UNIFORM | BU.COPY_DST)
         if k.su_on is not self._su_buf:
-            q.write_buffer(self._su_buf, 0, np.ascontiguousarray(k.blocks[:k.n_slots]))
+            q.write_buffer(self._su_buf, 0, k.uniforms)
             k.su_on = self._su_buf
             k.uploads[1] += 1
         fb = pack_frame(None, size, self.flip_y, vp_wgpu)
@@ -579,28 +641,37 @@ class OitPass:
             self._frame_on = fb
         self._group0(anim_tab)
         # ---- the bundles
-        # Read the merged blocks: frame-global overwrites must participate too. Include
-        # the mask in each bundle key so transitions (also hidden/reappearing parts) use
-        # the correct pipeline on their first draw, and returning to a mask reuses it.
-        masks = feature_masks(k.blocks[slot])
+        masks = k.masks[uniform]
         epoch = ((samples, self.depth_format), self.module, self._bg0, items, spec, self._su_buf, self._draw_buf)
         if (k.epoch is None or k.epoch[0] != epoch[0]
                 or any(a is not b for a, b in zip(k.epoch[1:], epoch[1:]))):
             k.epoch, k.bundles, k.bg1, k.codes = epoch, {}, {}, None
-        codes = ((part * 64 + level) * (1 << 20) + (tex + 1)) * (FEATURE_ALL + 1) + masks
-        if k.codes is None or len(codes) != len(k.codes) or not np.array_equal(codes, k.codes):
-            if len(k.bundles) > 8 * k.n_slots + 4096:
+        # Include actual draw ranges and both offsets. A changed level with identical
+        # geometry needs no new bundle, and sharing a look can move a uniform offset.
+        codes = np.empty((n, 7), np.int64)
+        for i, values in enumerate((part, first, count, tex, masks, slot, uniform)):
+            codes[:, i] = values
+        if k.codes is None or not np.array_equal(codes, k.codes):
+            # Keep small lists individually reusable. For larger ones, group neighbouring
+            # slots so hiding one part doesn't shift every subsequent bundle boundary.
+            if n < 32:
+                groups = range(1, n + 1)
+            else:
+                block = slot // 32
+                groups = (np.flatnonzero(block[1:] != block[:-1]) + 1).tolist()
+                groups.append(n)
+            if len(k.bundles) > 8 * len(groups) + 256:
                 k.bundles = {}
-            get = k.bundles.get
-            run = [get(c) for c in codes.tolist()]
-            if None in run:
-                todo = [i for i, b in enumerate(run) if b is None]
-                cl = codes[todo].tolist()
-                args = zip(todo, cl, masks[todo].tolist(), part[todo].tolist(), first[todo].tolist(), count[todo].tolist(), tex[todo].tolist(),
-                           slot[todo].tolist())
-                for i, c, mask, pi, f0, cnt, tx, sl in args:
-                    pipe = self.pipeline(samples, mask)
-                    run[i] = k.bundles[c] = self._bundle(k, pipe, samples, items, spec, pi, f0, cnt, tx, sl, texture)
+                k.bg1.clear()
+            run, start = [], 0
+            for end in groups:
+                draws = codes[start:end]
+                key = draws.tobytes()
+                bundle = k.bundles.get(key)
+                if bundle is None:
+                    bundle = k.bundles[key] = self._bundle(k, samples, items, spec, texture, draws)
+                run.append(bundle)
+                start = end
             k.codes, k.run = codes, run
         native = self._use_native_resolve(samples, resolve)
         custom = resolve and not native

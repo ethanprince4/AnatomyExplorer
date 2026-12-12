@@ -82,7 +82,7 @@ SECTION_SYSTEMS = {"skeletal", "joints", "muscular", "cardiovascular", "lymphati
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, ds, script=None, restore=True):
+    def __init__(self, ds, script=None, restore=True, *, splash_theme=None):
         super().__init__()
         self._borderless = False        # before anything that can reach the event filter
         self._pre_borderless = None
@@ -116,8 +116,12 @@ class MainWindow(QMainWindow):
         # the load thread reads the renderer choice from these settings (clusters are made there for the fast renderer)
         from .gpu import prep as _gpu_prep
         _gpu_prep.use_settings(self.settings)
-        apply_theme(QApplication.instance(), float(self.settings["ui_scale"]),
-                    mode=str(self.qsettings.value("ui_theme", "gallery-slate")))
+        scale = float(self.settings["ui_scale"])
+        mode = str(self.qsettings.value("ui_theme", "gallery-slate"))
+        # The native splash already installed the full application theme at 1x.
+        # Tools that construct a window directly still need to install it here.
+        if scale != 1.0 or mode != splash_theme:
+            apply_theme(QApplication.instance(), scale, mode=mode)
         # The chosen wall belongs behind every workspace, independent of model lighting.
         self._apply_specimen_background()
         self.state = SceneState(ds, self.settings)
@@ -246,11 +250,13 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.systems, "Systems")
         self.tabs.addTab(self.regions, "Regions")
         self.tabs.addTab(self.tree, "Tree")
+        # CollectionWorkspace takes these study pages directly. Staging each in
+        # Explore first rebuilds its navigation twice and leaves obsolete
+        # buttons for Qt to polish before their deferred deletion.
         self.histology_panel = None
         try:
             from .ui.histology import HistologyBrowser
             self.histology_panel = HistologyBrowser(ds, self.content)
-            self.tabs.addTab(self.histology_panel, "Histology")
             self.histology_panel.imageRequested.connect(self.open_histology)
             self.histology_panel.structuresRequested.connect(self._histology_structures)
         except ImportError:
@@ -260,7 +266,6 @@ class MainWindow(QMainWindow):
         if self.radiology_panel is not None:
             from .ui.radiology import RadiologyBrowser
             self.radiology_browser = RadiologyBrowser(self.radiology_cases)
-            self.tabs.addTab(self.radiology_browser, "Radiology")
             self.radiology_browser.caseChosen.connect(self.open_radiology)
             self.index.add_radiology(self.radiology_cases)
         self.lessons_panel = None
@@ -276,7 +281,6 @@ class MainWindow(QMainWindow):
                 self.lessons_panel.saveSucceeded.connect(
                     lambda: self.statusBar().clearMessage()
                     if self.statusBar().currentMessage().startswith("Could not save lesson progress:") else None)
-                self.tabs.addTab(self.lessons_panel, "Lessons")
                 self.lessons_panel.stepRequested.connect(self.apply_lesson_step)
                 self.lessons_panel.lessonClosed.connect(self._lesson_closed)
                 self.lessons_panel.lessonOpened.connect(self._remember_lesson)
@@ -293,6 +297,10 @@ class MainWindow(QMainWindow):
                     rad={c.id: c.title for c in self.radiology_cases})
                 self.index.add_lessons(lessons)
         except (ImportError, OSError, ValueError):
+            # A late failure (e.g. indexing) used to leave the constructed
+            # page in Explore even though the Lessons workspace was disabled.
+            if self.lessons_panel is not None:
+                self.tabs.addTab(self.lessons_panel, "Lessons")
             self.lessons_panel = None
         from .lessons import Resolver as _Resolver
         if getattr(self, "lesson_resolver", None) is None:
@@ -760,9 +768,6 @@ class MainWindow(QMainWindow):
         self.studio_header.layout().removeWidget(self.studio_header.subject)
         self.studio_header.subject.setParent(self.workspace)
         self.tabs.removeTab(self.tabs.indexOf(self.catalog))
-        for page in (self.histology_panel,self.radiology_browser,self.lessons_panel):
-            if page is not None and self.tabs.indexOf(page)>=0:
-                self.tabs.removeTab(self.tabs.indexOf(page))
         self.collection_workspace = CollectionWorkspace(self.catalog, self)
         self.collection_workspace.pages.currentChanged.connect(self._note_place)
         self.center.addTab(self.collection_workspace, "Collection")

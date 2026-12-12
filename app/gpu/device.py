@@ -122,18 +122,23 @@ def _choose_adapter(wanted: str | None):
             raise GpuUnavailable(f"no wgpu adapter: {exc}") from exc
         if adapter is None:
             raise GpuUnavailable("no wgpu adapter")
-        if _describe(adapter)[2] == "CPU":
-            raise GpuUnavailable(f"only a software adapter is available ({_describe(adapter)[0]})")
+        name, _, kind = _describe(adapter)
+        if kind == "CPU":
+            raise GpuUnavailable(f"only a software adapter is available ({name})")
         return adapter
-    adapters = list(wgpu.gpu.enumerate_adapters_sync())
     needle = wanted.lower()
     hits = []
-    for a in adapters:
-        name, backend, kind = _describe(a)
+    descriptions = []
+    for a in wgpu.gpu.enumerate_adapters_sync():
+        description = _describe(a)
+        descriptions.append(description)
+        name, backend, kind = description
         if needle in f"{name} {backend} {kind}".lower():
             hits.append((_TYPE_RANK.get(kind, 5), _BACKEND_RANK.get(backend, 5), a))
     if not hits:
-        raise GpuUnavailable(f"ANATOMY_WGPU_ADAPTER={wanted!r} matches none of: " + "; ".join(list_adapters()))
+        # Report the snapshot we actually searched. list_adapters() would enumerate every backend again.
+        available = "; ".join(" | ".join(fields) for fields in descriptions)
+        raise GpuUnavailable(f"ANATOMY_WGPU_ADAPTER={wanted!r} matches none of: {available}")
     hits.sort(key=lambda h: (h[0], h[1]))
     return hits[0][2]
 
@@ -145,7 +150,8 @@ def _create(wanted: str | None) -> Gpu:
         raise GpuUnavailable(f"wgpu is not installed: {exc}") from exc
     adapter = _choose_adapter(wanted)
     name, backend, kind = _describe(adapter)
-    features = [f for f in WANTED_FEATURES if f in adapter.features]
+    available = adapter.features
+    features = [f for f in WANTED_FEATURES if f in available]
     limits = dict(adapter.limits)
     emulated = (os.environ.get("ANATOMY_WGPU_LIMITS") or "").strip().lower()
     if emulated and emulated != "apple7":
@@ -160,9 +166,10 @@ def _create(wanted: str | None) -> Gpu:
         raise GpuUnavailable(f"could not create a wgpu device on {name}: {exc}") from exc
     from . import gpu_facts
     gpu_facts.publish(device)                 # CPU snapshot for later loads; persistence failures are nonfatal
-    return Gpu(adapter=adapter, device=device, queue=device.queue, features=set(device.features),
+    enabled = set(device.features)
+    return Gpu(adapter=adapter, device=device, queue=device.queue, features=enabled,
                limits=dict(device.limits), info=f"{name} - wgpu {backend} ({kind})" + (" [EMULATED apple7 limits]" if emulated else ""),
-               prim_index="primitive-index" in device.features, name=name, backend=backend, adapter_type=kind, emulated=emulated)
+               prim_index="primitive-index" in enabled, name=name, backend=backend, adapter_type=kind, emulated=emulated)
 
 
 def get_gpu() -> Gpu:
@@ -208,5 +215,12 @@ def wait_idle(gpu: Gpu) -> None:
     enc = device.create_command_encoder()
     enc.copy_buffer_to_buffer(src, 0, dst, 0, 16)
     gpu.queue.submit([enc.finish()])
-    dst.map_sync("READ")
+    # Native 0.32.0's READ adds an empty submit. As in GPUQueue.read_buffer, the explicit
+    # copy above already flushed pending writes. Still block on the map of that exact copy.
+    mode = "READ"
+    if type(dst).__module__ == "wgpu.backends.wgpu_native._api":
+        import wgpu
+        if getattr(wgpu, "__version__", None) == "0.32.0":
+            mode = "READ_NOSYNC"
+    dst.map_sync(mode)
     dst.unmap()

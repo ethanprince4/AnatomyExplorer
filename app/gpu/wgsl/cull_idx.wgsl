@@ -43,17 +43,29 @@ struct VOut {
     @location(1) @interpolate(flat) noclip: u32,
 };
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VOut {
+fn project_vertex(vi: u32, cut: bool) -> VOut {
     let vb = dsel.y;
     let v = vi & ((1u << vb) - 1u);
     let part = pgp_at(dsel.z + (vi >> vb));
     let w = world_of(part_matrix(part), v);
     var o: VOut;
     o.clip = frame.vp * vec4<f32>(w, 1.0);
-    o.wpos = w;
-    o.noclip = part_meta_at(part).y & 1u;
+    if (cut) {
+        o.wpos = w;
+        o.noclip = part_meta_at(part).y & 1u;
+    }
     return o;
+}
+
+// Without a discard the fragment stage needs only the primitive index.
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+    return project_vertex(vi, false).clip;
+}
+
+@vertex
+fn vs_clip(@builtin(vertex_index) vi: u32) -> VOut {
+    return project_vertex(vi, true);
 }
 
 fn slot_id(prim: u32) -> u32 {
@@ -62,7 +74,7 @@ fn slot_id(prim: u32) -> u32 {
 }
 
 @fragment
-fn fs(in: VOut, @builtin(primitive_index) prim: u32) -> @location(0) IdOut {
+fn fs(@builtin(primitive_index) prim: u32) -> @location(0) IdOut {
     return pack_id(slot_id(prim));
 }
 

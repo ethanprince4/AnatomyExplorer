@@ -8,7 +8,7 @@ makes and submits its own. Immutable programs share a bounded exact-device libra
 buffers / bind groups stay instance-local; bounded view and bind-group caches evict the least recently used entry.
 
 Texture formats (same precision as GL):
-  nd rgba32float, id rg32float, ao / ao_tmp rgba16float, opaque / accum / prev rgba16float, weight r16float,
+  nd rgba32float, id rg32float, ao / ao_tmp rgba16float, split AO scratch r16float, opaque / accum / prev rgba16float, weight r16float,
   composite and blit targets rgba8unorm, backdrop target rgba16float, prefiltered env array rgba16float.
 Half-resolution AO/GI (``ao_scale`` / ``gi_scale`` = 2, see PostPasses): the SSAO taps are evaluated for one representative
 pixel per 2x2 block and the result is upsampled with a depth- and normal-aware weight before the unchanged blur.
@@ -42,22 +42,25 @@ _LAYOUTS = {
     "blit": [_TF, _SL],
     "blur": [_U, _TF, _TU, _SL, _SN],
     "ssao": [_U, _TU, _TF, _SL, _SN, _TU],
+    "ssao_alpha": [_U, _TU, _TF, _SL, _SN, _TU],
     "pack": [_TU],
     "dmip": [_TU],
     "ssao_half": [_U, _TU, _TF, _SL, _SN, _TU, _TU, _TI],
     "down": [_TU],
+    "down_mip": [_TU, _TU],
     "upsample": [_U, _TU, _TF, _TF, _TU],
     "prefilter": [_U, _TF, _SR],
     "composite": [_U, _TF, _TF, _TF, _TU, _SL, _SN],
 }
 _ENTRY = {"backdrop": "fs_backdrop", "blit": "fs_blit", "blur": "fs_blur", "ssao": "fs_ssao",
-          "prefilter": "fs_prefilter", "composite": "fs_composite", "pack": "fs_pack",
-          "ssao_half": "fs_ssao_half", "down": "fs_down", "upsample": "fs_upsample", "dmip": "fs_dmip"}
-_FILE = {"ssao_half": "ssao"}      # pass name -> post_<file>.wgsl where they differ
+          "prefilter": "fs_prefilter", "composite": "fs_composite", "pack": "fs_pack", "ssao_alpha": "fs_ssao_alpha",
+          "ssao_half": "fs_ssao_half", "down": "fs_down", "down_mip": "fs_down_mip",
+          "upsample": "fs_upsample", "dmip": "fs_dmip"}
+_FILE = {"ssao_half": "ssao", "ssao_alpha": "ssao", "down_mip": "down"}
 
 # sizes of the packed structs (asserted in tests/gpu/test_post_parity.py against the WGSL struct layout)
 UNIFORM_SIZES = {"backdrop": 48, "ssao": 48, "blur": 16, "prefilter": 16, "composite": 64, "blit": 0, "pack": 0,
-                 "ssao_half": 48, "down": 0, "upsample": 16, "dmip": 0}
+                 "ssao_half": 48, "ssao_alpha": 48, "down": 0, "down_mip": 0, "upsample": 16, "dmip": 0}
 
 # Depth chain of the SSAO taps (PostPasses.far_mips, wgsl/post_dmip.wgsl): a tap 2^(DEPTH_MIP_OFF + k) pixels or more
 # from the pixel it shades reads level k, up to DEPTH_MIP_MAX.
@@ -157,7 +160,7 @@ class PostPasses:
         self.gi_scale = int(self.ao_scale if gi_scale is None else gi_scale)
         assert self.ao_scale in (1, 2) and self.gi_scale in (1, 2) and self.gi_scale >= self.ao_scale, (ao_scale, gi_scale)
         self._lo = {}                   # (w, h) -> half-res scratch textures of the half-res path
-        self._hi = {}                   # (w, h) -> full-res AO scratch (ao_scale 1, gi_scale 2)
+        self._hi = {}                   # (w, h) -> full-res r16float AO scratch (ao_scale 1, gi_scale 2)
         self._pipes = {}
         self._layouts = {}
         self._mods = {}
@@ -241,6 +244,11 @@ class PostPasses:
         return bg
 
     def _pipeline(self, name, fmt, consts=None):
+        # Specializing projection changes ray coordinates on Intel and NVIDIA
+        # Vulkan. Use the exact packed projection and share the pipeline across
+        # cameras, retaining only the AO/GI mode specialization.
+        if consts and "ORTHO" in consts:
+            consts = {k: v for k, v in consts.items() if k != "ORTHO"}
         key = (name, fmt, tuple(sorted((consts or {}).items())))
         if key in self._pipes:
             return self._pipes[key]
@@ -298,31 +306,45 @@ class PostPasses:
         u = pack_ssao(tan, ortho, samples, radius, bias, power, large, large_mix, gi_on)
         if depth is None or not depth_ready:
             depth = self.pack_depth(nd, encoder, depth)
+        # Test the value as packed for WGSL. With GI disabled the split path would upsample
+        # four zero RGBs and copy full-size AO through another half-float store unchanged.
+        split = self.ao_scale == 1 and self.gi_scale == 2
+        half = self.gi_scale == 2
+        if split and not (struct.unpack_from("<f", u, 36)[0] > 0.5):
+            # A standalone caller can supply a different output size or reuse prev.
+            # In those cases keep the original upsample coordinates and bindings.
+            half = out.size[:2] != nd.size[:2] or out is prev
         mip_max = 0
+        lo = None
         if self.far_mips and getattr(depth, "mip_level_count", 1) > 1:
-            self.build_depth_mips(depth, encoder)
             mip_max = depth.mip_level_count - 1
-        # pipeline constants: the tap loops unroll and fold /samples; MIP_MAX 0 compiles the level choice away
-        sc = {"SAMPLES": float(int(samples)), "MIP_MAX": float(mip_max), "MIP_OFF": float(DEPTH_MIP_OFF)}
-        if self.gi_scale == 1:
-            self._run("ssao", self._tview(out), "rgba16float", out.size[:2], u, [nd, prev, self.s_lin, self.s_near, depth],
-                      encoder, sc)
+            # Mips round down, representative blocks round up. Only equal extents can
+            # share a render pass. The input remains the caller's actual level zero.
+            w, h = nd.size[:2]
+            if half and w % 2 == h % 2 == 0 and depth.size[:2] == nd.size[:2]:
+                lo = self._lo_set(nd, encoder, depth)
+            self.build_depth_mips(depth, encoder, first_level=2 if lo is not None else 1)
+        # Describe both modes with the same packed camera and lighting. The pipeline
+        # uses the uniform projection and specializes only the AO/GI loops.
+        sc = {"SAMPLES": float(int(samples)), "MIP_MAX": float(mip_max), "MIP_OFF": float(DEPTH_MIP_OFF),
+              "ORTHO": float(int(ortho) == 1), "MODE": 0.0}
+        inputs = [nd, prev, self.s_lin, self.s_near, depth]
+        if not half:
+            self._run("ssao", self._tview(out), "rgba16float", out.size[:2], u, inputs, encoder, sc)
             return
-        if self.ao_scale == 1:                      # AO at full resolution (alpha only), GI at half resolution
+        if split:
             hi = self._hi_tex(nd)
-            self._run("ssao", self._tview(hi), "rgba16float", hi.size[:2],
-                      pack_ssao(tan, ortho, samples, radius, bias, power, large, large_mix, gi_on, 1),
-                      [nd, prev, self.s_lin, self.s_near, depth], encoder, sc)
+            self._run("ssao_alpha", self._tview(hi), "r16float", hi.size[:2], u, inputs, encoder, dict(sc, MODE=1.0))
         else:
             hi = None
-        lo = self._lo_set(nd, encoder)
-        u = pack_ssao(tan, ortho, samples, radius, bias, power, large, large_mix, gi_on, 0 if self.ao_scale == 2 else 2)
+        if lo is None:
+            lo = self._lo_set(nd, encoder)
         self._run("ssao_half", self._tview(lo["a"]), "rgba16float", lo["a"].size[:2], u,
-                  [nd, prev, self.s_lin, self.s_near, depth, lo["nd"], lo["off"]], encoder, sc)
+                  [*inputs, lo["nd"], lo["off"]], encoder, dict(sc, MODE=2.0) if split else sc)
         self._run("upsample", self._tview(out), "rgba16float", out.size[:2], pack_upsample(1 if hi is not None else 0),
                   [nd, lo["a"], lo["a"] if hi is None else hi, lo["nd"]], encoder)
 
-    def _lo_set(self, nd, encoder):
+    def _lo_set(self, nd, encoder, depth=None):
         """Half-res scratch textures (a: SSAO result; nd: normal/depth of each 2x2 block's representative pixel;
         off: which pixel of the block, dx + 2 dy), owned by this object (one set per size); fills nd / off."""
         key = tuple(nd.size[:2])
@@ -335,15 +357,21 @@ class PostPasses:
             self._lo[key] = {"a": mk("rgba16float", "ao_lo"), "nd": mk("rgba32float", "ao_lo_nd"),
                              "off": mk("r8uint", "ao_lo_off")}
         lo = self._lo[key]
-        self._run("down", (self._tview(lo["nd"]), self._tview(lo["off"])), ("rgba32float", "r8uint"),
-                  lo["nd"].size[:2], b"", [nd], encoder)
+        views = (self._tview(lo["nd"]), self._tview(lo["off"]))
+        if depth is None:
+            self._run("down", views, ("rgba32float", "r8uint"), lo["nd"].size[:2], b"", [nd], encoder)
+        else:
+            src = self._tview(depth, base_mip_level=0, mip_level_count=1)
+            dst = self._tview(depth, base_mip_level=1, mip_level_count=1)
+            self._run("down_mip", (*views, dst), ("rgba32float", "r8uint", "r32float"),
+                      lo["nd"].size[:2], b"", [nd, src], encoder)
         return lo
 
     def _hi_tex(self, nd):
         key = tuple(nd.size[:2])
         if key not in self._hi:
             self._hi[key] = self.device.create_texture(
-                size=(key[0], key[1], 1), format="rgba16float", label="ao_hi",
+                size=(key[0], key[1], 1), format="r16float", label="ao_hi",
                 usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.COPY_SRC)
         return self._hi[key]
 
@@ -363,11 +391,10 @@ class PostPasses:
         self._run("pack", self._tview(t, base_mip_level=0, mip_level_count=1), "r32float", key, b"", [nd], encoder)
         return t
 
-    def build_depth_mips(self, depth, encoder=None):
-        """Fills levels 1.. of ``depth`` from level 0, one small pass per level (wgsl/post_dmip.wgsl): about a third
-        of a full-screen read and write in all. The views and bind groups are kept per texture."""
+    def build_depth_mips(self, depth, encoder=None, *, first_level=1):
+        """Fill the remaining levels from the preceding one. Start at 2 only when down_mip wrote level 1."""
         n = int(depth.mip_level_count)
-        if n <= 1:
+        if n <= first_level:
             return
         dev = self.device
         st = self._dmip.get(id(depth))
@@ -380,7 +407,7 @@ class PostPasses:
             st = self._dmip[id(depth)] = (depth, pipe, views, bgs)      # holds the texture, so its id stays its own
         _t, pipe, views, bgs = st
         enc = dev.create_command_encoder() if encoder is None else encoder
-        for i in range(1, n):
+        for i in range(first_level, n):
             tw, self.pending_ts = self.pending_ts, None     # the begin index of ssao_ms lands on the first level
             rp = enc.begin_render_pass(color_attachments=[{
                 "view": views[i], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 0)}],

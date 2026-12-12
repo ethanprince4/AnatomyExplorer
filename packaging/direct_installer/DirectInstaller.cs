@@ -179,13 +179,73 @@ static class Program
 
 delegate void Progress(long done, long total, string note);
 
+// Inspect one level at a time. Recursive enumeration would already have followed
+// a junction by the time its children could be checked or pruned.
+static class InstallTree
+{
+    public const int MaxEntries = 200000;
+
+    public static bool Exists(string root)
+    {
+        if (root.Length <= Path.GetPathRoot(root).Length) throw new Problem("Choose an application folder, not a drive.");
+        Stack<string> components = new Stack<string>();
+        for (DirectoryInfo dir = new DirectoryInfo(root); dir.Parent != null; dir = dir.Parent)
+            components.Push(dir.FullName);
+        foreach (string path in components)
+        {
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                throw new Problem("A regular folder is required here: " + path);
+        }
+        return true;
+    }
+
+    public static HashSet<string> Files(string root, List<string> directories = null)
+    {
+        if (!Exists(root)) throw new DirectoryNotFoundException(root);
+        HashSet<string> files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Stack<DirectoryInfo> pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+        int count = 0;
+        while (pending.Count != 0)
+            foreach (FileSystemInfo item in pending.Pop().EnumerateFileSystemInfos())
+            {
+                if (++count > MaxEntries) throw new Problem("Too many files in " + root);
+                if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new Problem("The installation folder contains a link: " + item.FullName);
+                if (item is DirectoryInfo)
+                {
+                    if (directories != null) directories.Add(item.FullName);
+                    pending.Push((DirectoryInfo)item);
+                }
+                else if (!files.Add(item.FullName)) throw new Problem("Conflicting file names in " + root);
+            }
+        return files;
+    }
+
+    public static bool Installed(string root, bool allowLegacy)
+    {
+        return (File.Exists(Path.Combine(root, Program.PublicManifest)) && File.Exists(Path.Combine(root, "LayeredHuman.exe")))
+            || (allowLegacy && File.Exists(Path.Combine(root, Program.LegacyManifest)) && File.Exists(Path.Combine(root, "AnatomyExplorer.exe")));
+    }
+}
+
 class Installer
 {
     const int ChunkSize = 4 * 1024 * 1024;
     const int Workers = 8;
-    static readonly Regex Hash = new Regex("^[0-9a-f]{64}$");
-    static readonly Regex Version = new Regex(@"^[0-9]+\.[0-9]+\.[0-9]+$");
-    static readonly Regex PackName = new Regex(@"^AnatomyExplorer-Windows-pack-[0-9]{4}\.bin$");
+    const long MaxTotal = 20L << 30;
+    static readonly Regex Hash = new Regex(@"\A[0-9a-f]{64}\z");
+    static readonly Regex Version = new Regex(@"\A[0-9]+\.[0-9]+\.[0-9]+\z");
+    static readonly Regex PackName = new Regex(@"\AAnatomyExplorer-Windows-pack-[0-9]{4}\.bin\z");
+    static readonly Regex Device = new Regex(@"\A(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[0-9\u00b9\u00b2\u00b3]) *(\.|\z)",
+                                             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly HashSet<string> Mutable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "user", "logs", "updates", "model-library", "__pycache__" };
+    static readonly char[] InvalidChars = Path.GetInvalidFileNameChars();
 
     readonly string destination, partial, channelUrl;
     readonly bool register;
@@ -208,18 +268,23 @@ class Installer
         progress(0, 0, "Finding the newest version...");
         Release release = Fetch();
         InstalledVersion = release.Version;
-        if (Directory.Exists(destination))
-        {
-            if (!File.Exists(Path.Combine(destination, Program.PublicManifest)) &&
-                !File.Exists(Path.Combine(destination, Program.LegacyManifest)))
-                throw new Problem("The folder " + destination + " already exists and is not a Layered Human installation. Move or delete it, then run this installer again.");
-            Uninstaller.RequireClosed(destination);
-        }
-        CheckSpace(release);
-        Directory.CreateDirectory(partial);
+        bool replacing = InstallTree.Exists(destination);
+        if (replacing) CheckReplacement();
         Download(release);
-        Finish(release);
+        Finish(release, replacing);
         if (register) Register(release);
+    }
+
+    void CheckReplacement()
+    {
+        if (!InstallTree.Installed(destination, true))
+            throw new Problem("The folder " + destination + " already exists and is not a Layered Human installation. Move it aside, then run this installer again.");
+        Uninstaller.RequireClosed(destination);
+    }
+
+    void CheckCancelled()
+    {
+        if (cancelled()) throw new Problem("Installation was cancelled. Run the installer again to carry on.");
     }
 
     // ---- release metadata -------------------------------------------------------------------------------------
@@ -256,7 +321,7 @@ class Installer
         return (long)number;
     }
 
-    void Descriptor(Dictionary<string, object> map, out string sha, out long size, long maximum)
+    static void Descriptor(Dictionary<string, object> map, out string sha, out long size, long maximum)
     {
         sha = Text(map, "sha256");
         size = Number(map, "size");
@@ -315,39 +380,51 @@ class Installer
         Descriptor(Object(catalog["manifest"], "manifest"), out sha, out size, 16 << 20);
         Dictionary<string, object> catalogPacks = Object(catalog["packs"], "packs");
 
-        byte[] raw = Checked(prefix + sha + ".json", sha, size);
-        release.ManifestJson = Encoding.UTF8.GetString(raw);
+        ReadManifest(release, catalogPacks, Checked(prefix + sha + ".json", sha, size));
+        return release;
+    }
+
+    // Keep protocol-1 limits and the Windows application paths in sync with app/updater.py.
+    internal static void ReadManifest(Release release, Dictionary<string, object> catalogPacks, byte[] raw)
+    {
+        JavaScriptSerializer json = Json();
+        release.ManifestJson = new UTF8Encoding(false, true).GetString(raw);
         Dictionary<string, object> manifest = Object(json.DeserializeObject(release.ManifestJson), "file list");
         if (Number(manifest, "schema") != 1 || Number(manifest, "launcher") != 1 || Text(manifest, "platform") != "windows-x64"
+            || (manifest.ContainsKey("channel") && Text(manifest, "channel") != "stable")
             || Text(manifest, "version") != release.Version || Text(manifest, "release_tag") != release.Tag)
             throw new Problem("The file list does not match the release. Try again later.");
         Dictionary<string, object> packs = Object(manifest["packs"], "packs");
-        if (packs.Count != catalogPacks.Count) throw new Problem("The file list and its catalog differ.");
+        if (packs.Count != catalogPacks.Count || packs.Count > 1000) throw new Problem("Invalid release pack list.");
         foreach (KeyValuePair<string, object> pack in packs)
         {
             string packSha; long packSize;
             if (!PackName.IsMatch(pack.Key) || !catalogPacks.ContainsKey(pack.Key)) throw new Problem("The file list names an unknown pack.");
-            Descriptor(Object(catalogPacks[pack.Key], "pack"), out packSha, out packSize, 80L << 20);
-            if (packSize != Convert.ToInt64(pack.Value)) throw new Problem("The file list and its catalog differ.");
+            Descriptor(Object(catalogPacks[pack.Key], "pack"), out packSha, out packSize, 68L << 20);
+            if (packSize != Number(packs, pack.Key)) throw new Problem("The file list and its catalog differ.");
             release.PackUrls[pack.Key] = Program.Origin + "/updates/packs/" + packSha + ".bin";
         }
-        foreach (KeyValuePair<string, object> item in Object(manifest["blobs"], "chunks"))
+        Dictionary<string, object> blobs = Object(manifest["blobs"], "chunks");
+        if (blobs.Count > 100000) throw new Problem("The file list has too many chunks.");
+        foreach (KeyValuePair<string, object> item in blobs)
         {
             Dictionary<string, object> map = Object(item.Value, "chunk");
             Blob blob = new Blob();
             blob.Pack = Text(map, "pack");
             blob.Offset = Number(map, "offset");
-            blob.Size = (int)Number(map, "size");
-            blob.RawSize = (int)Number(map, "raw_size");
-            if (!Hash.IsMatch(item.Key) || !packs.ContainsKey(blob.Pack) || blob.RawSize <= 0 || blob.RawSize > ChunkSize
-                || blob.Size <= 0 || blob.Size > ChunkSize + 65536 || blob.Offset + blob.Size > Convert.ToInt64(packs[blob.Pack]))
+            long packed = Number(map, "size"), unpacked = Number(map, "raw_size");
+            if (!Hash.IsMatch(item.Key) || !packs.ContainsKey(blob.Pack) || unpacked <= 0 || unpacked > ChunkSize
+                || packed <= 0 || packed > ChunkSize + 65536 || blob.Offset > Number(packs, blob.Pack) - packed)
                 throw new Problem("The file list has a damaged chunk entry.");
+            blob.Size = (int)packed;
+            blob.RawSize = (int)unpacked;
             release.Blobs[item.Key] = blob;
         }
         HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         ArrayList legacyFiles = new ArrayList();
         object[] files = manifest["files"] as object[];
-        if (files == null || files.Length == 0) throw new Problem("The file list is empty.");
+        if (files == null || files.Length == 0 || files.Length > 50000) throw new Problem("Invalid release file count.");
         foreach (object value in files)
         {
             Dictionary<string, object> map = Object(value, "file");
@@ -356,13 +433,27 @@ class Installer
             entry.Size = Number(map, "size");
             entry.Sha256 = Text(map, "sha256");
             object[] chunks = map.ContainsKey("chunks") ? map["chunks"] as object[] : null;
-            if (!Hash.IsMatch(entry.Sha256) || chunks == null || !names.Add(entry.Path)) throw new Problem("The file list has a damaged file entry.");
+            object mode;
+            if (map.TryGetValue("mode", out mode) && (!(mode is int) || ((int)mode != 420 && (int)mode != 493)))
+                throw new Problem("The file list has a damaged file entry.");
+            if (!Hash.IsMatch(entry.Sha256) || entry.Size > MaxTotal - release.TotalBytes || chunks == null
+                || chunks.Length != (entry.Size + ChunkSize - 1) / ChunkSize || directories.Contains(entry.Path) || !names.Add(entry.Path))
+                throw new Problem("The file list has a damaged file entry.");
+            for (int slash = entry.Path.LastIndexOf('/'); slash > 0; slash = entry.Path.LastIndexOf('/', slash - 1))
+            {
+                string parent = entry.Path.Substring(0, slash);
+                if (names.Contains(parent)) throw new Problem("The file list has conflicting paths.");
+                if (!directories.Add(parent)) break;
+            }
+            if (names.Count + directories.Count + 4 > InstallTree.MaxEntries) throw new Problem("The file list is too large.");
             entry.Chunks = new string[chunks.Length];
             long total = 0;
             for (int i = 0; i < chunks.Length; i++)
             {
                 string digest = chunks[i] as string;
-                if (digest == null || !release.Blobs.ContainsKey(digest)) throw new Problem("The file list is missing a chunk.");
+                if (digest == null || !release.Blobs.ContainsKey(digest)
+                    || (i + 1 < chunks.Length && release.Blobs[digest].RawSize != ChunkSize))
+                    throw new Problem("The file list is missing a complete chunk.");
                 entry.Chunks[i] = digest;
                 total += release.Blobs[digest].RawSize;
             }
@@ -373,13 +464,12 @@ class Installer
         }
         foreach (string required in new[] { "LayeredHuman.exe", "AnatomyExplorer.exe", "_internal/VERSION" })
             if (!names.Contains(required)) throw new Problem("The release is incomplete. Try again later.");
-        if (manifest.ContainsKey("symlinks") && manifest["symlinks"] is object[] && ((object[])manifest["symlinks"]).Length > 0)
+        if (manifest.ContainsKey("symlinks") && (!(manifest["symlinks"] is object[]) || ((object[])manifest["symlinks"]).Length != 0))
             throw new Problem("The release contains links, which Windows installs do not use.");
         // Old launchers read a legacy file list without the public executable name.
         Dictionary<string, object> legacy = new Dictionary<string, object>(manifest);
         legacy["files"] = legacyFiles;
         release.LegacyManifestJson = json.Serialize(legacy);
-        return release;
     }
 
     static bool Newer(string a, string b)
@@ -395,10 +485,13 @@ class Installer
 
     static string SafePath(string name)
     {
-        if (string.IsNullOrEmpty(name) || name.Length > 240 || name.StartsWith("/") || name.Contains("\\") || name.Contains(":"))
+        if (string.IsNullOrEmpty(name) || name.Length > 220 ||
+            (!name.StartsWith("_internal/", StringComparison.Ordinal) && name != "LayeredHuman.exe" && name != "AnatomyExplorer.exe"
+             && name != "LICENSE.txt" && name != "THIRD_PARTY_LICENSES.md"))
             throw new Problem("The file list has an unsafe path.");
         foreach (string part in name.Split('/'))
-            if (part.Length == 0 || part == "." || part == ".." || part.EndsWith(".") || part.EndsWith(" ") || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal)
+                || part.IndexOfAny(InvalidChars) >= 0 || Device.IsMatch(part) || Mutable.Contains(part))
                 throw new Problem("The file list has an unsafe path.");
         return name;
     }
@@ -410,11 +503,11 @@ class Installer
         return path;
     }
 
-    void CheckSpace(Release release)
+    void CheckSpace(long remaining)
     {
         string drive = Path.GetPathRoot(destination);
         long free = new DriveInfo(drive).AvailableFreeSpace;
-        long need = release.TotalBytes + (512L << 20);
+        long need = remaining + (512L << 20);
         if (free < need)
             throw new Problem(string.Format("Layered Human needs {0:0.0} GB of free space on {1}, and {2:0.0} GB is free. Free some space, then run this installer again.",
                                             need / 1e9, drive, free / 1e9));
@@ -422,55 +515,130 @@ class Installer
 
     // ---- download ---------------------------------------------------------------------------------------------
 
-    void Download(Release release)
+    bool Matches(string path, FileEntry entry, byte[] buffer, string version = null)
     {
-        // Keep files a previous run already finished: their sizes and hashes are checked again here.
-        string done = Path.Combine(partial, ".verified");
-        HashSet<string> verified = new HashSet<string>(StringComparer.Ordinal);
-        if (File.Exists(done))
-            foreach (string line in File.ReadAllLines(done)) verified.Add(line);
+        using (FileStream input = File.OpenRead(path))
+        {
+            if (input.Length != entry.Size) return false;
+            if (version != null && string.Equals(entry.Path, "_internal/VERSION", StringComparison.OrdinalIgnoreCase))
+            {
+                // Match the updater's bounded UTF-8 version check on the same
+                // bytes we hash, without reopening a path after verification.
+                if (entry.Size > 128) return false;
+                using (BinaryReader reader = new BinaryReader(input))
+                {
+                    byte[] bytes = reader.ReadBytes((int)entry.Size);
+                    return bytes.Length == entry.Size && Hex(Sha(bytes)) == entry.Sha256
+                        && new UTF8Encoding(false, true).GetString(bytes).Trim() == version;
+                }
+            }
+            using (SHA256 sha = SHA256.Create())
+            {
+                int count;
+                while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    CheckCancelled();
+                    sha.TransformBlock(buffer, 0, count, null, 0);
+                }
+                sha.TransformFinalBlock(new byte[0], 0, 0);
+                return Hex(sha.Hash) == entry.Sha256;
+            }
+        }
+    }
+
+    internal List<FileEntry> PendingFiles(Release release, out long finished)
+    {
+        CheckCancelled();
+        if (!InstallTree.Exists(partial)) Directory.CreateDirectory(partial);
+        List<string> directories = new List<string>();
+        HashSet<string> staged = InstallTree.Files(partial, directories);
+        // The old append-only journal is now just a staging marker. Never read it
+        // into memory or accept its claims about the contents of a resumed file.
+        string marker = Path.Combine(partial, ".verified");
+        if (!staged.Contains(marker))
+        {
+            if ((staged.Count != 0 || directories.Count != 0) && !InstallTree.Installed(partial, true))
+                throw new Problem("Move the existing folder " + partial + " aside before running the installer again.");
+            using (File.Open(marker, FileMode.CreateNew, FileAccess.Write)) { }
+        }
+        // A retry may target a newer release. Resolve file/folder changes only
+        // inside a recognized, fully inventoried stage, before starting workers.
+        HashSet<string> targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<FileEntry> todo = new List<FileEntry>();
-        long finished = 0;
+        byte[] buffer = new byte[64 * 1024];
+        finished = 0;
         foreach (FileEntry entry in release.Files)
         {
+            CheckCancelled();
             string path = Target(partial, entry.Path);
-            if (verified.Contains(entry.Path + "\t" + entry.Sha256) && File.Exists(path) && new FileInfo(path).Length == entry.Size)
+            if (staged.Contains(path) && Matches(path, entry, buffer))
                 finished += entry.Size;
-            else todo.Add(entry);
+            else
+            {
+                todo.Add(entry);
+                if (directories.Count != 0) targets.Add(path);
+                // A staged file can occupy a parent required by several files.
+                if (staged.Count != 0)
+                    for (string dir = Path.GetDirectoryName(path); dir != partial; dir = Path.GetDirectoryName(dir))
+                        if (staged.Remove(dir)) File.Delete(dir);
+            }
         }
+        // A directory can also occupy a new file's path. The inventory lists
+        // parents before children. Remove only those known entries, bottom up.
+        foreach (string dir in directories)
+            if (targets.Contains(Path.GetDirectoryName(dir))) targets.Add(dir);
+        if (targets.Count != 0)
+        {
+            foreach (string path in staged)
+                if (targets.Contains(Path.GetDirectoryName(path)))
+                {
+                    CheckCancelled();
+                    File.Delete(path);
+                }
+            for (int i = directories.Count - 1; i >= 0; --i)
+                if (targets.Contains(directories[i]))
+                {
+                    CheckCancelled();
+                    Directory.Delete(directories[i]);
+                }
+        }
+        return todo;
+    }
+
+    void Download(Release release)
+    {
+        long finished;
+        List<FileEntry> todo = PendingFiles(release, out finished);
+        CheckSpace(release.TotalBytes - finished);
         todo.Sort((a, b) => b.Size.CompareTo(a.Size));
         long[] progressBytes = { finished };
         int next = -1;
         Exception failure = null;
         object gate = new object();
-        using (StreamWriter log = new StreamWriter(done, true, Encoding.ASCII))
+        Thread[] threads = new Thread[Math.Min(Workers, todo.Count)];
+        for (int t = 0; t < threads.Length; t++)
         {
-            Thread[] threads = new Thread[Workers];
-            for (int t = 0; t < Workers; t++)
+            threads[t] = new Thread(() =>
             {
-                threads[t] = new Thread(() =>
+                try
                 {
-                    try
+                    for (int index; (index = Interlocked.Increment(ref next)) < todo.Count;)
                     {
-                        for (int index; (index = Interlocked.Increment(ref next)) < todo.Count;)
+                        lock (gate) if (failure != null) return;
+                        FileEntry entry = todo[index];
+                        WriteFile(release, entry, delegate(long bytes)
                         {
-                            lock (gate) if (failure != null) return;
-                            FileEntry entry = todo[index];
-                            WriteFile(release, entry, Target(partial, entry.Path), delegate(long bytes)
-                            {
-                                long now = Interlocked.Add(ref progressBytes[0], bytes);
-                                progress(now, release.TotalBytes, null);
-                            });
-                            lock (gate) { log.WriteLine(entry.Path + "\t" + entry.Sha256); log.Flush(); }
-                        }
+                            long now = Interlocked.Add(ref progressBytes[0], bytes);
+                            progress(now, release.TotalBytes, null);
+                        });
                     }
-                    catch (Exception error) { lock (gate) if (failure == null) failure = error; }
-                });
-                threads[t].IsBackground = true;
-                threads[t].Start();
-            }
-            foreach (Thread thread in threads) thread.Join();
+                }
+                catch (Exception error) { lock (gate) if (failure == null) failure = error; }
+            });
+            threads[t].IsBackground = true;
+            threads[t].Start();
         }
+        foreach (Thread thread in threads) thread.Join();
         if (failure != null)
         {
             if (failure is Problem) throw failure;
@@ -478,17 +646,24 @@ class Installer
         }
     }
 
-    void WriteFile(Release release, FileEntry entry, string path, Action<long> advanced)
+    internal void WriteFile(Release release, FileEntry entry, Action<long> advanced)
     {
+        CheckCancelled();
+        string path = Target(partial, entry.Path);
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string temporary = path + ".download";
-        using (SHA256 whole = SHA256.Create())
+        // Unique, same-volume work file outside the payload namespace. Do not
+        // truncate an interrupted download or remove the previous file first.
+        string temporary = Path.Combine(partial, Path.GetRandomFileName());
+        bool created = false;
+        try
         {
-            using (FileStream output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            using (SHA256 whole = SHA256.Create())
+            using (FileStream output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
+                created = true;
                 foreach (string digest in entry.Chunks)
                 {
-                    if (cancelled()) throw new Problem("Installation was cancelled. Run the installer again to carry on.");
+                    CheckCancelled();
                     Blob blob = release.Blobs[digest];
                     byte[] data = Chunk(release, blob, digest);
                     output.Write(data, 0, data.Length);
@@ -496,13 +671,20 @@ class Installer
                     advanced(data.Length);
                 }
                 output.Flush(true);
+                whole.TransformFinalBlock(new byte[0], 0, 0);
+                if (output.Length != entry.Size || Hex(whole.Hash) != entry.Sha256)
+                    throw new Problem("A downloaded file failed its checksum: " + entry.Path + ". Run the installer again.");
             }
-            whole.TransformFinalBlock(new byte[0], 0, 0);
-            if (new FileInfo(temporary).Length != entry.Size || Hex(whole.Hash) != entry.Sha256)
-                throw new Problem("A downloaded file failed its checksum: " + entry.Path + ". Run the installer again.");
+            CheckCancelled();
+            if (File.Exists(path)) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+            created = false;
         }
-        if (File.Exists(path)) File.Delete(path);
-        File.Move(temporary, path);
+        finally
+        {
+            if (created)
+                try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     byte[] Chunk(Release release, Blob blob, string digest)
@@ -533,38 +715,74 @@ class Installer
 
     // ---- finish -----------------------------------------------------------------------------------------------
 
-    void Finish(Release release)
+    internal void Finish(Release release, bool replacing)
     {
+        CheckCancelled();
         progress(release.TotalBytes, release.TotalBytes, "Checking the installation...");
-        HashSet<string> expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> extras = InstallTree.Files(partial);
+        string marker = Path.Combine(partial, ".verified");
+        if (!extras.Remove(marker)) throw new Problem("The download folder changed. Run the installer again.");
+        // Hash the bytes now on disk, including files reused before the download.
+        byte[] buffer = new byte[64 * 1024];
         foreach (FileEntry entry in release.Files)
         {
+            CheckCancelled();
             string path = Target(partial, entry.Path);
-            if (!File.Exists(path) || new FileInfo(path).Length != entry.Size)
+            if (!extras.Remove(path) || !Matches(path, entry, buffer, release.Version))
                 throw new Problem("Installation check failed: " + entry.Path + ". Run the installer again.");
-            expected.Add(path);
         }
         // Remove anything a stopped run left behind that is not part of this release.
-        foreach (string path in Directory.GetFiles(partial, "*", SearchOption.AllDirectories))
-            if (!expected.Contains(path)) File.Delete(path);
-        File.WriteAllText(Path.Combine(partial, Program.PublicManifest), release.ManifestJson, new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(partial, Program.LegacyManifest), release.LegacyManifestJson, new UTF8Encoding(false));
-        File.Copy(Application.ExecutablePath, Path.Combine(partial, Program.UninstallerName), true);
+        foreach (string path in extras) File.Delete(path);
+        WriteManifest(Program.PublicManifest, release.ManifestJson);
+        WriteManifest(Program.LegacyManifest, release.LegacyManifestJson);
+        File.Copy(Application.ExecutablePath, Path.Combine(partial, Program.UninstallerName));
         // The old names are kept only because earlier versions of the updater look for them.
         foreach (string name in new[] { "AnatomyExplorer.exe", Program.LegacyManifest })
         {
             string path = Path.Combine(partial, name);
             File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden);
         }
-        if (Directory.Exists(destination))
+        if (replacing)
         {
-            string old = destination + ".old";
-            if (Directory.Exists(old)) Directory.Delete(old, true);
-            Directory.Move(destination, old);
-            Directory.Move(partial, destination);
-            try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            InstallTree.Files(destination);
+            CheckReplacement();
         }
-        else Directory.Move(partial, destination);
+        CheckCancelled();
+        File.Delete(marker);
+        Promote(replacing, Directory.Move);
+    }
+
+    void WriteManifest(string name, string json)
+    {
+        using (FileStream file = File.Open(Path.Combine(partial, name), FileMode.CreateNew, FileAccess.Write))
+        using (StreamWriter writer = new StreamWriter(file, new UTF8Encoding(false)))
+            writer.Write(json);
+    }
+
+    internal void Promote(bool replacing, Action<string, string> move)
+    {
+        if (!replacing)
+        {
+            move(partial, destination);
+            return;
+        }
+
+        // Only this attempt's backup can be retired. A pre-existing .old may
+        // contain the only good copy after a previous interruption.
+        string backup = Path.Combine(Path.GetDirectoryName(destination), "LH-old-" + Path.GetRandomFileName());
+        move(destination, backup);
+        try { move(partial, destination); }
+        catch (Exception installError)
+        {
+            try { move(backup, destination); }
+            catch (Exception restoreError)
+            {
+                throw new Problem("Could not finish the installation (" + installError.Message +
+                    ") or restore the previous version (" + restoreError.Message + "). Your previous installation is in " + backup);
+            }
+            throw;
+        }
+        try { Directory.Delete(backup, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     void Register(Release release)
@@ -728,18 +946,20 @@ static class Uninstaller
         folder = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
         try
         {
-            if (!File.Exists(Path.Combine(folder, Program.PublicManifest)) || !File.Exists(Path.Combine(folder, "LayeredHuman.exe")))
+            if (!InstallTree.Exists(folder) || !InstallTree.Installed(folder, false))
                 throw new Problem("This folder is not a Layered Human installation: " + folder);
             if (!quiet && MessageBox.Show("Remove Layered Human from this PC?\n\nYour notes, progress and settings are kept.",
                                           "Uninstall Layered Human", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return 0;
             RequireClosed(folder);
+            HashSet<string> files = InstallTree.Files(folder);
             foreach (string link in new[] {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Program.AppName + ".lnk"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Program.AppName + ".lnk") })
                 if (File.Exists(link)) File.Delete(link);
-            foreach (string path in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
-                File.SetAttributes(path, FileAttributes.Normal);
+            foreach (string path in files)
+                if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(path, FileAttributes.Normal);
             Directory.Delete(folder, true);
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(Program.UninstallKey))
                 if (key != null && string.Equals(key.GetValue("InstallLocation") as string, folder, StringComparison.OrdinalIgnoreCase))

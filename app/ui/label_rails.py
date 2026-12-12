@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
+from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
 
 from . import theme
 
@@ -32,6 +33,12 @@ def reserve_caption_space(viewport):
     viewport.update()
 
 
+@lru_cache(maxsize=512)
+def _caption_width(text, font):
+    return QFontMetricsF(font).horizontalAdvance(text)
+
+
+@lru_cache(maxsize=256)
 def _caption_lines(text, font, width):
     layout = QTextLayout(text, font)
     option = QTextOption()
@@ -46,7 +53,34 @@ def _caption_lines(text, font, width):
         line.setLineWidth(max(1.0, width))
         lines.append(text[line.textStart():line.textStart() + line.textLength()].strip())
     layout.endLayout()
-    return lines or [""]
+    return tuple(lines) or ("",)
+
+
+@lru_cache(maxsize=256)
+def _caption_path(text, font, wrapped, width, edge, top, right_aligned, line_height):
+    # Cache vector outlines, never rasterized text. Keep exact coordinates so
+    # fractional anchors are shaped and stroked at their original positions.
+    fm = QFontMetricsF(font)
+    lines = wrapped or (fm.elidedText(text, Qt.ElideRight, int(width)),)
+    baseline = top + 2 + fm.ascent()
+    glyphs = QPainterPath()
+    for line in lines:
+        tx = edge - _caption_width(line, font) if right_aligned else edge
+        glyphs.addText(QPointF(tx, baseline), font, line)
+        baseline += line_height
+    return glyphs
+
+
+def _clear_caption_cache(*_):
+    _caption_lines.cache_clear()
+    _caption_width.cache_clear()
+    _caption_path.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _watch_fonts(app):
+    app.fontDatabaseChanged.connect(_clear_caption_cache)
+    app.layoutDirectionChanged.connect(_clear_caption_cache)
 
 
 def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
@@ -57,12 +91,12 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
     Keys can differ from structure IDs: a radiology case may pin two names to
     different places on the same structure. Number order persists during orbit.
     """
+    if not rows:
+        return (), [], []
     width, height = map(float, size)
     font = QFont(font)
     pixels = font.pixelSize() if font.pixelSize() > 0 else round(font.pointSizeF() * 96 / 72)
     font.setPixelSize(max(15, pixels))
-    if not rows:
-        return (), [], []
     keys = {row[0] for row in rows}
     if set(number_ids) != keys:
         number_ids = tuple(row[0] for row in sorted(rows, key=lambda row: (row[3], row[2], str(row[0]))))
@@ -73,21 +107,18 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
     dot_rects, caption_rects = [], []
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing)
-    painter.setFont(font)
-    metrics = QFontMetricsF(font)
-    digit_font = QFont(font)
-    digit_font.setWeight(QFont.DemiBold)
     selected_font = QFont(font)
     selected_font.setWeight(QFont.DemiBold)
+    painter.setFont(selected_font)
+    gold, canvas = theme.qc(LABEL_GOLD), theme.qc(theme.CANVAS)
+    gold_ink, ink = theme.qc(LABEL_GOLD_INK), theme.qc(theme.TEXT)
+    ring = QPen(gold, 1.2)
     for key, sid, x, y, _text in rows:
-        is_selected, is_open = sid in selected, key in opened
-        disc, ink = ((LABEL_GOLD, LABEL_GOLD_INK) if is_selected or is_open else
-                     (theme.CANVAS, theme.TEXT))
-        painter.setPen(QPen(theme.qc(LABEL_GOLD), 1.2))
-        painter.setBrush(theme.qc(disc))
+        highlighted = sid in selected or key in opened
+        painter.setPen(ring)
+        painter.setBrush(gold if highlighted else canvas)
         painter.drawEllipse(QPointF(x, y), 9.0, 9.0)
-        painter.setPen(theme.qc(ink))
-        painter.setFont(digit_font)
+        painter.setPen(gold_ink if highlighted else ink)
         painter.drawText(QRectF(x - 9, y - 9, 18, 18), Qt.AlignCenter, str(number[key]))
         if key == focused:
             painter.setPen(QPen(theme.qc(theme.TEXT_2), 2.0))
@@ -95,6 +126,15 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
             painter.drawEllipse(QPointF(x, y), 13.0, 13.0)
         dot_rects.append((QRectF(x - 14, y - 14, 28, 28), key))
 
+    if keys.isdisjoint(opened) and hovered not in keys and focused not in keys:
+        painter.restore()
+        return number_ids, dot_rects, caption_rects
+
+    _watch_fonts(QGuiApplication.instance())
+    metrics = QFontMetricsF(font)
+    leaders = (QPen(theme.qc(theme.BORDER_STRONG, 225), 1.0), QPen(theme.qc(theme.BORDER_STRONG, 128), 1.0))
+    contour = QPen(theme.qc(theme.CANVAS, 210), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    muted = theme.qc(theme.MUTED)
     # The specimen leads; names form a quiet column beyond its anchor span.
     # Split at the specimen stage centre. A lesson may intentionally have every
     # anchor on one side; the label cluster's centre would invent a second rail.
@@ -129,7 +169,7 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
         rail = body_left - 64 if side < 0 else body_right + 64
         max_width = safe_right - safe_left if zone is not None else max(80.0, min(360.0, (safe_right - safe_left) * .36))
         text_width = min(max_width,
-                         max(QFontMetricsF(selected_font if row[1] in selected else font).horizontalAdvance(row[4])
+                         max(_caption_width(row[4], selected_font if row[1] in selected else font)
                              for row in shown) + 4)
         x = rail - text_width if side < 0 else rail
         x = max(safe_left, min(safe_right - text_width, x))
@@ -167,7 +207,7 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
             painter.drawLine(QPointF(spine_x, ys[0]), QPointF(spine_x, ys[-1]))
             for (key, sid, ax, ay, text), cy, row_height in zip(column, ys, heights):
                 faint = key not in opened
-                painter.setPen(QPen(theme.qc(theme.BORDER_STRONG, 128 if faint else 225), 1.0))
+                painter.setPen(leaders[faint])
                 vx, vy = spine_x - ax, cy - ay
                 length = max(11.0, math.hypot(vx, vy))
                 start = QPointF(ax + vx * 11 / length, ay + vy * 11 / length)
@@ -175,21 +215,13 @@ def paint_label_rails(painter, size, font, rows, number_ids, opened, selected,
                 painter.drawLine(start, QPointF(spine_x, cy))
                 painter.drawLine(QPointF(spine_x, cy), QPointF(join_x, cy))
                 text_font = selected_font if sid in selected else font
-                painter.setFont(text_font)
-                painter.setPen(theme.qc(theme.MUTED if faint else theme.TEXT))
                 rect = QRectF(column_x, cy - row_height / 2, text_width, row_height)
                 # A fine contour keeps wall lettering legible when zoomed
                 # anatomy passes beneath it, without adding a caption panel.
-                fm = QFontMetricsF(text_font)
-                lines = wrapped.get(key) or [fm.elidedText(text, Qt.ElideRight, int(text_width))]
-                baseline = rect.top() + 2 + fm.ascent()
-                glyphs = QPainterPath()
-                for line in lines:
-                    tx = rect.right() - fm.horizontalAdvance(line) if side < 0 else rect.left()
-                    glyphs.addText(QPointF(tx, baseline), text_font, line)
-                    baseline += metrics.height()
-                painter.strokePath(glyphs, QPen(theme.qc(theme.CANVAS, 210), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                painter.fillPath(glyphs, theme.qc(theme.MUTED if faint else theme.TEXT))
+                glyphs = _caption_path(text, text_font, wrapped.get(key), text_width,
+                                       rect.right() if side < 0 else rect.left(), rect.top(), side < 0, metrics.height())
+                painter.strokePath(glyphs, contour)
+                painter.fillPath(glyphs, muted if faint else ink)
                 caption_rects.append((rect.adjusted(-2, -3, 2, 3), key))
     painter.restore()
     return number_ids, dot_rects, caption_rects

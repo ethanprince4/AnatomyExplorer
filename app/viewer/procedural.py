@@ -17,7 +17,7 @@ import numpy as np
 from ..load_control import checkpoint
 from ..config import SHADING
 from ..micro.base import rgb, tone
-from .model import Item, Look, Part, ViewerModel, srgb_to_linear
+from .model import Item, Look, Part, ViewerModel, _geometry_buffers, srgb_to_linear
 
 BLOCK_UNITS = 2.0              # every micro model is built about two units wide
 DEFAULT_HOME = (-0.62, 0.42)   # yaw, pitch of the old microanatomy view's home framing
@@ -67,6 +67,24 @@ def draft_look(look, values):
     return result
 
 
+def _native_arrays(source, parts):
+    """Direct views of already decoded, single-piece native meshes. No legacy builders or custom readers."""
+    if getattr(source, "runtime_descriptor", None) is None or not isinstance(parts, (list, tuple)):
+        return None
+    from ..micro.geometry import Mesh
+    arrays = []
+    seen = set()
+    for part in parts:
+        checkpoint()
+        mesh = part.mesh
+        if type(mesh) is not Mesh or len(mesh.parts) != 1 or "arrays" in vars(mesh) or id(mesh) in seen:
+            return None
+        seen.add(id(mesh))
+        # Mesh.arrays() would concatenate three singleton lists and add zero to every index.
+        arrays.append(mesh.parts[0])
+    return arrays
+
+
 class ProceduralModel(ViewerModel):
     kind = "procedural"
 
@@ -79,10 +97,14 @@ class ProceduralModel(ViewerModel):
         checkpoint()
         parts = micro_model.parts() if parts is None else parts
         from ..teaching_content import description as teaching_description
-        verts, inds = [], []
+        arrays = _native_arrays(micro_model, parts)
+        if arrays is not None:
+            verts, inds = _geometry_buffers((len(p), i.size) for p, _, i in arrays)
+        else:
+            verts, inds = [], []
         for i, mp in enumerate(parts):
             checkpoint()
-            pos, nrm, idx = mp.mesh.arrays()
+            pos, nrm, idx = arrays[i] if arrays is not None else mp.mesh.arrays()
             if len(pos) == 0 or len(idx) == 0:
                 continue
             col = tone(rgb(mp.color))
@@ -90,17 +112,35 @@ class ProceduralModel(ViewerModel):
             colors = None
             provider = getattr(micro_model, "viewer_vertex_colors", None)
             if callable(provider):
+                # Mesh.arrays() used to give custom providers an independent copy.
+                # A hook may edit or retain it. The private decoder owns disposable inputs.
+                if arrays is not None and getattr(mp.mesh, "_release_after_pack", False) is not True:
+                    pos = pos.copy()
                 colors = provider(mp.name, pos)
                 if colors is not None:
                     colors = np.asarray(colors, dtype=np.float32)
-                    if colors.shape != (len(pos), 3) or not np.isfinite(colors).all() or np.any((colors < 0) | (colors > 1)):
+                    if colors.shape != (len(pos), 3):
                         raise ValueError("Model vertex colors must be finite linear RGB in [0,1]")
+                    # Uniform tints and cache stand-ins broadcast one row over the mesh. Every
+                    # distinct RGB value is still checked, including when a provider is custom.
+                    values = colors[:1] if colors.strides[0] == 0 else colors
+                    if not np.isfinite(values).all() or np.any((values < 0) | (values > 1)):
+                        raise ValueError("Model vertex colors must be finite linear RGB in [0,1]")
+                    del values
                     look.base = (1.0, 1.0, 1.0)
                     look.use_vcol = True
             part = Part(id=len(self.parts) + 1, node=0, name=mp.name, mesh_name=mp.name, material_name=mp.category,
                         structure=mp.group, structure_id="", label="", extras={}, look=look)
             extra = None if colors is None else lambda vertex, colors=colors: vertex.__setitem__((slice(None), slice(13, 16)), colors)
             self._add_part(part, pos, nrm, idx, verts, inds, extra=extra)
+            del extra, colors
+            if (arrays is not None and getattr(mp.mesh, "_release_after_pack", False) is True
+                    and len(mp.mesh.parts) == 1 and mp.mesh.parts[0] is arrays[i]):
+                # The local decoder owns this disposable mesh. Animation reads mp.anim, and a
+                # cancelled/failed request discards the private graph and decodes anew on retry.
+                mp.mesh.parts = []
+                arrays[i] = None
+                del pos, nrm, idx
             it = Item(index=len(self.items), key=mp.name, name=mp.name, group=mp.group, parts=[part],
                       description=(mp.description if getattr(micro_model, "runtime_descriptor", None) is not None
                                    else teaching_description(micro_model.id, mp.name, mp.description)),

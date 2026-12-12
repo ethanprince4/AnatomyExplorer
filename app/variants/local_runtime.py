@@ -6,14 +6,17 @@ produce warnings and do not prevent other models or versions from opening.
 """
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import os
 import uuid
 
 import numpy as np
 
+from ..load_control import LoadCancelled
 from ..viewer.part_guide import load_part_guide
 
 
@@ -48,19 +51,50 @@ def _json(value, root, warnings, label):
         return {}
 
 
-def _normals(vertices, faces):
+_BLOCK = 128 * 1024
+_PARALLEL_BYTES = 16 << 20
+
+
+def _normalize(normals, threshold, token):
+    """Normalize in place, returning a mask only when some rows require repair."""
+    bad = None
+    for start in range(0, len(normals), _BLOCK):
+        _check(token)
+        block = normals[start:start + _BLOCK]
+        # Same three squares and left-to-right sum as norm(axis=1). Keep the
+        # input precision and divide, rather than multiply by a reciprocal.
+        x, y, z = block.T
+        length = np.sqrt(x * x + y * y + z * z)
+        good = length > threshold
+        if good.all():
+            block /= length[:, None]
+        else:
+            if bad is None:
+                bad = np.zeros(len(normals), dtype=bool)
+            bad[start:start + len(block)] = ~good
+            np.divide(block, length[:, None], out=block, where=good[:, None])
+    return bad
+
+
+def _normals(vertices, faces, token=None):
     normals = np.zeros_like(vertices, dtype=np.float64)
-    tri = vertices[faces].astype(np.float64)
-    cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    # Bound the triangle gather and edge temporaries even for a single huge part.
+    cross = np.empty((len(faces), 3), dtype=np.float64)
+    for start in range(0, len(faces), _BLOCK):
+        _check(token)
+        tri = vertices[faces[start:start + _BLOCK]].astype(np.float64)
+        cross[start:start + _BLOCK] = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        del tri
     # One weighted bincount per axis over the three corner lists in order: the same additions, in the same order,
     # as three np.add.at passes, so the result is bit-identical and several times faster.
-    corners = np.concatenate([faces[:, 0], faces[:, 1], faces[:, 2]])
+    corners = np.ascontiguousarray(faces.T, dtype=np.intp).ravel()
     for axis in range(3):
+        _check(token)
         normals[:, axis] = np.bincount(corners, weights=np.tile(cross[:, axis], 3), minlength=len(normals))
-    lengths = np.linalg.norm(normals, axis=1)
-    good = lengths > 0
-    normals[good] /= lengths[good, None]
-    normals[~good] = [0, 0, 1]
+    del corners, cross
+    bad = _normalize(normals, 0, token)
+    if bad is not None:
+        normals[bad] = [0, 0, 1]
     return normals.astype(np.float32)
 
 
@@ -68,59 +102,117 @@ def _colors(values, count, warnings, name):
     if values is None:
         return None
     source = np.asarray(values)
-    color = source.astype(np.float32)
+    if source.shape == (count, 4):
+        source = source[:, :3]
+    color = np.ascontiguousarray(source, dtype=np.float32)
     if source.dtype.kind in "ui":
         color /= np.iinfo(source.dtype).max
-    if color.ndim == 2 and color.shape == (count, 4):
-        color = color[:, :3]
-    if color.shape != (count, 3) or not np.isfinite(color).all() or np.any((color < 0) | (color > 1)):
+    # Both reductions propagate NaN. Avoid three full-size boolean temporaries.
+    if color.shape != (count, 3) or (color.size and not (color.min() >= 0 and color.max() <= 1)):
         warnings.append(f"{name}: incompatible vertex colors omitted; material color retained")
         return None
-    return np.ascontiguousarray(color)
+    return color
 
 
-def decode_local_npz(path, token=None, warnings=None):
+def _positions(archive, keys, i, token):
+    raw = archive[f"p{i}"]
+    # Return malformed shapes unchanged to the named validation below. Applying
+    # a 3-vector span to (n, 1) first would invent two missing coordinates.
+    if raw.ndim != 2 or raw.shape[1] != 3:
+        return raw
+    if raw.dtype.kind != "u" or f"b{i}" not in keys:
+        return raw.astype(np.float32, copy=False)
+    lo, span = archive[f"b{i}"]
+    if np.shape(span) != (3,) or len(raw) <= _BLOCK:
+        return (raw.astype(np.float64) / 65535.0 * span + lo).astype(np.float32)
+    out = np.empty_like(raw, dtype=np.float32)
+    for start in range(0, len(raw), _BLOCK):
+        _check(token)
+        block = raw[start:start + _BLOCK].astype(np.float64)
+        out[start:start + _BLOCK] = block / 65535.0 * span + lo
+    return out
+
+
+def _faces(indices, count, name, compact):
+    direct = indices.ndim == 2 and indices.shape[1] == 3
+    # The viewer packs uint32. A signed int32 delta after a valid prefix in
+    # [0, 2**31) cannot overflow back into that range: the first bad prefix
+    # is negative or >= count. Wider/unsigned deltas keep the int64 path.
+    narrow = compact and count <= 2**31 and np.can_cast(indices.dtype, np.int32, casting="safe")
+    faces = indices.astype(np.int32 if narrow else np.int64, copy=False)
+    if not direct:
+        flat = faces.ravel()
+        np.cumsum(flat, dtype=flat.dtype, out=flat)
+        faces = flat.reshape(-1, 3)
+    if faces.size and (faces.min() < 0 or faces.max() >= count):
+        raise ValueError(f"{name}: triangle refers to a missing vertex")
+    return faces
+
+
+def _decode_part(archive, keys, i, original, token, compact):
+    _check(token)
+    warnings = []
+    row = deepcopy(original)
+    name = row.setdefault("name", f"Part {i + 1}")
+    vertices = _positions(archive, keys, i, token)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
+        raise ValueError(f"{name}: unreadable vertex positions")
+    _check(token)
+    faces = _faces(archive[f"i{i}"], len(vertices), name, compact)
+    _check(token)
+    normals = None
+    if f"n{i}" in keys:
+        raw = archive[f"n{i}"]
+        normals = raw.astype(np.float32, copy=False)
+        if raw.dtype.kind in "iu":
+            normals /= 127.0
+        del raw
+    if normals is None or normals.shape != vertices.shape or not np.isfinite(normals).all():
+        warnings.append(f"{name}: missing or incompatible normals regenerated")
+        normals = _normals(vertices, faces, token)
+    else:
+        bad = _normalize(normals, 1e-20, token)
+        if bad is not None:
+            normals[bad] = _normals(vertices, faces, token)[bad]
+            warnings.append(f"{name}: zero normals repaired")
+    _check(token)
+    colors = _colors(archive[f"c{i}"] if f"c{i}" in keys else None, len(vertices), warnings, name)
+    return (row, vertices, normals, faces, colors), warnings
+
+
+def decode_local_npz(path, token=None, warnings=None, *, _compact=False):
+    """Return independent decoded rows in file order. Only viewer conversion opts into compact indices."""
+    from ..load_control import LoadToken
+    _check(token)
     warnings = warnings if warnings is not None else []
     rows = []
     with np.load(path, allow_pickle=False) as archive:
         keys = set(archive.files)
         raw_meta = archive["meta"]
         metadata = json.loads(raw_meta.tobytes().decode("utf-8"))
-        for i, original in enumerate(metadata["parts"]):
-            _check(token)
-            row = deepcopy(original)
-            row.setdefault("name", f"Part {i + 1}")
-            raw = archive[f"p{i}"]
-            if raw.dtype.kind == "u" and f"b{i}" in keys:
-                lo, span = archive[f"b{i}"]
-                vertices = (raw.astype(np.float64) / 65535.0 * span + lo).astype(np.float32)
-            else:
-                vertices = raw.astype(np.float32, copy=False)
-            if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
-                raise ValueError(f"{row['name']}: unreadable vertex positions")
-            indices = archive[f"i{i}"]
-            if indices.ndim == 2 and indices.shape[1] == 3:
-                faces = indices.astype(np.int64)
-            else:
-                faces = np.cumsum(indices.astype(np.int64)).reshape(-1, 3)
-            if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
-                raise ValueError(f"{row['name']}: triangle refers to a missing vertex")
-            raw_normals = archive[f"n{i}"] if f"n{i}" in keys else None
-            normals = raw_normals.astype(np.float32, copy=False) if raw_normals is not None else None
-            if raw_normals is not None and raw_normals.dtype.kind in "iu":
-                normals /= 127.0
-            if normals is None or normals.shape != vertices.shape or not np.isfinite(normals).all():
-                warnings.append(f"{row['name']}: missing or incompatible normals regenerated")
-                normals = _normals(vertices, faces)
-            else:
-                length = np.linalg.norm(normals, axis=1)
-                good = length > 1e-20
-                normals[good] /= length[good, None]
-                if not good.all():
-                    normals[~good] = _normals(vertices, faces)[~good]
-                    warnings.append(f"{row['name']}: zero normals repaired")
-            colors = _colors(archive[f"c{i}"] if f"c{i}" in keys else None, len(vertices), warnings, row["name"])
-            rows.append((row, vertices, normals, faces, colors))
+        parts = metadata["parts"]
+        workers = min(len(parts), 3, (os.cpu_count() or 1) - 1)
+
+        def decode(i):
+            return _decode_part(archive, keys, i, parts[i], token, _compact)
+
+        # ZipFile synchronizes reads on the one open file. Each member has
+        # its own inflater and array. Only the calling thread publishes rows
+        # and warnings, in source order. Custom callbacks stay on that thread.
+        pool = None
+        if (workers > 1 and (token is None or type(token) is LoadToken)
+                and sum(info.file_size for info in archive.zip.infolist()) >= _PARALLEL_BYTES):
+            from concurrent.futures import ThreadPoolExecutor
+            pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="npz")
+        try:
+            results = (pool.map if pool else map)(decode, range(len(parts)))
+            for row, messages in results:
+                _check(token)
+                rows.append(row)
+                warnings.extend(messages)
+        finally:
+            if pool:
+                pool.shutdown(wait=True, cancel_futures=True)
     return metadata, rows
 
 
@@ -248,7 +340,7 @@ def _controls(entry, descriptor, metadata, decoded, warnings):
     return _prune_selectors(controls, set(names), warnings) if names else controls
 
 
-def _load_color_companion(descriptor, decoded, warnings):
+def _load_color_companion(descriptor, decoded, warnings, token=None):
     companions = _companions(descriptor)
     if "colors" not in companions:
         return
@@ -258,6 +350,7 @@ def _load_color_companion(descriptor, decoded, warnings):
     try:
         with np.load(_path(companions["colors"], root), allow_pickle=False) as archive:
             for i, (meta, vertices, normals, faces, inline) in enumerate(decoded):
+                _check(token)
                 if inline is not None:
                     continue
                 key = rows.get(meta["name"], {}).get("array_key", f"c{i}")
@@ -269,7 +362,7 @@ def _load_color_companion(descriptor, decoded, warnings):
         warnings.append(f"Optional color companion unavailable: {exc}")
 
 
-def _animation(descriptor, micro, parts, controls, warnings):
+def _animation(descriptor, micro, parts, controls, warnings, decoded, token):
     companions = _companions(descriptor)
     if "animation" not in companions:
         return
@@ -278,16 +371,17 @@ def _animation(descriptor, micro, parts, controls, warnings):
     attached = 0
     try:
         with np.load(_path(companions["animation"], root), allow_pickle=False) as archive:
-            for part in parts:
+            for part, source in zip(parts, decoded):
+                _check(token)
                 if part.name not in source_names:
                     warnings.append(f"{part.name}: no source animation mapping; displayed statically")
                     continue
                 index = source_names.index(part.name)
                 if f"m{index}" not in archive:
                     continue
-                morph = archive[f"m{index}"].astype(np.float32)
-                phase = archive[f"f{index}"].copy()
-                count = len(part.mesh.arrays()[0])
+                morph = archive[f"m{index}"].astype(np.float32, copy=False)
+                phase = archive[f"f{index}"]
+                count = len(source[1])
                 if morph.ndim != 3 or morph.shape[0] != count or morph.shape[2] != 3 or phase.shape != (count,) or not np.isfinite(morph).all() or not np.isfinite(phase).all():
                     warnings.append(f"{part.name}: stale vertex animation disabled; geometry remains available")
                     continue
@@ -348,6 +442,34 @@ def _component_controls(entry, descriptor, metadata, decoded, warnings):
     return _prune_selectors(controls,set(names),warnings)
 
 
+def _local_parts(decoded, cached, token, disposable):
+    from ..micro.base import Part
+    from ..micro.geometry import Mesh
+    from ..viewer.prepared_cache import StubMesh
+    parts = []
+    for row, vertices, normals, faces, _ in decoded:
+        _check(token)
+        if cached is not None:
+            mesh = StubMesh(len(vertices), len(faces))
+        elif disposable:
+            # Already validated, privately owned arrays. Mesh.add would widen
+            # compact indices again. Only these disposable local chunks may be
+            # released by the viewer as soon as it packs each part.
+            mesh = Mesh()
+            mesh.parts.append((vertices, normals, faces))
+            mesh._release_after_pack = True
+        else:
+            mesh = Mesh().add(vertices, faces, normals)
+        part = Part(row["name"], row.get("group", "Model"), row.get("color", "#c98f88"),
+                    mesh, row.get("description", ""),
+                    **{key: row[key] for key in ("alpha", "category", "label", "rank", "clip", "bulk", "detail") if key in row})
+        for key, value in row.items():
+            if key not in ("mesh", "anim"):
+                setattr(part, key, deepcopy(value))
+        parts.append(part)
+    return parts
+
+
 def prepare_local_model(entry, token=None):
     """Open a library model. The prepared-model cache is used when it holds this exact file; any trouble with it
     (stale, damaged, mismatched) falls back to the ordinary decode-and-build path without a message.
@@ -357,8 +479,9 @@ def prepare_local_model(entry, token=None):
     open has worked is the entry removed, so that this open's save puts a fresh one in its place. That happens once
     per key and run: if the entry does not fit a second time, or cannot be removed, the key is opened with the cache
     off for the rest of the run (prepared_cache.may_replace, drop_unfit, unfit)."""
-    from ..load_control import LoadCancelled
     from ..viewer import prepared_cache
+    if getattr(entry, "_prepared_used", False):
+        entry._prepared_used = False
     try:
         return _prepare_local_model(entry, token, True)
     except LoadCancelled:
@@ -405,14 +528,20 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
         # The key holds what the files contain, not where they lie. A library model also names itself, because its
         # hooks and guide can shape the parts; a file opened on its own has no hooks, so a copy of it shares the entry.
         owner = None if standalone and str(entry.id).startswith("file:") else [str(entry.id), bool(standalone)]
-        key = (prepared_cache.make_key(path, [(role, a.path) for role, a in sorted(assets.items())], retired, owner=owner)
+        # Inline companions (notably color_contract) can change the packed colors
+        # without touching the mesh or the external color archive.
+        inputs = [(role, assets[role].path if role in assets else value) for role, value in companions.items()]
+        key = (prepared_cache.make_key(path, inputs, retired, owner=owner)
                if use_cache and not component else None)
         if key and prepared_cache.unfit(key):
             key = None                  # its entry did not fit twice in this run: as with the cache off
         prepared_key = key              # kept under its own name: the loops below use ``key`` for other things
-        cached = prepared_cache.lookup(key) if key and lookup else None
+        cached = prepared_cache.lookup(key, touch=False) if key and lookup else None
         entry._prepared_used = cached is not None
         entry._prepared_tried = key if cached is not None else None
+        # A native hook can retain a mesh or read a color provider again.
+        # Transfer ownership only when no hook can observe the source parts.
+        disposable = cached is None and (standalone or bool(component))
         if cached is not None:
             # stand-in arrays of the recorded sizes: the real ones come memory-mapped from the cache
             with np.load(path, allow_pickle=False) as archive:
@@ -420,7 +549,7 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
             decoded = prepared_cache.stub_rows(metadata, cached.manifest)
             warnings.extend(cached.decode_warnings)
         else:
-            metadata, decoded = decode_local_npz(path, token, warnings)
+            metadata, decoded = decode_local_npz(path, token, warnings, _compact=disposable)
         sizes = [(len(v), len(f), c is not None) for _, v, _, f, c in decoded]
         kept = list(range(len(decoded)))
         if retired:
@@ -430,51 +559,47 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
             decoded = [decoded[i] for i in kept]
             metadata = {**metadata, "parts": [p for p in metadata.get("parts", []) if p.get("group", "Model") not in retired]}
         if cached is None:
-            _load_color_companion(descriptor, decoded, warnings)
+            _load_color_companion(descriptor, decoded, warnings, token)
         if key and cached is None:
-            for slot, row in zip(kept, decoded):
-                sizes[slot] = (sizes[slot][0], sizes[slot][1], row[4] is not None)
+            for i, slot in enumerate(kept):
+                sizes[slot] = (sizes[slot][0], sizes[slot][1], decoded[i][4] is not None)
             plan = dict(key=key, source=dict(path=str(path)), decode=sizes, warnings=list(warnings))
         else:
             plan = None
         controls = (_component_controls(entry, descriptor, metadata, decoded, warnings) if component else
                     _controls(entry, descriptor, metadata, decoded, warnings))
-        from app.micro.base import Part
-        from app.micro.geometry import Mesh
-        parts = []
-        for row, vertices, normals, faces, colors in decoded:
-            _check(token)
-            part = Part(row["name"], row.get("group", "Model"), row.get("color", "#c98f88"),
-                        Mesh().add(vertices, faces, normals), row.get("description", ""),
-                        **{key: row[key] for key in ("alpha", "category", "label", "rank", "clip", "bulk", "detail") if key in row})
-            for key, value in row.items():
-                if key not in ("mesh", "anim"):
-                    setattr(part, key, deepcopy(value))
-            parts.append(part)
+        part_metadata = [row[0] for row in decoded]
+        parts = _local_parts(decoded, cached, token, disposable)
         micro = backend.micro(entry.id, entry.name, controls["native"].get("summary", ""), parts)
         for key, value in controls["native"].items():
             setattr(micro, key, deepcopy(value))
         colors = {row["name"]: color for row, v, n, f, color in decoded if color is not None}
-        linear = {row["name"]: row["color_linear"] for row, *_ in decoded if "color_linear" in row}
+        color_uses = Counter(row["name"] for row in part_metadata) if disposable and colors else None
+        linear = {row["name"]: row["color_linear"] for row in part_metadata if "color_linear" in row}
         def vertex_colors(name, positions):
             if name in colors:
-                return colors[name]
+                if color_uses is None:
+                    return colors[name]
+                # Preserve last-color-wins for repeated part names, then release.
+                color_uses[name] -= 1
+                return colors[name] if color_uses[name] else colors.pop(name)
             if name in linear:
                 return np.broadcast_to(np.asarray(linear[name], dtype=np.float32), (len(positions), 3))
             return None
         micro.viewer_vertex_colors = vertex_colors
         micro.runtime_descriptor = bound
-        _animation(bound, micro, parts, controls, warnings)
+        _animation(bound, micro, parts, controls, warnings, decoded, token)
+        del decoded
         hooks_available = not standalone
         try:
-            if not component and not standalone:_prepare_hooks(bound, micro, controls, parts)
+            if not component and not standalone:
+                _prepare_hooks(bound, micro, controls, parts)
+        except LoadCancelled:
+            raise
         except Exception as exc:
             hooks_available = False
             warnings.append(f"Some model-specific controls are unavailable for these parts: {exc}")
         if cached is not None:
-            # parts carry stand-in meshes: the builder only takes sizes from them, the arrays come from the cache
-            for part, (row, vertices, _n, faces, _c) in zip(parts, decoded):
-                part.mesh = prepared_cache.StubMesh(len(vertices), len(faces))
             from app.viewer.procedural import ProceduralModel
             with prepared_cache.using(cached):
                 model = ProceduralModel(micro, parts=parts)
@@ -490,6 +615,8 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
                 _hook(entry.id, "teaching").apply_to_viewer_model(model, controls["documents"][0], model_id=entry.id)
             elif not standalone and entry.id == "tongue_papillae" and controls["documents"]:
                 _hook(entry.id, "teaching").install_native_metadata(model, contract=controls["documents"][0], model_id=entry.id)
+        except LoadCancelled:
+            raise
         except Exception as exc:
             warnings.append(f"Some teaching metadata could not follow the current parts: {exc}")
         model.metres_per_unit = float(controls["native"].get("metres_per_unit", 0))
@@ -506,7 +633,7 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
                 # A readable name in place of a build label; the key and the old name still find the part.
                 item.former_names = [item.name]
                 item.name = guide.names[item.key]
-        _retire_native_backing(model, [row for row, *_ in decoded])
+        _retire_native_backing(model, part_metadata)
     elif path.suffix.lower() == ".glb":
         from app.viewer.model import Model
         controls = (_component_controls(entry, descriptor, {}, [], warnings) if component else
@@ -542,7 +669,6 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
             model.cameras = _prune_selectors(model.cameras, names, warnings, "GLB cameras")
         if 'lod' in assets:
             from ..viewer import precomputed_lod
-            from ..load_control import LoadCancelled
             binding = {role: asset.path for role, asset in assets.items() if role in ('viewer', 'catalog')}
             runtime_controls = _get(descriptor, 'runtime_controls')
             if runtime_controls is not None:
@@ -561,6 +687,8 @@ def _prepare_local_model(entry, token, use_cache, lookup=True):
         raise ValueError("Local model must be NPZ or GLB")
     try:
         _resolve_fit_cameras(model, controls)
+    except LoadCancelled:
+        raise
     except Exception as exc:
         warnings.append(f"An optional named-camera anchor is unavailable: {exc}")
     if not model.cameras:

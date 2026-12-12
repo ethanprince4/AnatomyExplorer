@@ -1,5 +1,5 @@
-# ATLAS_STATIC_IO is used only by the untextured, nonanimated, no-detail
-# transparent pass. Keep its equations and smooth material/alpha varyings in
+# ATLAS_STATIC_IO is used only by untextured, nonanimated, no-detail
+# atlas passes. Keep their equations and smooth material/alpha varyings in
 # these shared sources: it removes dormant feature I/O, not per-vertex state.
 GEOMETRY_VS = """
 #version 410 core
@@ -26,6 +26,12 @@ uniform int u_cap_owner_plus_one; // zero preserves the source part; stomach sec
 uniform int u_cap_material_plus_one; // zero preserves the source material
 uniform int u_pass;          // 0 opaque, 1 transparent, 2 selection mask
 uniform float u_ghost_alpha;
+#ifdef ATLAS_STATIC_IO
+// Only nonzero when every submitted structure has these exact flags and opacity, without a colour override.
+uniform vec2 u_list_state;
+#else
+const vec2 u_list_state = vec2(0.0);
+#endif
 #ifndef ATLAS_STATIC_IO
 uniform int u_textured;
 uniform int u_anim;
@@ -59,8 +65,14 @@ void main() {
     int mat = u_cap_material_plus_one > 0 ? u_cap_material_plus_one - 1 : int(in_mat);
     // state texture: 4096 structures per block of two rows (state_texel in app/state.py)
     ivec2 st_xy = ivec2(obj & 4095, (obj >> 12) * 2);
-    vec4 st = texelFetch(u_state, st_xy, 0);
-    vec4 st2 = texelFetch(u_state, st_xy + ivec2(0, 1), 0);
+    vec4 st, st2;
+    if (u_list_state.x > 0.0) {
+        st = vec4(0.0, 0.0, 0.0, u_list_state.x);
+        st2 = vec4(u_list_state.y, 0.0, 0.0, 0.0);
+    } else {
+        st = texelFetch(u_state, st_xy, 0);
+        st2 = texelFetch(u_state, st_xy + ivec2(0, 1), 0);
+    }
     int flags = int(st.a + 0.5);
     bool visible = (flags & 1) != 0;
     bool ghost = (flags & 2) != 0;
@@ -321,6 +333,16 @@ in float v_alpha;
 flat in uint v_obj;
 flat in int v_flags;
 flat in int v_mat;
+#ifdef ATLAS_STATIC_IO
+const vec2 v_uv = vec2(0.0);
+const vec3 v_tint = vec3(1.0);
+const float v_layer = -1.0;
+flat in vec3 v_capcol;
+const float v_cut = 0.0;
+const float v_own = 0.0;
+#define v_tpos v_wpos
+const float v_glow = 0.0;
+#else
 in vec2 v_uv;
 in vec3 v_tint;
 flat in float v_layer;
@@ -329,6 +351,7 @@ in float v_cut;
 flat in float v_own;
 in vec3 v_tpos;
 in float v_glow;
+#endif
 
 uniform mat3 u_view3;
 uniform mat4 u_viewproj;
@@ -397,7 +420,11 @@ bool cut_exit(vec3 d, float tf, out float t, out vec3 n) {
 #endif
 
 void main() {
+#ifdef ATLAS_STATIC_IO
+    vec4 tx = vec4(1.0);
+#else
     vec4 tx = texel(v_uv, v_layer, v_cut);
+#endif
     bool cutobj = (v_flags & 64) == 0;
     if (cutobj && clipped(v_wpos)) discard;
     vec3 V = normalize(u_eye - v_wpos);
@@ -560,9 +587,11 @@ void main() {
 
 # Both programs are assembled from the same definitions, with only a feature
 # define after #version. No source rewriting of equations or copied shader body.
-STATIC_TRANSPARENT_VS = GEOMETRY_VS.replace(
+STATIC_GEOMETRY_VS = STATIC_TRANSPARENT_VS = GEOMETRY_VS.replace(
     "#version 410 core", "#version 410 core\n#define ATLAS_STATIC_IO 1", 1)
 STATIC_TRANSPARENT_FS = TRANSPARENT_FS.replace(
+    "#version 410 core", "#version 410 core\n#define ATLAS_STATIC_IO 1", 1)
+STATIC_OPAQUE_FS = OPAQUE_FS.replace(
     "#version 410 core", "#version 410 core\n#define ATLAS_STATIC_IO 1", 1)
 
 MASK_FS = """

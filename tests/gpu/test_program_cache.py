@@ -61,6 +61,8 @@ def signature(value):
 def final_renderer(device):
     r = WgpuRenderer.__new__(WgpuRenderer)
     r.device, r._pipes = device, {}
+    from app.gpu.renderer import FRAME_BYTES
+    r._frame_ub = device.create_buffer(size=FRAME_BYTES, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST, label="frame")
     r._layouts()  # fake device only: no renderer constructor or allocation
     return r
 

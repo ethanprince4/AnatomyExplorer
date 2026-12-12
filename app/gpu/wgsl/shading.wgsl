@@ -170,6 +170,8 @@ fn item_row(item: i32, row: i32) -> vec4<f32> {
 
 // ---- cutting planes (CLIP_COMMON)
 fn clipped(p: vec3<f32>) -> bool {
+    // Uniform across the frame. In the resolve, u_noclip itself is a per-look storage read.
+    if (all(su.u_clip_on == vec3<i32>(0))) { return false; }
     if (su.u_noclip == 1) { return false; }
     let a = su.u_clip_on.x == 1 && dot(vec4<f32>(p, 1.0), su.u_clip0) < 0.0;
     let b = su.u_clip_on.y == 1 && dot(vec4<f32>(p, 1.0), su.u_clip1) < 0.0;

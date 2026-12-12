@@ -122,6 +122,12 @@ void main() {
 }
 """
 
+# Without a section, shadow casters only need fixed-function depth. No
+# interpolated world position or discard, so early depth writes are legal.
+SHADOW_DEPTH_FS = VERSION + """
+void main() {}
+"""
+
 PREPASS_FS = VERSION + CLIP_COMMON + """
 centroid in vec3 v_wpos;
 in vec3 v_wnrm;
@@ -137,6 +143,7 @@ uniform int u_has_tex;
 uniform float u_alpha_cut;
 layout(location = 0) out vec4 o_nd;
 layout(location = 1) out vec2 o_id;
+layout(location = 2) out float o_ray_depth;
 void main() {
     if (clipped(v_wpos)) discard;
     if (u_has_tex == 1 && u_alpha_cut > 0.0 && texture(u_tex, v_uv).a < u_alpha_cut) discard;
@@ -146,6 +153,7 @@ void main() {
     float d = -(u_view * vec4(v_wpos, 1.0)).z;
     o_nd = vec4(n, d);
     o_id = u_batched == 1 ? item_row(0).xy : vec2(u_id, u_flags);
+    o_ray_depth = d;
 }
 """
 
@@ -185,9 +193,18 @@ void main() {
 }
 """
 
-SSAO_FS = VERSION + """
+# Keep the standalone SSAO shader's original sampler contract for the
+# cross-backend comparisons. The viewer supplies the same float in an R32F
+# target for the 2 x 16 occlusion and up to 12 x 8 bounce depth probes.
+_SSAO_BODY = """
 in vec2 v_uv;
 uniform sampler2D u_nd;
+#ifdef RAY_DEPTH
+uniform sampler2D u_ray_depth;
+#define sample_depth(uv) texture(u_ray_depth, uv).r
+#else
+#define sample_depth(uv) texture(u_nd, uv).w
+#endif
 uniform vec2 u_tan;          // tan half-fov x, y (perspective) or half extents (ortho)
 uniform int u_ortho;
 uniform float u_radius;      // world units
@@ -237,7 +254,7 @@ void main() {
             vec2 uv = project(S);
             wsum += 1.0;
             if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
-            float sd = texture(u_nd, uv).w;
+            float sd = sample_depth(uv);
             if (sd <= 0.0) continue;
             float sceneZ = -sd;
             float range = smoothstep(0.0, 1.0, rad / max(abs(P.z - sceneZ), 1e-4));
@@ -264,7 +281,7 @@ void main() {
                 vec3 S = P + dir * grad * f * f + N * u_bias;
                 vec2 uv = project(S);
                 if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
-                float sd = texture(u_nd, uv).w;
+                float sd = sample_depth(uv);
                 if (sd <= 0.0) continue;
                 float dz = -sd - S.z;                 // > 0: the visible surface is in front of the ray point
                 if (dz > u_bias && dz < grad * 0.6) {
@@ -280,6 +297,8 @@ void main() {
     o_ao = vec4(gi, pow(clamp(ao, 0.0, 1.0), u_power));
 }
 """
+SSAO_FS = VERSION + _SSAO_BODY
+SSAO_RAY_FS = VERSION + "#define RAY_DEPTH\n" + _SSAO_BODY
 
 BLUR_FS = VERSION + """
 in vec2 v_uv;
@@ -930,6 +949,7 @@ uniform mat4 u_inv_viewproj;
 uniform mat4 u_view;
 layout(location = 0) out vec4 o_nd;
 layout(location = 1) out vec2 o_id;
+layout(location = 2) out float o_ray_depth;
 void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float zp = texelFetch(u_cap_zp, px, 0).r;
@@ -940,6 +960,7 @@ void main() {
     vec3 n = texelFetch(u_cap_normal, px, 0).xyz;
     o_nd = vec4(normalize(mat3(u_view) * n), -(u_view * vec4(C, 1.0)).z);
     o_id = texelFetch(u_cap_id, px, 0).rg;
+    o_ray_depth = o_nd.w;
 }
 """
 

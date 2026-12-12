@@ -3,6 +3,8 @@
 Opening a big library model spends seconds inflating the .npz members, undoing the index delta coding, packing the
 (V, 19) vertex array and clustering the coarser LOD levels. None of that changes between two opens of the same file, so
 the result is stored once as plain .npy files and memory-mapped on the next open.
+Large static GLBs also reuse packing and LOD, after the normal reader has validated and decoded the document.
+Their key covers the actual decoded arrays, document, selected nodes, transforms and sidecar (static_glb_key).
 
 * Where: ``<per-user cache folder>/prepared_models/<key>/`` (never next to the models, never under data/).
   ``ANATOMY_PREPARED_CACHE`` overrides the folder, ``ANATOMY_PREPARED_CACHE_GB`` the size cap (default 8), and
@@ -45,11 +47,15 @@ from pathlib import Path
 
 import numpy as np
 
+from ..load_control import LoadCancelled, checkpoint
+
 FORMAT_VERSION = 2
+VERTEX_FLOATS = 19                 # shared on-disk and viewer layout, without importing a model to open a cache
 DEFAULT_CAP_GB = 8.0
 MIN_FREE_BYTES = 10 << 30          # a save must leave free at least this much ...
 MIN_FREE_FRACTION = 0.10           # ... and at least this share of the volume
 HASH_LIMIT_BYTES = 64 << 20        # a companion that is not a zip is hashed whole up to this size
+GLB_MIN_BYTES = 64 << 20           # avoid a separate store entry for small, fast-to-pack imports
 TEMP_PREFIX = ".tmp-"              # every name under a store that is not an entry starts with this
 ASIDE_PREFIX = ".tmp-gone-"        # an entry moved aside to be deleted: nobody's, removable at any time
 LOCK_SUFFIX = ".lock"              # beside a writer's temporary folder: locked for as long as the writer lives
@@ -124,7 +130,9 @@ def source_identity(path):
 
 
 def companion_identity(path):
-    """A companion file's share of a key: ``.npz`` like the model file, anything else by a hash of its bytes."""
+    """Bind inline JSON directly, archives by directory and small companion files by their bytes."""
+    if isinstance(path, dict):
+        return ["inline", path]
     if str(path).lower().endswith((".npz", ".zip")):
         return source_identity(path)
     try:
@@ -178,7 +186,7 @@ def make_key(path, companions=(), retired=(), owner=None):
     ``owner`` names the library model that opens the file (its hooks and guide can shape the parts); None for a file
     opened on its own, whose key then depends on nothing but what the files hold."""
     try:
-        from . import lod, model as viewer_model
+        from . import lod
         ident = {
             "v": FORMAT_VERSION,
             "code": code_id(SHAPING_MODULES),
@@ -187,18 +195,75 @@ def make_key(path, companions=(), retired=(), owner=None):
             "owner": owner,
             "retired": sorted(str(r) for r in retired),
             "lod": [lod.LEVELS, lod.MIN_TRIANGLES, lod.MIN_KEEP, lod.MIN_GAIN, lod._BITS, lod.REFERENCE_PIXELS],
-            "layout": [viewer_model.VERTEX_FLOATS],
+            "layout": [VERTEX_FLOATS],
         }
         return hashlib.sha256(json.dumps(ident, sort_keys=True).encode()).hexdigest()[:40]
     except Exception:
         return None
 
 
+def _hash_array(digest, array):
+    """Bind the actual decoded values, including strided or externally supplied buffers."""
+    digest.update(f"{array.dtype.str} {array.shape}\n".encode())
+    for start in range(0, len(array), 256 * 1024):
+        checkpoint()
+        digest.update(np.ascontiguousarray(array[start:start + 256 * 1024]))
+
+
+def static_glb_key(model, nodes, packed_bytes):
+    """Identity of the GLB draw inputs, after file validation and node filtering on the CPU queue.
+
+    A GLB may have external buffers. Hash the arrays we received from the reader, never another
+    read of a path that could already have changed. Keep morphs, clips and optional portable
+    LODs on their original paths. A document used directly outside prepare_model stays uncached.
+    """
+    try:
+        entry = getattr(_local, "opening", None)
+        if (packed_bytes < GLB_MIN_BYTES or getattr(entry, "kind", None) != "glb"
+                or getattr(entry, "component", "main") != "main" or model.path.suffix.lower() != ".glb"
+                or model.doc.animations or cache_root() is None):
+            return None
+        companions = getattr(getattr(entry, "descriptor", None), "companions", {})
+        if not isinstance(companions, dict) or "lod" in companions:
+            return None
+        from . import lod
+        doc = model.doc
+        meshes = sorted({doc.nodes[i].mesh for i in nodes})
+        if any(p.targets for i in meshes for p in doc.meshes[i].primitives):
+            return None
+        digest = hashlib.sha256()
+        code = code_id((*SHAPING_MODULES, "app.viewer.gltf_loader", "app.gltf_data"))
+        identity = ["glb", FORMAT_VERSION, code, VERTEX_FLOATS, np.__version__,
+                    lod.LEVELS, lod.MIN_TRIANGLES, lod.MIN_KEEP, lod.MIN_GAIN, lod._BITS,
+                    lod.REFERENCE_PIXELS, doc.json, model.sidecar, nodes]
+        # Preserve JSON order: the first matching custom attribute may determine the fibre channel.
+        digest.update(json.dumps(identity, separators=(",", ":")).encode())
+        for i in nodes:
+            _hash_array(digest, model.node_matrix(i))
+        for i in meshes:
+            for prim in doc.meshes[i].primitives:
+                _hash_array(digest, prim.indices)
+                for name, values in prim.attributes.items():
+                    digest.update(json.dumps(name).encode())
+                    _hash_array(digest, values)
+        return digest.hexdigest()[:40]
+    except LoadCancelled:
+        raise
+    except Exception:
+        return None
+
+
 # ---------------------------------------------------------------------------------------------------- safe saving
-def write_array(path, array):
-    """One array as a plain .npy, flushed to the disk before the call returns."""
+def write_array(path, array, lod_total=None):
+    """One array as a plain .npy. Stream the LOD chunks instead of concatenating them in RAM."""
     with open(path, "wb") as fh:
-        np.save(fh, array, allow_pickle=False)
+        if lod_total is None:
+            np.save(fh, array, allow_pickle=False)
+        else:
+            header = dict(descr=np.dtype(np.uint32).str, fortran_order=False, shape=(lod_total,))
+            np.lib.format.write_array_header_1_0(fh, header)
+            for level in array:
+                fh.write(memoryview(np.ascontiguousarray(level)).cast("B"))
         fh.flush()
         os.fsync(fh.fileno())
 
@@ -238,16 +303,24 @@ def write_meta(folder, meta):
         os.fsync(fh.fileno())
 
 
-def files_match(folder, meta, required=()):
+def files_match(folder, meta, required=(), *, check_mtimes=False):
     """True when ``meta`` lists every required file and every listed file has its recorded byte size and its recorded
     digest on disk. An entry whose ``meta.json`` holds no digests (written before they were recorded) does not match."""
     files, digests = meta.get("files"), meta.get("digests")
     if not isinstance(files, dict) or not isinstance(digests, dict) or any(name not in files for name in required):
         return False
     try:
+        stamps = {}
         for name, size in files.items():
-            if os.path.basename(name) != name or os.stat(folder / name).st_size != int(size):
+            if os.path.basename(name) != name:
                 return False
+            stat = os.stat(folder / name)
+            if stat.st_size != int(size):
+                return False
+            if check_mtimes and _sampled(stat.st_size):
+                stamps[name] = stat.st_mtime_ns
+        if check_mtimes and meta.get("sampled_mtimes") != stamps:
+            return False
         for name in files:
             if not digests.get(name) or digests[name] != file_digest(folder / name):
                 return False
@@ -508,13 +581,21 @@ def refused(root, key):
 
 
 # ---------------------------------------------------------------------------------------------------- stub meshes
+# All coordinates address the same immutable zero. Each stand-in still has its
+# own shape and flags, even across parts supplied to custom hooks.
+_ZERO = bytes(8)
+
+
+def _stub_array(rows, dtype):
+    return np.ndarray((rows, 3), dtype=dtype, buffer=_ZERO, strides=(0, 0))
+
+
 class StubMesh:
     """Stands in for ``micro.geometry.Mesh`` when the real arrays are not needed: right shapes, no memory."""
 
     def __init__(self, vertex_count, triangle_count):
-        zero_f, zero_i = np.zeros((), np.float32), np.zeros((), np.int64)
-        self._arrays = (np.broadcast_to(zero_f, (vertex_count, 3)), np.broadcast_to(zero_f, (vertex_count, 3)),
-                        np.broadcast_to(zero_i, (triangle_count, 3)))
+        self._arrays = (_stub_array(vertex_count, np.float32), _stub_array(vertex_count, np.float32),
+                        _stub_array(triangle_count, np.int64))
         self.parts = []
 
     def arrays(self):
@@ -529,17 +610,52 @@ def stub_rows(metadata, manifest):
         raise PreparedMismatch("part count changed")
     rows = []
     for i, (original, (nv, nf, coloured)) in enumerate(zip(entries, manifest)):
+        checkpoint()
+        if (type(nv) is not int or type(nf) is not int or not 0 <= nv < 1 << 32
+                or not 0 <= nf < 1 << 32 or type(coloured) is not bool):
+            raise PreparedMismatch("invalid part dimensions")
         row = deepcopy(original)
         row.setdefault("name", f"Part {i + 1}")
-        zero = np.zeros((), np.float32)
-        verts = np.broadcast_to(zero, (nv, 3))
-        faces = np.broadcast_to(np.zeros((), np.int64), (nf, 3))
-        colors = np.broadcast_to(zero, (nv, 3)) if coloured else None
+        verts = _stub_array(nv, np.float32)
+        faces = _stub_array(nf, np.int64)
+        colors = _stub_array(nv, np.float32) if coloured else None
         rows.append((row, verts, verts, faces, colors))
     return rows
 
 
 # ---------------------------------------------------------------------------------------------------- loading
+def _sampled(size):
+    return size > DIGEST_TAIL + DIGEST_SAMPLES * DIGEST_BLOCK
+
+
+def _sampled_mtimes(folder, names):
+    """Also reject changes between digest samples when a derived array has been rewritten.
+    Small arrays are already hashed in full. The LRU timestamp belongs only to meta.json.
+    """
+    stamps = {}
+    for name in names:
+        stat = (folder / name).stat()
+        if _sampled(stat.st_size):
+            stamps[name] = stat.st_mtime_ns
+    return stamps
+
+
+def _layout_digest(meta):
+    """Cover the JSON layout as well as the on-disk array digests, including shared level offsets."""
+    fields = ("key", "vertices", "floats", "indices", "decode", "warnings", "parts",
+              "bounds_min", "bounds_max", "lod", "lod_total", "sampled_mtimes")
+    return hashlib.sha256(json.dumps([meta[k] for k in fields], sort_keys=True).encode()).hexdigest()
+
+
+def _map_array(folder, meta, name):
+    # The manifest only admits NPY files. Skip np.load's separate archive
+    # sniff, retaining NumPy's header size limit and object dtype rejection.
+    array = np.lib.format.open_memmap(folder / name, mode="r")
+    if array.offset + array.nbytes != meta["files"][name]:
+        raise PreparedMismatch("array extent differs")
+    return array
+
+
 class Prepared:
     """One cache entry, opened: memory-mapped arrays plus the small metadata of the parts and LOD levels."""
 
@@ -549,32 +665,82 @@ class Prepared:
         self.manifest = [tuple(m) for m in meta["decode"]]
         self.decode_warnings = list(meta["warnings"])
         self.part_meta = meta["parts"]
-        self.vertices = np.load(folder / "vertices.npy", mmap_mode="c")
-        self.indices = np.load(folder / "indices.npy", mmap_mode="c")
-        if self.vertices.shape != (meta["vertices"], meta["floats"]) or self.vertices.dtype != np.float32:
+        boxes = []
+        for part in self.part_meta:
+            checkpoint()
+            if (not isinstance(part["name"], str)
+                    or any(type(part[k]) is not int for k in ("id", "first", "count", "base", "n"))
+                    or part["n"] <= 0 or part["count"] <= 0 or part["count"] % 3):
+                raise PreparedMismatch("invalid part dimensions")
+            radius = part["radius"]
+            if type(radius) not in (float, int) or not np.isfinite(radius) or radius < 0:
+                raise PreparedMismatch("invalid part bounds")
+            boxes.append((part["min"], part["max"], part["centre"]))
+        if boxes:
+            bounds = np.asarray(boxes, dtype=np.float32)
+            if (bounds.shape != (len(boxes), 3, 3) or not np.isfinite(bounds).all()
+                    or (bounds[:, 0] > bounds[:, 1]).any()):
+                raise PreparedMismatch("invalid part bounds")
+        # These arrays are immutable. Copy-on-write would reserve commit for their entire
+        # size on Windows, even if a page-cache hit never touches most of the vertices.
+        self.vertices = _map_array(folder, meta, "vertices.npy")
+        self.indices = _map_array(folder, meta, "indices.npy")
+        if (meta["floats"] != VERTEX_FLOATS or self.vertices.shape != (meta["vertices"], VERTEX_FLOATS)
+                or self.vertices.dtype != np.float32 or not self.vertices.flags.c_contiguous):
             raise PreparedMismatch("vertex array shape")
-        if self.indices.shape != (meta["indices"],) or self.indices.dtype != np.uint32:
+        if self.indices.shape != (meta["indices"],) or self.indices.dtype != np.uint32 or self.indices.size % 3:
             raise PreparedMismatch("index array shape")
         self.bounds = (np.array(meta["bounds_min"], dtype=np.float64), np.array(meta["bounds_max"], dtype=np.float64))
+        if any(b.shape != (3,) or not np.isfinite(b).all() for b in self.bounds) or np.any(self.bounds[0] > self.bounds[1]):
+            raise PreparedMismatch("model bounds")
         self.lod = self._load_lod(folder, meta)
 
     @staticmethod
     def _load_lod(folder, meta):
         from .lod import PartLod
         if not meta["lod"]:
+            if meta["lod_total"] != 0:
+                raise PreparedMismatch("unexpected lod array")
             return {}
-        flat = np.load(folder / "lod.npy", mmap_mode="r")
+        flat = _map_array(folder, meta, "lod.npy")
         if flat.shape != (meta["lod_total"],) or flat.dtype != np.uint32:
             raise PreparedMismatch("lod array shape")
-        out = {}
+        out, cursor = {}, 0
+        counts = {p["id"]: p["count"] for p in meta["parts"]}
         for entry in meta["lod"]:
-            views, levels = [], []
+            checkpoint()
+            pid = entry["id"]
+            cells = np.array(entry["cells"], dtype=np.float64)
+            if (type(pid) is not int or pid not in counts or pid in out
+                    or cells.shape != (len(entry["levels"]),) or not cells.size
+                    or not np.isfinite(cells).all() or cells[0] <= 0 or (cells[1:] < cells[:-1]).any()):
+                raise PreparedMismatch("invalid lod part or cells")
+            levels = []
             for offset, length, same_as in entry["levels"]:
-                view = views[same_as] if same_as >= 0 else flat[offset:offset + length]
-                views.append(view)
+                if any(type(x) is not int for x in (offset, length, same_as)):
+                    raise PreparedMismatch("invalid lod range type")
+                if same_as == -1:
+                    if (offset != cursor or not 0 < length <= counts[pid] or length % 3
+                            or offset + length > flat.size):
+                        raise PreparedMismatch("invalid lod range")
+                    cursor += length
+                    view = flat[offset:cursor]
+                elif offset == length == 0 and 0 <= same_as < len(levels):
+                    view = levels[same_as]
+                else:
+                    raise PreparedMismatch("invalid shared lod range")
                 levels.append(view)
-            out[int(entry["id"])] = PartLod(np.array(entry["cells"], dtype=np.float64), levels)
+            out[pid] = PartLod(cells, levels)
+        if cursor != flat.size:
+            raise PreparedMismatch("unused lod data")
         return out
+
+    def validate_layout(self):
+        """Check the metadata before using a cache hit to construct any viewer parts."""
+        from .lod import LEVELS
+        if (self.meta.get("layout_digest") != _layout_digest(self.meta)
+                or any(len(level.indices) != LEVELS for level in self.lod.values())):
+            raise PreparedMismatch("cached geometry layout differs")
 
     def part_geometry(self, k, name, vertex_count, index_count):
         """Recorded draw range and bounds of the k-th part added; checked against what the builder is adding."""
@@ -596,13 +762,13 @@ def mark_opened(folder):
         pass
 
 
-def lookup(key):
-    """The opened entry for ``key`` or None. Touches the entry so the size cap drops the least recently used first."""
+def lookup(key, *, touch=True):
+    """Builders defer the LRU update until the model actually accepts the entry in using()."""
     root = cache_root()
     if root is None or not key:
         return None
     prepared = _read_entry(root / key, key)
-    if prepared is not None:
+    if prepared is not None and touch:
         mark_opened(root / key)
     return prepared
 
@@ -664,9 +830,11 @@ def _read_entry(folder, key):
         if meta.get("version") != FORMAT_VERSION or meta.get("key") != key:
             return None
         required = ["vertices.npy", "indices.npy"] + (["lod.npy"] if meta["lod"] else [])
-        if not files_match(folder, meta, required):
+        if set(meta["files"]) != set(required) or not files_match(folder, meta, required, check_mtimes=True):
             return None
         return Prepared(folder, meta)
+    except LoadCancelled:
+        raise
     except Exception:
         return None
 
@@ -676,11 +844,26 @@ _local = threading.local()
 
 
 @contextmanager
+def opening(entry):
+    """Expose the current queue request to the GLB builder, including its resolved companions."""
+    previous = getattr(_local, "opening", None)
+    _local.opening = entry
+    try:
+        yield
+    finally:
+        _local.opening = previous
+
+
+@contextmanager
 def using(prepared):
+    if prepared is not None:
+        prepared.validate_layout()
     previous = getattr(_local, "active", None)
     _local.active = prepared
     try:
         yield prepared
+        if prepared is not None:
+            mark_opened(prepared.folder)
     finally:
         _local.active = previous
 
@@ -795,7 +978,7 @@ def _write(model, plan, root, key):
         write_array(temp / "vertices.npy", model.vertices)
         write_array(temp / "indices.npy", model.indices)
         if flat:
-            write_array(temp / "lod.npy", np.concatenate(flat) if len(flat) > 1 else flat[0])
+            write_array(temp / "lod.npy", flat, lod_total)
         meta = {"version": FORMAT_VERSION, "key": key, "code": code_id(SHAPING_MODULES), "created": time.time(),
                 "source": plan["source"],
                 "vertices": int(model.vertices.shape[0]), "floats": int(model.vertices.shape[1]),
@@ -804,6 +987,8 @@ def _write(model, plan, root, key):
                 "bounds_min": [float(x) for x in model._finish_bounds[0]],
                 "bounds_max": [float(x) for x in model._finish_bounds[1]],
                 "lod": lod_entries, "lod_total": int(lod_total)}
+        meta["sampled_mtimes"] = _sampled_mtimes(temp, [p.name for p in temp.iterdir()])
+        meta["layout_digest"] = _layout_digest(meta)
         write_meta(temp, meta)
         if not commit(temp, final, valid):
             return "the entry could not be put in place"

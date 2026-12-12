@@ -185,6 +185,11 @@ struct OitOut {
     @location(1) weight: vec4<f32>,     // r16float:    r += a * w
 }
 
+// A pipeline with no discard lets the hardware reject hidden samples against
+// the existing read-only opaque depth before shading. Raw shader users default
+// to the complete clipping and texture cutout path.
+override OIT_DISCARD: bool = true;
+
 @fragment
 fn fs_oit(i: OVOut, @builtin(front_facing) ff: bool) -> OitOut {
     let d = odraws[i.slot];
@@ -210,9 +215,11 @@ fn fs_oit(i: OVOut, @builtin(front_facing) ff: bool) -> OitOut {
         si.fib_dy = dpdyFine(i.fib);
     }
     let s = surface(si);
-    var kill = clipped(i.wpos);
-    if (su.u_has_tex == 1 && su.u_alpha_cut > 0.0 && s.alpha < su.u_alpha_cut) { kill = true; }
-    if (kill) { discard; }
+    if (OIT_DISCARD) {
+        var kill = clipped(i.wpos);
+        if (su.u_has_tex == 1 && su.u_alpha_cut > 0.0 && s.alpha < su.u_alpha_cut) { kill = true; }
+        if (kill) { discard; }
+    }
     var N = normalize(i.wnrm);
     let V = view_vector(i.wpos);
     if (ff == (su.u_flip == 1)) { N = -N; }

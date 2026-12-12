@@ -36,7 +36,8 @@ def box_world(lo, hi, mats):
     hi = np.asarray(hi, np.float64).reshape(-1, 3)
     mats = np.asarray(mats, np.float64).reshape(-1, 4, 4)
     c = (lo + hi) / 2
-    h = (hi - lo) / 2 + BOX_PAD * (np.abs(c) + (hi - lo) / 2)
+    half = (hi - lo) / 2
+    h = half + BOX_PAD * (np.abs(c) + half)
     wc = np.einsum("nij,nj->ni", mats[:, :3, :3], c) + mats[:, :3, 3]
     return wc, mats[:, :3, :3], h
 
@@ -56,15 +57,17 @@ def plane_bounds(wc, A, h, planes, on):
         hi_.append(s + r + e)
     if not lo_:
         return np.zeros((len(wc), 0)), np.zeros((len(wc), 0))
+    if len(lo_) == 1:
+        return lo_[0][:, None], hi_[0][:, None]
     return np.stack(lo_, 1), np.stack(hi_, 1)
 
 
 def pixel_margin(wc, A, h, view, tan_y, ortho, height, pixels=None):
     """World size of ``pixels`` (default PIXELS) pixels at the far end of each box (inf where the box reaches the camera plane)."""
     pixels = PIXELS if pixels is None else pixels
-    R = np.abs(np.linalg.norm(A, axis=1) * h).sum(1)                   # half diagonal bound
     if ortho:
         return np.full(len(wc), pixels * 2.0 * tan_y / height)
+    R = np.abs(np.linalg.norm(A, axis=1) * h).sum(1)                   # half diagonal bound
     depth = -(wc @ np.asarray(view, np.float64)[2, :3] + view[2, 3])
     ok = depth - R > 1e-4
     return np.where(ok, pixels * 2.0 * tan_y * (depth + R) / height, np.inf)
@@ -80,12 +83,14 @@ def classes_from_bounds(dlo, dhi, plane_len, margin, mode, straddle=None, never_
         m = margin[:, None] * np.asarray(plane_len)[None, :]
         kept = dlo - m >= 0.0
         gone = dhi + m < 0.0
-    kept &= np.isfinite(m)
-    gone &= np.isfinite(m)
+    finite = np.isfinite(m)
+    kept &= finite
+    gone &= finite
     out[:] = STRADDLE
     if int(mode) == 1:
-        out[kept.any(1)] = KEPT
-        out[~kept.any(1) & gone.all(1)] = REMOVED
+        keep = kept.any(1)
+        out[keep] = KEPT
+        out[~keep & gone.all(1)] = REMOVED
     else:
         out[kept.all(1)] = KEPT
         out[gone.any(1)] = REMOVED

@@ -1,6 +1,7 @@
 """Native search and a metadata-only browser for the complete installed model catalog."""
 import html
 import unicodedata
+from functools import lru_cache
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, Signal, QUrl
 from PySide6.QtGui import QFont, QPainter, QDesktopServices
@@ -34,7 +35,10 @@ def shown_alt(entry):
 
 
 def normalized(text):
-    return " ".join("".join(c for c in unicodedata.normalize("NFKD", canonical_name(text))
+    folded = canonical_name(text)
+    if folded.isascii():
+        return " ".join(folded.split())
+    return " ".join("".join(c for c in unicodedata.normalize("NFKD", folded)
                             if not unicodedata.combining(c)).casefold().split())
 
 
@@ -172,6 +176,7 @@ class SearchPanel(QWidget):
         self._wall_results = []
         self._wall_expanded = set()
         self._wall_markers = []
+        self._wall_members = {}
         self.setMinimumWidth(0)
         self.layout().setContentsMargins(6,0,0,0)
         self.layout().setSpacing(12)
@@ -198,9 +203,9 @@ class SearchPanel(QWidget):
 
     def _wall_frame(self, _ms):
         if not self.wall_mode or not self.isVisible():return
-        signature=list(self.wall_viewport.on_body_search_markers)
-        if signature!=self._wall_markers:
-            self._wall_markers=signature
+        markers=self.wall_viewport.on_body_search_markers
+        if markers!=self._wall_markers:
+            self._wall_markers=list(markers)
             self.list.viewport().update()
             self._wall_active(self.list.currentItem())
 
@@ -256,11 +261,21 @@ class SearchPanel(QWidget):
             self._timer.start()
 
     def _show_results(self, entries):
-        sections = {}
-        ranks = {}
         if self.wall_mode:
-            from .wall_search import rows, room, MoreResults
             self._wall_results = entries
+            self._wall_members.clear()
+        if not entries:
+            # Rapid edits often arrive while the previous debounce is still
+            # pending. Only the visible prefix can need hiding.
+            if self.wall_mode:
+                self._wall_shown_entries = []
+            for row in range(self.shown):
+                self.list.item(row).setHidden(True)
+            self.shown = 0
+            self.list.setCurrentRow(-1)
+            return
+        if self.wall_mode:
+            from .wall_search import rows, room, MoreResults, ROLE_SECTION, ROLE_RANK
             presented=rows(entries,self.ds,self._wall_expanded,max(240,self.list.height()))
             entries=[entry for entry,_ in presented]
             sections={id(entry):title for entry,title in presented}
@@ -275,7 +290,6 @@ class SearchPanel(QWidget):
             item.setToolTip(description)
             item.setData(Qt.AccessibleTextRole, description.replace("\n", ". "))
             if self.wall_mode:
-                from .wall_search import ROLE_SECTION, ROLE_RANK
                 item.setData(ROLE_SECTION, sections.get(id(entry),''))
                 item.setData(ROLE_RANK, ranks.get(id(entry)))
 
@@ -364,6 +378,9 @@ class ModelCatalogPanel(QWidget):
     def __init__(self, content, parent=None):
         super().__init__(parent)
         self.content = content
+        # Key by actual metadata, so an in-place edit or a replacement model
+        # with the same ID cannot reuse its predecessor's searchable text.
+        self._catalog_text = lru_cache(maxsize=512)(normalized)
         self.setObjectName("modelCatalog")
         self.setMinimumWidth(0)
         lay = self.wall_layout = QHBoxLayout(self)
@@ -491,9 +508,14 @@ class ModelCatalogPanel(QWidget):
         self.preview.reserved_height = 350 if compact else 450
         self.preview.fit_content()
 
+    def _model_text(self, value):
+        if isinstance(value, str) and len(value) <= 4096:
+            return self._catalog_text(value)
+        return normalized(value)
+
     def _entries(self):
         return sorted(self.content.micro_models.values(),
-                      key=lambda e: (normalized(e.name), e.id))
+                      key=lambda e: (self._model_text(e.name), e.id))
 
     def _run(self, *_):
         current = self.list.currentItem()
@@ -503,11 +525,15 @@ class ModelCatalogPanel(QWidget):
         entries = self._entries()
         shown = []
         for entry in entries:
-            targets = " ".join(str(value) for value in (getattr(entry, "targets", {}) or {}).values())
-            haystack = normalized(f"{entry.name} {entry.summary} {targets} {entry.kind_name}")
             collection_match = (getattr(entry, "collection", None) == "microanatomy" or entry.kind == "procedural") if kind == "procedural" else entry.kind == kind
-            if (kind == "inhouse" and entry.kind not in ("glb", "procedural")) or (kind and kind != "inhouse" and not collection_match) or not all(word in haystack for word in terms):
+            if (kind == "inhouse" and entry.kind not in ("glb", "procedural")) or (kind and kind != "inhouse" and not collection_match):
                 continue
+            if terms:
+                targets = " ".join(str(value) for value in (getattr(entry, "targets", {}) or {}).values())
+                source = f"{entry.name} {entry.summary} {targets} {entry.kind_name}"
+                haystack = self._model_text(source)
+                if not all(word in haystack for word in terms):
+                    continue
             shown.append(entry)
 
         def fill(item, entry):

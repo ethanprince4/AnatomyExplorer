@@ -37,7 +37,9 @@ import numpy as np
 import wgpu
 
 from app.viewer import lod as _lod
+from app.viewer.camera import OrbitCamera
 from app.viewer.environment import make_env, sh9_irradiance
+from app.viewer.model import ViewerModel
 from app.viewer.renderer import (DEFAULT_RIG, DEFAULT_WORLD, FrameState, Renderer as _GL, Settings,  # noqa: F401
                                  _frustum_planes, _look_key, _transparent_pass, backdrop_linear)
 from . import cutclass
@@ -50,7 +52,7 @@ from .cull_policy import CullGovernor
 from .oit import OitPass
 from .post import PostPasses, depth_mip_levels, pack_backdrop
 from .program_cache import program_cache
-from .shade_split import ShadeSplit
+from .split_coverage import CoverageSplit, eligible as coverage_eligible
 from .shading_uniforms import FIELD_BY_NAME, SIZE as SHADE_SIZE, pack_shading_uniforms
 
 log = logging.getLogger("anatomy.gpu")
@@ -69,6 +71,7 @@ TAB_ALIGN = 64                           # words (256 bytes: the storage offset 
 GL_TO_WGPU_Z = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0.5, 0.5], [0, 0, 0, 1]], dtype=np.float64)
 DRAW_NOCLIP, DRAW_MIRRORED, DRAW_SELECTED = dtab.DRAW_NOCLIP, dtab.DRAW_MIRRORED, dtab.DRAW_SELECTED
 _ITEM_CLIP = operator.attrgetter("clip")
+_PART_VISIBLE = operator.attrgetter("visible")
 ID_FORMATS = ("r32uint", "rgba8uint")
 ADD = {"operation": "add", "src_factor": "one", "dst_factor": "one"}
 
@@ -136,21 +139,7 @@ _DECODE_IDS = """fn decode_id(raw: u32) -> u32 {
     }
     return raw;
 }
-fn load_id(p: vec2<i32>, s: i32) -> u32 { return decode_id(load_id_raw(p, s)); }
-fn load_ids(p: vec2<i32>) -> array<u32, 8> {
-    var ids: array<u32, 8>;
-    var last_raw = 0u;
-    var last = 0u;
-    for (var s = 0; s < i32(SAMPLES); s++) {
-        let raw = load_id_raw(p, s);
-        if (raw != last_raw) {
-            last_raw = raw;
-            last = decode_id(raw);
-        }
-        ids[s] = last;
-    }
-    return ids;
-}"""
+fn load_id(p: vec2<i32>, s: i32) -> u32 { return decode_id(load_id_raw(p, s)); }"""
 
 
 def _decode_wgsl():
@@ -363,6 +352,18 @@ def _geometry_for_model(model, sink_factory, page_bytes, max_pages, cluster_orde
                               cluster_order=cluster_order, compress=compress)
 
 
+def _array_key(value):
+    """Snapshot mutable frame input. Shape and dtype matter as well as the underlying bytes."""
+    if value is None:
+        return None
+    a = np.asarray(value)
+    return a.dtype, a.shape, a.tobytes()
+
+
+_VIEW_FIELDS = tuple(FIELD_BY_NAME[name].offset // 4 for name in
+                     ("u_view", "u_campos", "u_viewdir", "u_ldir0", "u_ldir1", "u_ldir2"))
+
+
 class WgpuRenderer:
     """GL Renderer's public API on wgpu. ``gpu`` is app.gpu.device.Gpu (or anything with device, queue, features,
     limits, info, prim_index)."""
@@ -401,8 +402,9 @@ class WgpuRenderer:
                                  float(os.environ.get("ANATOMY_CULL_MIN_TRIS") or CULL_MIN_TRIS))
         # cut views: classify draws against the cut planes (cutclass.py); ANATOMY_CUT_CLASSIFY=0 sends every draw through the discard
         self.classify_cut = os.environ.get("ANATOMY_CUT_CLASSIFY", "1") != "0"
-        self.split = ShadeSplit(self)                    # shaded resolve with the extra triangles of edge pixels in a compute pass (ANATOMY_SHADE_SPLIT)
+        self.split = CoverageSplit(self)                 # shaded resolve with the extra triangles of edge pixels in a compute pass (ANATOMY_SHADE_SPLIT)
         self._cut_cache = (None, None, None)
+        self._cut_boxes = None
         self.culler = None
         self.gov = None                      # auto: per-frame choice between the culler and the plain draw (cull_policy.py)
         self.culled_frame = False            # did the last frame go through the culler
@@ -422,10 +424,12 @@ class WgpuRenderer:
         self._level = {}
         self._xf = {}
         self._xf_key = None
+        self._rest = None
+        self._visible_cache = self._table_inputs = self._oit_inputs = None
+        self._item_inputs = None
         self._spheres = self._scales = None
-        # per-part arrays (drawtable.py), so a frame walks no part in Python while nothing changes: what is fixed for the
-        # model, the transforms of the current transform state, the looks-table record of every part under the current
-        # look state, and the last built draw table with what is read off it
+        # Per-part arrays (drawtable.py) and the last built table. Only the mutable material
+        # snapshots need checking per part while transforms and visible rows stay unchanged.
         self._ps = None
         self._xa = None
         self._rec = None
@@ -435,6 +439,9 @@ class WgpuRenderer:
         self.render_bundles = os.environ.get("ANATOMY_RENDER_BUNDLES", "1") != "0"
         self._vis_bundle = None              # one repeated visibility command list; buffer contents remain live
         self._final_bg = None
+        self._plain_frame = None
+        self._frame_bytes = self._shade_bytes = self._final_size = None
+        self._backdrop_inputs = None
         self._backdrop_cache = None          # owned background texture and its exact packed uniform bytes
         self._fs = None
         self._ids_cache = None
@@ -454,7 +461,7 @@ class WgpuRenderer:
         self._tab_caps = (0, 0)              # (draw rows, look records) the buffer has room for
         self._tab_off = {}                   # section -> first word
         self._ptab_words = None
-        self._bg0_vis = self._bg0_res = self._bg0_cmp = None
+        self._bg0_vis = self._bg0_res = None
         self._dummy = self.device.create_buffer(size=16, usage=BU.STORAGE, label="dummy")
         self._look_idx, self._look_bytes, self._looks_written = {}, [], 0
         self._look_feat, self._frame_feat = [], FEAT_FRAME_ALL      # per look: FEAT_* bits it uses; OR over the frame's draws
@@ -488,6 +495,7 @@ class WgpuRenderer:
         self._oit_base = None                # drawtable.oit_base of the model: the fixed part of the translucent records
         self._look_tex_arr = None            # _look_tex as an array over the look records
         self._sg_runs = None                 # byte ranges of the frame-wide fields in a ShadeU record
+        self._sg_template = self._rig_cache = None
         self._items_v = self._spec_v = None
         self._layouts()
         self._gather = {}
@@ -506,6 +514,7 @@ class WgpuRenderer:
         d.queue.write_texture({"texture": white, "mip_level": 0, "origin": (0, 0, 0)},
                               np.full((1, 1, 4), 255, np.uint8), {"bytes_per_row": 4, "rows_per_image": 1}, (1, 1, 1))
         self._white = white
+        self._white_view = white.create_view()
         self._final_ub = d.create_buffer(size=16, usage=BU.UNIFORM | BU.COPY_DST, label="final_dims")
 
     # ------------------------------------------------------------------ layouts and pipelines
@@ -518,6 +527,9 @@ class WgpuRenderer:
         self.bgl0_res = d.create_bind_group_layout(entries=[_entry(0, "u", FC), _entry(1, "r", FC), _entry(2, "u", FC),
                                                             _entry(4, "u", FC)])
         self.bgl0_cmp = d.create_bind_group_layout(entries=[_entry(0, "u", C)])
+        # Gather reads the frame uniform and resolved textures, even on a backdrop-only frame.
+        self._bg0_cmp = d.create_bind_group(layout=self.bgl0_cmp, entries=[
+            {"binding": 0, "resource": {"buffer": self._frame_ub, "offset": 0, "size": FRAME_BYTES}}])
         self.bgl_vispage = d.create_bind_group_layout(entries=[_entry(0, "r", V), _entry(1, "u", V)])
         self.bgl_empty = d.create_bind_group_layout(entries=[])
         self.bg_empty = d.create_bind_group(layout=self.bgl_empty, entries=[])
@@ -561,8 +573,8 @@ class WgpuRenderer:
             self._modules[key] = self.device.create_shader_module(code=code, label="visbuf")
         return self._modules[key]
 
-    def _resolve_module(self, samples, n_pages, page0):
-        key = ("resolve", self.id_format, samples, n_pages, page0)
+    def _resolve_module(self, samples, n_pages, page0, *, coverage=False):
+        key = ("resolve", self.id_format, samples, n_pages, page0, coverage)
         if key not in self._modules:
             clip = _read_text("clip.wgsl")
             assert "fn clipped(" in clip
@@ -578,6 +590,8 @@ class WgpuRenderer:
                               _read_text("tables.wgsl"), _read_text("geom.wgsl"), _read_text("morph.wgsl"),
                               _decode_wgsl(), resolve, _apply_look_wgsl()])
             assert not re.search(r"\bsu\b", re.sub(r"//.*", "", code)), "a use of `su` outside su.u_* is left in the resolve module"
+            if coverage:
+                code += "\n" + _read_text("resolve_coverage4.wgsl")
             self._modules[key] = self.device.create_shader_module(code=code, label=f"resolve{n_pages}@{page0}")
         return self._modules[key]
 
@@ -674,16 +688,13 @@ class WgpuRenderer:
             coarse = [p for p in parts if p.id in levels]
             self._lod = (np.array([where[p.id] for p in coarse]), [p.id for p in coarse],
                          np.array([levels[p.id].cells for p in coarse], dtype=np.float64)) if coarse else None
-            self._look_keys = {p.id: _look_key(p.look) for p in parts}
             self._ps = dtab.PartStatics(parts, self.geom)
-            self._unbatched = any(k is None for k in self._look_keys.values())
-            self._xa = self._rec = self._rec_key = self._draws = self._draws_on_gpu = None
+            self._set_materials(parts)
+            self._xa = self._draws_on_gpu = None
             self._make_page_groups()
             self._make_ptab()
             self._make_culler(model)
             self.oit.set_geometry(self.geom)
-            self._oit_base = dtab.oit_base(parts, self.geom)
-            self._look_tex_arr = None
             side = model.sidecar.get("lights") or {}
             self.rig = side.get("rig") or DEFAULT_RIG
             self.world = side.get("world") or DEFAULT_WORLD
@@ -693,19 +704,28 @@ class WgpuRenderer:
             self.items_tex = self.device.create_texture(size=(n_items, 3, 1), format="rgba32float",
                                                         usage=TU.TEXTURE_BINDING | TU.COPY_DST, label="items")
             self._item_state = None
-            self._look_idx, self._look_bytes, self._looks_written = {}, [], 0
-            self._look_feat, self._frame_feat = [], FEAT_FRAME_ALL
-            self._bg_shade = None
             self._xf_key = None
             self._anim_key = None
             self._anim_data = None
             self._tab_caps = (0, 0)
-            self._look_tex = {}
-            self._tex_slots = sorted({p.look.texture for p in parts if p.look.texture is not None})
             self.frame_ok = False
         except Exception:
             self.release_model()
             raise
+
+    def _set_materials(self, parts):
+        # A material edit can move a draw between passes or change its texture slot. Reset all
+        # consumers of look indices together: index zero may now describe a different material.
+        self._look_keys = {p.id: _look_key(p.look) for p in parts}
+        self._unbatched = any(k is None for k in self._look_keys.values())
+        self._look_idx, self._look_bytes, self._looks_written = {}, [], 0
+        self._look_feat, self._frame_feat = [], FEAT_FRAME_ALL
+        self._look_tex = {}
+        self._tex_slots = sorted({p.look.texture for p in parts if p.look.texture is not None})
+        self._oit_base = dtab.oit_base(parts, self.geom)
+        self._look_tex_arr = self._bg_shade = None
+        self._visible_cache = self._table_inputs = self._oit_inputs = None
+        self._rec = self._rec_key = self._draws = None
 
     def _wants_cluster_order(self, model):
         """Cluster-ordered geometry (and so the culler) only for static models: no procedural animation, no morph targets (the
@@ -751,13 +771,12 @@ class WgpuRenderer:
         g = self.geom
         n = len(self.model.parts)
         words = np.zeros((max(n, 1), PTAB_STRIDE), dtype=np.uint32)
-        for i in range(n):
-            if g.page_of[i] < 0:
-                continue
-            words[i, 0:5] = g.stream_base[i].astype(np.int32).view(np.uint32)
-            words[i, 5] = np.uint32(g.vbase[i])
-            words[i, 6:19] = np.asarray(g.const_tail[i], dtype=np.float32).view(np.uint32)
-            words[i, 19] = np.int32(g.anim_base[i]).view(np.uint32)
+        if n:
+            words[:n, 0:5] = np.asarray(g.stream_base)[:n]
+            words[:n, 5] = np.asarray(g.vbase)[:n]
+            words[:n, 6:19] = np.asarray(g.const_tail, dtype=np.float32)[:n].view(np.uint32)
+            words[:n, 19] = np.asarray(g.anim_base)[:n]
+            words[:n][np.asarray(g.page_of)[:n] < 0] = 0
         self._ptab_words = words
 
     def _make_page_groups(self):
@@ -781,7 +800,16 @@ class WgpuRenderer:
         self._groups = [(0, n, d.create_bind_group(layout=self._bgl_pages(n), entries=ents))] if n else []
 
     def release_model(self):
+        # A new model has a different slot namespace, even if the render size never changes.
+        self.frame_ok = False
+        self.last_table = self.last_camera = self._ids_cache = self._fs = None
+        self.last_draws = []
+        self.drawn_tris = 0
         self._vis_bundle = None              # drop recorded references before releasing their buffers
+        self._plain_frame = self._rest = None
+        self._visible_cache = self._table_inputs = self._oit_inputs = self._item_inputs = None
+        self._cut_cache = (None, None, None)
+        self._cut_boxes = None
         self.oit.set_geometry(None)
         self.caps.release()
         self._bg_vis_cap = self._cap_col_v = None
@@ -817,9 +845,8 @@ class WgpuRenderer:
         for tex, _view in self._tex.values():
             tex.destroy()
         self._tex, self._tex_slots, self._look_tex = {}, [], {}
-        self._bg0_vis = self._bg0_res = self._bg0_cmp = None
+        self._bg0_vis = self._bg0_res = None
         self._bg_shade = None
-        self.frame_ok = False
 
     def release(self):
         self.release_model()
@@ -841,20 +868,41 @@ class WgpuRenderer:
         vis = fs.visible
         if vis is None:
             vis = np.zeros(n, dtype=bool)
-            for p in m.parts:
-                vis[p.item] |= p.visible
+            visible = np.frombuffer(bytes(map(bool, map(_PART_VISIBLE, m.parts))), dtype=bool)
+            vis[self._ps.item[visible]] = True
         ghost = fs.ghost if fs.ghost is not None else np.zeros(n, dtype=bool)
         alpha = fs.alpha if fs.alpha is not None else np.ones(n, dtype=np.float32)
         return fs, vis, ghost, alpha
 
     def _refresh_transforms(self, m):
-        key = (id(m.node_world), len(m.node_world), m.root.tobytes(),
-               tuple(sorted((n, np.asarray(o).tobytes()) for n, o in m.node_offsets.items())),
-               None if m.item_offsets is None else m.item_offsets.tobytes(),
-               tuple(sorted(m.node_weights.items())), bytes(map(bool, map(_ITEM_CLIP, m.items))))
+        # Rest matrices can also be replaced/edited in place. A snapshot avoids relying on a recycled list id.
+        base = (_array_key(m.root), _array_key(m.node_world))
+        clip = bytes(map(bool, map(_ITEM_CLIP, m.items)))
+        key = (base, clip, m.node_weights.copy(), {n: _array_key(o) for n, o in m.node_offsets.items()},
+               _array_key(m.item_offsets))
         if key == self._xf_key:
             return
-        self._xf_key = key
+        # Only standard ViewerModel methods follow the transform decomposition in drawtable. Tools and
+        # custom models with their own transforms continue to get their own part_sphere / part_matrix calls.
+        if self._xf_key is None or base != self._xf_key[0]:
+            standard = (len(m.parts) and isinstance(m, ViewerModel) and m.root.dtype == np.float64 and
+                        all(getattr(getattr(m, name), "__func__", None) is getattr(ViewerModel, name)
+                            for name in ("node_matrix", "part_matrix", "part_sphere")))
+            self._rest = dtab.PartTransforms(m) if standard else None
+        if self._rest is not None:
+            spheres, xa = self._rest.frame(m, self._ps.item, clip)
+            old = self._xf
+            self._xf = {}
+            self._spheres, self._scales = spheres, self._rest.scale
+            n = len(m.parts)
+            self._xa = dict(xa, of=self._xf, have=np.zeros(n, dtype=bool),
+                            row=np.zeros((n, dtab.XF_FLOATS), dtype=np.float32))
+            # Translations affect neither the look record nor the normal matrix.
+            if (self._rec_key is not None and self._rec_key[0] is old and self._xf_key is not None
+                    and self._xf_key[:3] == key[:3]):
+                self._rec_key = (self._xf, self._rec_key[1])
+            self._xf_key = key
+            return
         self._xf = {}                    # a new object: the per-part arrays and the draw table built from the old one are stale
         spheres = [m.part_sphere(p) for p in m.parts]
         self._spheres = (np.array([c for c, _r in spheres], dtype=np.float64).reshape(-1, 3),
@@ -863,6 +911,7 @@ class WgpuRenderer:
         if self._lod is not None:
             for i in self._lod[0]:
                 self._scales[i] = float(np.max(np.linalg.norm(m.part_matrix(m.parts[i])[:3, :3], axis=0)))
+        self._xf_key = key
 
     def _transform(self, p):
         """(model matrix, normal matrix, mirrored, morph weight, never cut, key) of a part, once per change."""
@@ -888,7 +937,10 @@ class WgpuRenderer:
                              "row": np.zeros((n, dtab.XF_FLOATS), dtype=np.float32), "flip": np.zeros(n, dtype=np.int64),
                              "weight": np.zeros(n, dtype=np.float64), "noclip": np.zeros(n, dtype=np.int64)}
         miss = idx[~xa["have"][idx]]
-        if len(miss):
+        if len(miss) and self._rest is not None:
+            self._rest.fill_rows(xa, miss)
+            xa["have"][miss] = True
+        elif len(miss):
             parts = self.model.parts
             for i in miss.tolist():
                 M, nmat, flip, weight, noclip, _key = self._transform(parts[i])
@@ -899,27 +951,32 @@ class WgpuRenderer:
             xa["have"][miss] = True
         return xa
 
-    def _look_recs(self, idx, s, fs):
-        """Looks-table record of every part (-1: not asked for yet under the current look state), filled for the parts in
-        ``idx`` in that order (new records are appended in draw order, as _look_index was called before). A part's record
-        depends on its look and transform and on the frame's opaque / stripes / tissue switches; a part that is not batched
-        (a textured one) also on its item's flat colour, selection and hover."""
+    def _look_state(self, s, fs):
+        """Return the model-wide look map for these settings. Unseen parts still have record -1."""
         own = None
         if self._unbatched:
             own = (frozenset(fs.selected), fs.hovered, s.hovered, tuple(s.highlight), tuple(s.hover_highlight),
                    tuple(sorted((int(i), tuple(float(x) for x in c)) for i, c in fs.override.items())),
-                   None if fs.colours is None else np.asarray(fs.colours).tobytes())
+                   _array_key(fs.colours))
         key = (bool(fs.opaque_materials), bool(s.stripes), round(float(s.tissue), 6), own)
         if self._rec is None or self._rec_key is None or self._rec_key[0] is not self._xf or self._rec_key[1] != key:
             self._rec = np.full(len(self.model.parts), -1, dtype=np.int64)
             self._rec_key = (self._xf, key)
-        rec = self._rec
+        return self._rec
+
+    def _look_recs(self, idx, s, fs, rec=None):
+        """Looks-table record of every part (-1: not asked for yet under the current look state), filled for the parts in
+        ``idx`` in that order (new records are appended in draw order, as _look_index was called before). A part's record
+        depends on its look and transform and on the frame's opaque / stripes / tissue switches; a part that is not batched
+        (a textured one) also on its item's flat colour, selection and hover."""
+        if rec is None:
+            rec = self._look_state(s, fs)
         miss = idx[rec[idx] < 0]
         if len(miss):
             parts = self.model.parts
+            xa = self._part_xf(miss)
             for i in miss.tolist():
-                _M, _nmat, flip, weight, noclip, _key = self._transform(parts[i])
-                rec[i] = self._look_index(parts[i], s, fs, flip, noclip, weight)
+                rec[i] = self._look_index(parts[i], s, fs, int(xa["flip"][i]), int(xa["noclip"][i]), float(xa["weight"][i]))
         return rec
 
     def _lod_pick(self, V, halves, ortho, h):
@@ -971,10 +1028,16 @@ class WgpuRenderer:
 
     def _visible_idx(self, VP, vis, ghost, alpha, fs):
         """(opaque part indices, translucent part indices) of this frame, in model order: the GL renderer's culling."""
+        key = (_array_key(VP), _array_key(vis), _array_key(ghost), _array_key(alpha), bool(fs.opaque_materials))
+        cached = self._visible_cache
+        if cached is not None and cached[0] is self._xf and cached[1] == key:
+            return cached[2]
         planes = _frustum_planes(VP)
         centres, radii = self._spheres
         inside = np.all(planes[:, :3] @ centres.T + planes[:, 3:4] >= -radii, axis=0) if len(radii) else np.zeros(0, dtype=bool)
-        return dtab.split_parts(self._ps, vis, ghost, alpha, bool(fs.opaque_materials), inside)
+        result = dtab.split_parts(self._ps, vis, ghost, alpha, bool(fs.opaque_materials), inside)
+        self._visible_cache = self._xf, key, result
+        return result
 
     def visible_parts(self, VP, vis, ghost, alpha, fs):
         """(opaque parts, translucent parts) of this frame, in model order: the GL renderer's culling."""
@@ -1029,6 +1092,7 @@ class WgpuRenderer:
         # textures of any other render size (window, render scale, a grab at another scale) are not used again
         self.post.forget(keep=(w, h))
         self._final_bg = None
+        self._plain_frame = None
         d = self.device
         RA, TB, CS, CD = TU.RENDER_ATTACHMENT, TU.TEXTURE_BINDING, TU.COPY_SRC, TU.COPY_DST
         t = {}
@@ -1104,7 +1168,6 @@ class WgpuRenderer:
         self._bg0_res = d.create_bind_group(layout=self.bgl0_res, entries=[
             {"binding": 0, "resource": frame}, {"binding": 1, "resource": res(self._tab)},
             {"binding": 2, "resource": res(self._tinfo)}, {"binding": 4, "resource": res(self._sg, 0, SHADE_SIZE)}])
-        self._bg0_cmp = d.create_bind_group(layout=self.bgl0_cmp, entries=[{"binding": 0, "resource": frame}])
 
     def anim_section(self):
         """(buffer, byte offset, byte size) of the per-item animation table inside the table buffer."""
@@ -1138,15 +1201,21 @@ class WgpuRenderer:
 
     def _lights(self, V, s):
         """The camera-relative light rig as the GL renderer builds it: [(direction, radiance, size, factor)] x 3."""
+        key = (s.light_scale, tuple((spec["azimuth_deg"], spec["elevation_deg"], tuple(spec.get("colour", (1, 1, 1))),
+                                    spec["energy"], spec.get("size_factor", 0.35)) for spec in (self.rig or DEFAULT_RIG)[:3]))
+        if self._rig_cache is None or self._rig_cache[0] != key:
+            rig = []
+            for az, el, colour, energy, factor in key[1]:
+                az, el = math.radians(az), math.radians(el)
+                dv = np.array([math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)])
+                E = np.array(colour, float) * float(energy) / math.pi * s.light_scale
+                rig.append((dv, E, float(factor) * 0.5642, float(factor)))
+            self._rig_cache = key, rig
         Rinv = V[:3, :3].T
         lights = []
-        for spec in (self.rig or DEFAULT_RIG)[:3]:
-            az, el = math.radians(spec["azimuth_deg"]), math.radians(spec["elevation_deg"])
-            dv = np.array([math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)])
+        for dv, E, size_eq, factor in self._rig_cache[1]:
             L = Rinv @ dv
-            E = np.array(spec.get("colour", [1, 1, 1]), float) * float(spec["energy"]) / math.pi * s.light_scale
-            size_eq = float(spec.get("size_factor", 0.35)) * 0.5642          # square side -> equal-area disc radius
-            lights.append((L / np.linalg.norm(L), E, size_eq, float(spec.get("size_factor", 0.35))))
+            lights.append((L / np.linalg.norm(L), E, size_eq, factor))
         while len(lights) < 3:
             lights.append((np.array([0.0, 1.0, 0.0]), np.zeros(3), 0.1, 0.1))
         return lights
@@ -1158,13 +1227,31 @@ class WgpuRenderer:
 
     def _global_uniforms(self, V, campos, lights, s, size, camera, clip):
         """The frame-wide ShadeU bytes: what GL's _draw_shaded sets once per pass (the same functions, on a recorder)."""
+        # Only the six view fields change on an orbit. Build a fresh canonical template for every other
+        # change, including edits to the rig and clip arrays in place. Keep the offsets from the WGSL layout.
+        key = (size, bool(camera.ortho), bool(s.ao), float(s.ao_direct), float(s.env_diffuse), float(s.env_spec),
+               float(s.bounce * s.light_scale), _array_key(self.env_sh), tuple((E.tobytes(), sz) for _, E, sz, _ in lights),
+               _array_key(clip[0]), tuple(clip[1]), int(clip[2]))
+        if self._sg_template is not None and self._sg_template[0] == key:
+            data = self._sg_template[1].copy()
+            view, eye, back, *dirs = _VIEW_FIELDS
+            data[view:view + 16].reshape(4, 4)[:] = V.T
+            data[eye:eye + 3] = campos
+            # OrbitCamera.basis constructs two unused cross products to return this direction.
+            data[back:back + 3] = (camera.forward_dir() if getattr(camera.basis, "__func__", None) is OrbitCamera.basis
+                                   else camera.basis()[2])
+            for offset, light in zip(dirs, lights):
+                data[offset:offset + 3] = light[0]
+            return data.tobytes()
         rec = _Rec()
         fake = self._gl_fake()
         _GL._light_uniforms(fake, rec, V, campos, lights, s, size, camera)
         _GL._clip_uniforms(rec, clip)
         if self._sg_runs is None:           # the bytes those two functions set, for the translucent pass's per-draw records
             self._sg_runs = dtab.byte_runs([FIELD_BY_NAME[name] for name in rec if name in FIELD_BY_NAME])
-        return pack_shading_uniforms(rec)
+        packed = pack_shading_uniforms(rec)
+        self._sg_template = key, np.frombuffer(packed, dtype=np.float32)
+        return packed
 
     def _oit_frame(self, oit_idx, s, fs, ghost, alpha):
         """The translucent draws of the frame (GL's pass 5, `_draw_shaded(p_oit, ...)`) as arrays in the main pass's draw
@@ -1172,11 +1259,18 @@ class WgpuRenderer:
         the opaque pass uses (_look_recs: GL's _set_look, flip, morph weight, noclip, batched and, when not batched, the
         highlight), so nothing is packed per part here; the frame-wide fields are laid over it in the pass."""
         ps = self._ps
-        idx, k, first, count = dtab.order_draws(ps, oit_idx, self._levels())
+        levels = self._levels()
+        records = self._look_state(s, fs)
+        key = (_array_key(oit_idx), levels.tobytes(), _array_key(ghost), _array_key(alpha),
+               float(s.ghost_alpha), bool(fs.opaque_materials))
+        old = self._oit_inputs
+        if old is not None and old[0] is self._xf and old[1] is records and old[2] == key:
+            return old[3]
+        idx, k, first, count = dtab.order_draws(ps, oit_idx, levels)
         if not len(idx):
             return None
         xa = self._part_xf(idx)
-        rec = self._look_recs(idx, s, fs)[idx]
+        rec = self._look_recs(idx, s, fs, records)[idx]
         item = ps.item[idx]
         rows = dtab.oit_rows(self._oit_base[0], self._oit_base[1], idx, xa["row"][idx], xa["weight"][idx],
                              np.asarray(ghost)[item], np.asarray(alpha)[item], float(s.ghost_alpha), bool(fs.opaque_materials))
@@ -1184,7 +1278,9 @@ class WgpuRenderer:
         if ta is None or len(ta) != len(self._look_bytes):
             ta = self._look_tex_arr = np.array([-1 if self._look_tex.get(i) is None else int(self._look_tex[i])
                                                 for i in range(len(self._look_bytes))], dtype=np.int64)
-        return {"part": idx, "level": k, "first": first, "count": count, "rows": rows, "look": rec, "tex": ta[rec]}
+        result = {"part": idx, "level": k, "first": first, "count": count, "rows": rows, "look": rec, "tex": ta[rec]}
+        self._oit_inputs = self._xf, records, key, result
+        return result
 
     def _look_index(self, p, s, fs, flip, noclip, weight):
         """Index of the ShadeU record of this part's look in the looks table (built once per distinct look state)."""
@@ -1227,6 +1323,11 @@ class WgpuRenderer:
     def _upload_item_state(self, fs, s, ghost, alpha):
         """Per item: (id + 1, selected, highlight, x-ray), (flat colour, on), (highlight colour, opacity): GL's items_tex."""
         n = len(self.model.items)
+        inputs = (_array_key(ghost), _array_key(alpha), _array_key(fs.colours),
+                  tuple((i, tuple(c)) for i, c in fs.override.items()), frozenset(fs.selected),
+                  fs.hovered, s.hovered, tuple(s.highlight), tuple(s.hover_highlight))
+        if self._item_inputs == inputs:
+            return
         st = np.zeros((3, max(n, 1), 4), dtype=np.float32)
         st[0, :n, 0] = np.arange(1, n + 1)
         st[0, :n, 3] = ghost
@@ -1251,6 +1352,7 @@ class WgpuRenderer:
             self.queue.write_texture({"texture": self.items_tex, "mip_level": 0, "origin": (0, 0, 0)}, st,
                                      {"bytes_per_row": st.shape[1] * 16, "rows_per_image": 3}, (st.shape[1], 3, 1))
             self._item_state = data
+        self._item_inputs = inputs
 
     def _upload_anim(self, fs):
         """Per item (u_aw, u_ag) and the cycle phase, for morph.wgsl; all zero (animation off) unless the model has animation
@@ -1258,19 +1360,18 @@ class WgpuRenderer:
         m = self.model
         n = len(m.items)
         on = m.anim_vertices is not None and fs.anim_frame is not None
-        key = (round(float(fs.anim_t), 6), np.asarray(fs.anim_frame).tobytes()) if on else None
+        key = (np.float32(fs.anim_t).tobytes(), _array_key(fs.anim_frame)) if on else None
         if key == self._anim_key:
             return
-        self._anim_key = key
         tab = np.zeros((n, 3, 4), np.float32)
         if on:
             tab[:, 0] = np.asarray(fs.anim_frame)[0, :n]
             tab[:, 1] = np.asarray(fs.anim_frame)[1, :n]
             tab[:, 2, 0] = np.float32(fs.anim_t)
             tab[:, 2, 1] = 1.0
-        self._anim_data = tab
         if self._tab is not None:
             self.queue.write_buffer(self._tab, self._tab_off["anim"] * 4, tab)
+        self._anim_key, self._anim_data = key, tab
 
     def _slot_of(self, image_index):
         return 0 if image_index is None else 1 + self._tex_slots.index(image_index)
@@ -1315,7 +1416,7 @@ class WgpuRenderer:
                 ub = self.device.create_buffer_with_data(data=np.array([slot, first, self._capon, 0], np.uint32), usage=BU.UNIFORM,
                                                          label=f"pass{key}")
                 self._pass_ub[key] = ub
-            albedo = self._white.create_view() if slot == 0 else self._texture_view(self._tex_slots[slot - 1])
+            albedo = self._white_view if slot == 0 else self._texture_view(self._tex_slots[slot - 1])
             self._bg_shade[key] = self.device.create_bind_group(layout=self.bgl_shade, entries=[
                 {"binding": 0, "resource": {"buffer": ub, "offset": 0, "size": 16}},
                 {"binding": 1, "resource": self._items_v},
@@ -1333,26 +1434,45 @@ class WgpuRenderer:
         ps = self._ps
         if not isinstance(draws, np.ndarray):          # a list of parts (the form visible_parts returns)
             draws = np.fromiter((ps.index_of[p.id] for p in draws), dtype=np.int64, count=len(draws))
-        idx, k, first, count = dtab.order_draws(ps, draws, self._levels())
-        xa = self._part_xf(idx)
-        rec = self._look_recs(idx, s, fs)[idx]
-        item = ps.item[idx]
-        chosen = self._fs.selected
-        sel = np.isin(item, np.fromiter(chosen, dtype=np.int64, count=len(chosen))) if chosen else np.zeros(len(idx), dtype=bool)
+        # Compare the *inputs* before sorting, selecting and gathering every field again. Each map of
+        # look indices is append-only (-1 -> record), and was filled for all of these draws on a hit.
+        chosen = frozenset(fs.selected)
         anim_on = self.model.anim_vertices is not None and fs.anim_frame is not None
-        sig = np.stack([idx, k, sel.astype(np.int64), rec])
         scalars = (bool(anim_on), int(self.prim_bits_max))
-        d = self._draws
+        levels = self._levels()
+        records = self._look_state(s, fs)
+        key = (_array_key(draws), levels.tobytes(), chosen, scalars)
+        old, d = self._table_inputs, self._draws
+        if (d is not None and d.xf is self._xf and old is not None and old[0] is records and old[1] == key):
+            self._frame_feat = d.feat
+            return d.table, d.entries, d.bits
+        idx, k, first, count = dtab.order_draws(ps, draws, levels)
+        xa = self._part_xf(idx)
+        rec = self._look_recs(idx, s, fs, records)[idx]
+        item = ps.item[idx]
+        if len(chosen) == 1:
+            sel = item == next(iter(chosen))
+        else:
+            sel = np.isin(item, np.fromiter(chosen, dtype=np.int64, count=len(chosen))) if chosen else np.zeros(len(idx), dtype=bool)
+        sig = np.stack([idx, k, sel.astype(np.int64), rec])
         if d is not None and d.same(sig, scalars, self._xf):       # nothing the table is made of has changed: the last one
+            self._table_inputs = records, key
             self._frame_feat = d.feat
             return d.table, d.entries, d.bits
         flags = xa["noclip"][idx] * DRAW_NOCLIP + xa["flip"][idx] * DRAW_MIRRORED + sel * DRAW_SELECTED
         weight = xa["weight"][idx]
-        used, inverse = np.unique(rec, return_inverse=True)
-        tex_of = np.array([self._slot_of(self._look_tex.get(r)) for r in used.tolist()], dtype=np.int64)
+        if self._tex_slots:
+            used, inverse = np.unique(rec, return_inverse=True)
+            tex_of = np.array([self._slot_of(self._look_tex.get(r)) for r in used.tolist()], dtype=np.int64)
+            tex_slot = tex_of[inverse.reshape(-1)]
+            slots = sorted({0, *tex_of.tolist()})
+        else:
+            used = np.unique(rec)
+            tex_slot = np.zeros_like(rec)
+            slots = [0]
         try:
             table, entries, bits, slot0 = dtab.build_rows(idx, k, first, count, self.prim_bits_max, xa["row"][idx], item,
-                                                          ps.page[idx], flags, weight, rec, tex_of[inverse.reshape(-1)])
+                                                          ps.page[idx], flags, weight, rec, tex_slot)
         except dtab.SlotError as exc:
             raise RendererError(f"{exc.args[0]} draw slots do not fit a 32-bit visibility id") from None
         feat = 0
@@ -1363,9 +1483,14 @@ class WgpuRenderer:
         if anim_on and np.any(ps.anim[idx]):
             feat |= FEAT_ANIM
         self._frame_feat = feat
+        # Material/selection/transform changes can leave every draw command intact. Commands bind
+        # the live table, so preserve their bundle while replacing the table and culler inputs.
+        if d is not None and entries == d.entries:
+            entries = d.entries
         self._draws = dtab.FrameDraws(sig=sig, scalars=scalars, xf=self._xf, table=table, entries=entries, bits=bits, feat=feat,
-                                      slot0=slot0, tex_slots=sorted({0, *tex_of.tolist()}),
+                                      slot0=slot0, tex_slots=slots,
                                       drawn_tris=int((count // 3).sum()))
+        self._table_inputs = records, key
         return table, entries, bits
 
     def _frame_draws(self, entries):
@@ -1449,37 +1574,48 @@ class WgpuRenderer:
             else:
                 rp.draw_indexed(count, 1, first, 0, slot)
 
-    def _draw_plain_visibility(self, rp, entries, samples, clip):
+    def _draw_plain_visibility(self, rp, entries, samples, clip, classes=None):
         """Replay unchanged visibility commands without encoding each part through Python again.
 
         Bundles retain bindings, not their buffer contents: the current camera, draw table and animation uploads
         are still read on every execution. A changed draw list or resource invalidates the sole cached bundle.
         Wait for a repeated list before recording it, so changing LOD/frustum lists keep the ordinary path.
-        Classified cut draws use their existing per-class pipeline path instead.
+        For a cut, the current part classes must also match, including all skipped parts.
         """
-        pipe = self._vis_pipe(samples, clip)
-        key = (entries, pipe, self._bg0_vis, self.geom, self._vis_page_bg)
-        kept = self._vis_bundle
-        if self.render_bundles and len(entries) >= 16:
-            if kept is not None and all(a is b for a, b in zip(kept[0], key)):
-                bundle = kept[1]
-                if bundle is None:
-                    be = self.device.create_render_bundle_encoder(
-                        color_formats=[self.id_format], depth_stencil_format="depth32float", sample_count=samples,
-                        label="model visibility")
-                    be.set_pipeline(pipe)
-                    be.set_bind_group(0, self._bg0_vis)
-                    self._draw_slots(be, entries)
-                    bundle = be.finish(label="model visibility")
-                    self._vis_bundle = (key, bundle)
-                rp.execute_bundles([bundle])
+        if classes is None:
+            pipe, clipped = self._vis_pipe(samples, clip), None
+        else:
+            used = set(classes.values())
+            pipe = self._vis_pipe(samples, False) if cutclass.KEPT in used else None
+            clipped = self._vis_pipe(samples, True) if cutclass.STRADDLE in used else None
+            if pipe is None and clipped is None:
                 return
-            self._vis_bundle = (key, None)
+        key = (entries, pipe, clipped, self._bg0_vis, self.geom, self._vis_page_bg)
+        kept = self._vis_bundle
+        commands = rp
+        if self.render_bundles and len(entries) >= 16:
+            if kept is not None and all(a is b for a, b in zip(kept[0], key)) and kept[2] == classes:
+                if kept[1] is not None:
+                    rp.execute_bundles([kept[1]])
+                    return
+                commands = self.device.create_render_bundle_encoder(
+                    color_formats=[self.id_format], depth_stencil_format="depth32float", sample_count=samples,
+                    label="model visibility")
+            else:
+                self._vis_bundle = (key, None, classes)
         else:
             self._vis_bundle = None
-        rp.set_pipeline(pipe)
-        rp.set_bind_group(0, self._bg0_vis)
-        self._draw_slots(rp, entries)
+        if classes is None:
+            commands.set_pipeline(pipe)
+            commands.set_bind_group(0, self._bg0_vis)
+            self._draw_slots(commands, entries)
+        else:
+            commands.set_bind_group(0, self._bg0_vis)
+            self._draw_cut(commands, entries, classes, pipe, clipped)
+        if commands is not rp:
+            bundle = commands.finish(label="model visibility")
+            self._vis_bundle = (key, bundle, classes)
+            rp.execute_bundles([bundle])
 
     def _cut_classes(self, entries, planes, on, mode, V, Pm, height, ortho):
         """{part index: cutclass class} of the parts the frame draws (plain path of a cut view). The signed distances of the part's
@@ -1497,22 +1633,26 @@ class WgpuRenderer:
         key = (planes.tobytes(), tuple(on), int(mode), bool(anim_on), pis)
         xf_id, ckey, st = self._cut_cache
         if xf_id is not self._xf or ckey != key:
-            parts, geom = self.model.parts, self.geom
-            ps = [parts[pi] for pi in pis]
-            xf = [self._transform(p) for p in ps]
-            wc, A, h = cutclass.box_world(np.array([p.local_min for p in ps]), np.array([p.local_max for p in ps]),
-                                          np.stack([x[0] for x in xf]))
+            if self._cut_boxes is None:
+                self._cut_boxes = (np.asarray([p.local_min for p in self.model.parts], np.float64),
+                                   np.asarray([p.local_max for p in self.model.parts], np.float64))
+            idx = np.asarray(pis, dtype=np.int64)
+            xa = self._part_xf(idx)
+            lo, hi = self._cut_boxes
+            wc, A, h = cutclass.box_world(lo[idx], hi[idx], xa["M"][idx])
             dlo, dhi = cutclass.plane_bounds(wc, A, h, planes, on)
             plen = [float(np.linalg.norm(planes[i][:3].astype(np.float64))) for i in range(3) if on[i]]
-            straddle = np.array([x[3] != 0.0 or (anim_on and geom.anim_base[pi] >= 0) for x, pi in zip(xf, pis)])
-            st = (wc, A, h, dlo, dhi, plen, straddle, np.array([bool(x[4]) for x in xf]))
+            straddle = xa["weight"][idx] != 0.0
+            if anim_on:
+                straddle |= self._ps.anim[idx]
+            st = (wc, A, h, dlo, dhi, plen, straddle, xa["noclip"][idx].astype(bool))
             self._cut_cache = (self._xf, key, st)
         wc, A, h, dlo, dhi, plen, straddle, never = st
         tan_y = abs(1.0 / Pm[1, 1])
         res = cutclass.classes_from_bounds(dlo, dhi, plen, cutclass.pixel_margin(wc, A, h, V, tan_y, ortho, height), mode, straddle, never)
-        return dict(zip(pis, (int(c) for c in res)))
+        return dict(zip(pis, res.tolist()))
 
-    def _draw_cut(self, rp, entries, cls, samples):
+    def _draw_cut(self, rp, entries, cls, pipe, clipped):
         """_draw_slots of a cut view: parts wholly on the removed side are skipped, the ones wholly on the kept side take the plain
         fragment stage (early depth rejection), the rest the discard. Draw order is kept (runs of one class between pipeline sets)."""
         run, last = [], None
@@ -1521,14 +1661,45 @@ class WgpuRenderer:
             if c == cutclass.REMOVED:
                 continue
             if c != last and run:
-                rp.set_pipeline(self._vis_pipe(samples, last == cutclass.STRADDLE))
+                rp.set_pipeline(clipped if last == cutclass.STRADDLE else pipe)
                 self._draw_slots(rp, run)
                 run = []
             last = c
             run.append(e)
         if run:
-            rp.set_pipeline(self._vis_pipe(samples, last == cutclass.STRADDLE))
+            rp.set_pipeline(clipped if last == cutclass.STRADDLE else pipe)
             self._draw_slots(rp, run)
+
+    def _upload_uniforms(self, f, sg, size):
+        """The three buffers are dedicated to this renderer. Publish a new value only after its write succeeds."""
+        frame = f.tobytes()
+        if self._frame_bytes != frame:
+            self.queue.write_buffer(self._frame_ub, 0, f)
+            self._frame_bytes = frame
+        if self._shade_bytes != sg:
+            self.queue.write_buffer(self._sg, 0, np.frombuffer(sg, dtype=np.uint8))
+            self._shade_bytes = sg
+        if self._final_size != size:
+            self.queue.write_buffer(self._final_ub, 0, np.asarray(size, dtype=np.float32))
+            self._final_size = size
+
+    def _backdrop(self, s):
+        """The background settings often stay constant over thousands of camera updates."""
+        world = self.world or DEFAULT_WORLD
+        top, bottom = s.background if s.background is not None else (world.get("top_hex", "#20242b"),
+                                                                     world.get("bottom_hex", "#12141a"))
+        colour = getattr(s, "background_spot", None)
+        strength = float(getattr(s, "background_spot_strength", 0.0))
+        key = (tuple(top), tuple(bottom), None if colour is None else tuple(colour), strength, float(s.exposure), bool(s.tonemap))
+        if self._backdrop_inputs is not None and self._backdrop_inputs[0] == key:
+            return self._backdrop_inputs[1]
+        k = 2.0 ** -float(s.exposure)
+        spot = None if colour is None else np.array(backdrop_linear(colour, s.tonemap)) * k
+        bottom = np.array(backdrop_linear(bottom, s.tonemap)) * k
+        top = np.array(backdrop_linear(top, s.tonemap)) * k
+        result = bottom, top, spot, strength, pack_backdrop(bottom, top, spot, strength)
+        self._backdrop_inputs = key, result
+        return result
 
     def render(self, target, size, camera, s, fs=None, out_size=None):
         """Render one frame into ``target`` (a wgpu texture, rgba8unorm, RENDER_ATTACHMENT). ``size`` is the render
@@ -1555,6 +1726,11 @@ class WgpuRenderer:
         fs, vis, ghost, alpha = self._state(fs) if m is not None else (fs or FrameState(), None, None, None)
         self._fs = fs
         if m is not None:
+            if self._ps.materials_changed(m.parts):
+                if any(p.look.texture is not None and p.look.alpha_cut > 0.0 for p in m.parts):
+                    raise NotImplementedError("alpha-cut textures are not supported by the wgpu renderer yet")
+                self._set_materials(m.parts)
+                self._ps.set_materials(m.parts)
             self._refresh_transforms(m)
             self._level_arr, self._level_dict = self._lod_array(V, halves, camera.ortho, h), None
         clip_planes = np.array(fs.clip_planes, dtype=np.float32)
@@ -1564,8 +1740,6 @@ class WgpuRenderer:
         if m is not None:
             # part indices; the part objects only for the pass that walks them (cut faces)
             draws, oit_idx = self._visible_idx(VP, vis, ghost, alpha, fs)
-            if any_clip:
-                draws = [m.parts[i] for i in draws.tolist()]
             self._check_supported(m, fs, draws, oit_idx, any_clip)
             self._upload_item_state(fs, s, ghost, alpha)
             self._upload_anim(fs)
@@ -1574,7 +1748,7 @@ class WgpuRenderer:
         # ---- cut faces: which items are cut and the per-part uniforms (None when nothing is cut)
         cplan = None
         if any_clip and have and len(draws):
-            cplan = self.caps.plan(m, self.geom, draws, VP, V, (w, h), fs, s, clip, camera)
+            cplan = self.caps.plan(m, self.geom, [m.parts[i] for i in draws.tolist()], VP, V, (w, h), fs, s, clip, camera)
         elif not any_clip and self.caps.t:
             self.caps.release()
         self._capon = 0 if cplan is None else 1
@@ -1596,44 +1770,36 @@ class WgpuRenderer:
         oit_draws = self._oit_frame(oit_idx, s, fs, ghost, alpha) if (have and len(oit_idx)) else None
         if oit_draws is None:
             self.oit.last_draws = 0
-        self._ensure_table(len(table), len(self._look_bytes))
-        if self._looks_written < len(self._look_bytes):
+        if have:
+            self._ensure_table(len(table), len(self._look_bytes))
+        if have and self._looks_written < len(self._look_bytes):
             blob = np.frombuffer(b"".join(self._look_bytes[self._looks_written:]), dtype=np.uint8)
             self.queue.write_buffer(self._tab, self._tab_off["looks"] * 4 + self._looks_written * SHADE_SIZE, blob)
             self._looks_written = len(self._look_bytes)
 
         f = np.zeros(60, dtype=np.float32)
         u = f.view(np.uint32)
-        f[0:16] = np.ascontiguousarray((GL_TO_WGPU_Z @ VP).T, dtype=np.float32).reshape(-1)
-        f[16:32] = np.ascontiguousarray(V.T, dtype=np.float32).reshape(-1)
+        vp_wgpu = GL_TO_WGPU_Z @ VP
+        f[:16].reshape(4, 4)[:] = vp_wgpu.T
+        f[16:32].reshape(4, 4)[:] = V.T
         f[32:44] = clip_planes.reshape(-1)
         u[44:47] = clip_on
         u[47] = int(fs.clip_mode)
         f[48:52] = (w, h, ow, oh)
         f[52:56] = (halves[0], halves[1], near, far)
         u[56:60] = (bits, samples, len(entries), 1 if camera.ortho else 0)
-        self.queue.write_buffer(self._frame_ub, 0, f)
-        if self._draws_on_gpu is not table:          # the same table object as last frame is already in the buffer
+        self._upload_uniforms(f, sg, (w, h, ow, oh))
+        if have and self._draws_on_gpu is not table:  # the same table object as last frame is already in the buffer
             self.queue.write_buffer(self._tab, self._tab_off["draws"] * 4, np.ascontiguousarray(table))
             self._draws_on_gpu = table
-        self.queue.write_buffer(self._sg, 0, np.frombuffer(sg, dtype=np.uint8))
-        self.queue.write_buffer(self._final_ub, 0, np.array([w, h, ow, oh], dtype=np.float32))
 
         enc = self.device.create_command_encoder()
         qs = self._qs
         post = self.post
         T, V_ = self.t, self.v
         # ---- 0. backdrop (GL: drawn into the MSAA colour buffer after its clear)
-        world = self.world or DEFAULT_WORLD
-        top, bottom = s.background if s.background is not None else (world.get("top_hex", "#20242b"),
-                                                                      world.get("bottom_hex", "#12141a"))
-        k = 2.0 ** -float(s.exposure)          # the backdrop keeps its colour whatever the exposure
-        background_spot = getattr(s, "background_spot", None)
-        spot = None if background_spot is None else np.array(backdrop_linear(background_spot, s.tonemap)) * k
-        spot_strength = float(getattr(s, "background_spot_strength", 0.0))
-        bg_bottom = np.array(backdrop_linear(bottom, s.tonemap)) * k
-        bg_top = np.array(backdrop_linear(top, s.tonemap)) * k
-        backdrop_key = (T["bg"], pack_backdrop(bg_bottom, bg_top, spot, spot_strength))
+        bg_bottom, bg_top, spot, spot_strength, packed_bg = self._backdrop(s)
+        backdrop_key = (T["bg"], packed_bg)
         # Only this pass writes the owned background texture. Camera / scene changes merely sample it, so retain
         # its exact pixels until the target or packed shader inputs change. Commit the key only after submission.
         if self._backdrop_cache != backdrop_key:
@@ -1642,7 +1808,7 @@ class WgpuRenderer:
         elif qs:
             enc.begin_compute_pass(timestamp_writes=self._ts(qs, 12, 13)).end()
         # ---- 1. visibility pass
-        cut_cls = self._cut_classes(entries, clip_planes, clip_on, fs.clip_mode, V, Pm, h, bool(camera.ortho)) if (any_clip and entries and self.classify_cut) else None
+        classify = any_clip and self.classify_cut
         fd = self._frame_draws(entries)
         self.drawn_tris = drawn_tris = fd.drawn_tris if fd is not None else sum(e[4] for e in entries) // 3   # also read by the status-bar readout
         if self.culler is not None and self.gov is not None and self.cull_mode == "auto":
@@ -1653,6 +1819,18 @@ class WgpuRenderer:
         self.cull_accept_all = bool(use_cull and self._cmp and not real)
         if self.culler is not None:
             self.culler.stats_wanted = bool(real and self.gov is not None and self.cull_mode == "auto" and self.gov.want_counters())
+        # Plain visibility and geometry depend only on the model's pages, draw rows, frame bytes and
+        # geometry pipeline. Their attachments are renderer-owned. OIT only reads their depth. Cuts
+        # overwrite them, and cluster history and live animation must still advance on every frame.
+        # SSAO, bounce from the last opaque frame, shading, OIT and composition always run as usual.
+        run_ao = bool(s.ao and (entries or oit_draws is not None or cplan is not None))
+        fuse_depth = run_ao and cplan is None
+        plain = fd is not None and not (use_cull or any_clip or self._anim_key is not None)
+        previous, self._plain_frame = self._plain_frame, None
+        frame_key = (self._frame_bytes, self._frame_feat, fuse_depth)
+        reuse_geom = plain and previous is not None and previous[0] is fd and previous[1] == frame_key
+        # Leave one replay to prime a long command list for the next camera move.
+        reuse_vis = reuse_geom and previous[2]
         if use_cull:
             # cluster culling: the culler records both visibility passes itself (compute runs between them). Parts it cannot
             # bound come back as `unculled` and are drawn here with the plain pipeline, ids stay (slot << bits) | primitive.
@@ -1660,7 +1838,7 @@ class WgpuRenderer:
                 enc.begin_compute_pass(timestamp_writes=self._ts(qs, 0, 1)).end()      # slots 0, 1 are replaced by the culler's
             fp, pis = self._frame_parts(entries)
 
-            def draw_plain(rp_, positions, entries=entries, pis=pis, cut_cls=cut_cls, fd=fd):
+            def draw_plain(rp_, positions, entries=entries, pis=pis, fd=fd):
                 which = np.asarray(positions).tobytes()
                 if fd is not None and fd.plain[0] == which:        # the same parts of the same table as last frame
                     some = fd.plain[1]
@@ -1669,15 +1847,19 @@ class WgpuRenderer:
                     some = [e for e in entries if e[1] in want]
                     if fd is not None:
                         fd.plain = (which, some)
-                rp_.set_bind_group(0, self._bg0_vis)
-                if cut_cls is not None:
-                    return self._draw_cut(rp_, some, cut_cls, samples)
+                if classify and some:
+                    # Only the unculled subset needs a CPU classification. The culler classifies the rest.
+                    cls = self._cut_classes(some, clip_planes, clip_on, fs.clip_mode, V, Pm, h, bool(camera.ortho))
+                    return self._draw_plain_visibility(rp_, some, samples, any_clip, cls)
                 self._draw_plain_visibility(rp_, some, samples, any_clip)
 
             self.culler.encode(enc, V, Pm, (w, h), V_["vis_id"], V_["vis_depth"], samples, fp,
                                clip=ClipState(planes=clip_planes, on=clip_on, mode=int(fs.clip_mode)), ortho=bool(camera.ortho),
                                draw_unculled=draw_plain, out_size=(ow, oh), bits=bits, accept_all=self.cull_accept_all,
                                parts_key=fd)
+        elif reuse_vis:
+            if qs:
+                enc.begin_compute_pass(timestamp_writes=self._ts(qs, 0, 1)).end()
         else:
             rp = enc.begin_render_pass(
                 color_attachments=[{"view": V_["vis_id"], "load_op": "clear", "store_op": "store", "clear_value": (0, 0, 0, 0)}],
@@ -1685,17 +1867,20 @@ class WgpuRenderer:
                                           "depth_clear_value": 1.0},
                 **({"timestamp_writes": self._ts(qs, 0, 1)} if qs else {}))
             if entries:
-                rp.set_bind_group(0, self._bg0_vis)
-                if cut_cls is not None:
-                    self._draw_cut(rp, entries, cut_cls, samples)
+                if classify:
+                    cls = self._cut_classes(entries, clip_planes, clip_on, fs.clip_mode, V, Pm, h, bool(camera.ortho))
+                    self._draw_plain_visibility(rp, entries, samples, any_clip, cls)
                 else:
                     self._draw_plain_visibility(rp, entries, samples, any_clip)
             rp.end()
-        groups = self._groups if have else []
+        # No opaque surfaces: clear the resolved attachments and copy the backdrop directly.
+        # A translucent-only frame still needs the cleared visibility depth for OIT.
+        groups = self._groups if entries or cplan is not None else []
         # ---- 2. geometry resolve (GL's pre-pass: ids, normals, depth), one pass per group of pages
         # nd.w is written as a fourth target (no post_pack pass) when the SSAO runs and nothing edits nd afterwards (cut faces do)
-        fuse_depth = bool(s.ao and m is not None and cplan is None)
-        for gi, grp in enumerate(groups or [None]):
+        if reuse_geom and qs:
+            enc.begin_compute_pass(timestamp_writes=self._ts(qs, 2, 3)).end()
+        for gi, grp in enumerate(() if reuse_geom else groups or [None]):
             op = "clear" if gi == 0 else "load"
             tw = {}
             if qs and gi == 0:
@@ -1723,7 +1908,7 @@ class WgpuRenderer:
         # ---- 2b. translucent and x-rayed parts: weighted blended OIT into the visibility pass's depth (GL pass 5);
         # encoded after the shaded resolve (below), which still needs the visibility depth without the cut faces
         # ---- 3. SSAO (reads the previous frame's resolved colour, `opaque`) and the two blur passes
-        if s.ao and m is not None:
+        if run_ao:
             radius = s.ao_radius or self._auto_ao_radius()
             post.pending_ts = self._ts(qs, 4, None)
             post.run_ssao(T["nd"], T["opaque"], T["ao"], tan=(halves[0], halves[1]), ortho=1 if camera.ortho else 0,
@@ -1733,10 +1918,12 @@ class WgpuRenderer:
             post.run_blur(T["ao"], T["nd"], T["ao_tmp"], (1.0 / w, 0.0), encoder=enc)
             post.pending_ts = self._ts(qs, None, 5)
             post.run_blur(T["ao_tmp"], T["nd"], T["ao"], (0.0, 1.0 / h), encoder=enc)
+        elif qs:
+            enc.begin_compute_pass(timestamp_writes=self._ts(qs, 4, 5)).end()
         # ---- 3b. shade the cut faces (after the AO, which they read)
         if cplan is not None:
             self._shade_bind_group()
-            cg = self.caps.shade_bind_group(self._sg, self._items_v, self.v["ao"], self._spec_v, self._white.create_view(),
+            cg = self.caps.shade_bind_group(self._sg, self._items_v, self.v["ao"], self._spec_v, self._white_view,
                                             self._s_ao, self.post.s_env, self._s_tex)
             self.caps.encode_colour(enc, cg)
         # ---- 4. shaded resolve into `opaque`
@@ -1747,6 +1934,11 @@ class WgpuRenderer:
                 tw = {}
                 sx = None
                 if self.split.enabled(samples, n):          # the extra triangles of edge pixels in a compute pass first
+                    # A single pass owns every sample, including background. Other passes need
+                    # the general split's cap, page and texture filtering and additive blend.
+                    self.split.single = (self.split.available and fd is not None and len(plan) == 1
+                                         and coverage_eligible(samples, p0, n, len(self.geom.pages), slots,
+                                                               any_clip or cplan is not None, (w, h)))
                     sx = self.split.prepare(enc, samples, n, p0, self._frame_feat, self._shade_bind_group(sl, 1 if gi == 0 else 0),
                                             bg, (w, h), (qs, 6) if qs and gi == 0 else None)
                 if qs and gi == 0 and sx is None:
@@ -1766,6 +1958,8 @@ class WgpuRenderer:
         else:
             enc.copy_texture_to_texture({"texture": T["bg"], "mip_level": 0, "origin": (0, 0, 0)},
                                         {"texture": T["opaque"], "mip_level": 0, "origin": (0, 0, 0)}, (w, h, 1))
+            if qs:
+                enc.begin_compute_pass(timestamp_writes=self._ts(qs, 6, 7)).end()
         # ---- 4b. cut faces into the visibility depth (GL: depth_ms after CAPMIX_FS), then the translucent pass tests against it
         if cplan is not None:
             self.caps.encode_depth(enc, V_["vis_depth"], samples, gl_order=True)
@@ -1773,7 +1967,7 @@ class WgpuRenderer:
             self._shade_bind_group()
             self.oit.encode_parts(enc, **oit_draws, looks=self._look_bytes, glob=sg, glob_runs=self._sg_runs,
                                   texture=self._texture_view, size=(w, h), samples=samples, depth_view=V_["vis_depth"],
-                                  targets=self.oit_t, items=self._items_v, spec=self._spec_v, vp_wgpu=GL_TO_WGPU_Z @ VP,
+                                  targets=self.oit_t, items=self._items_v, spec=self._spec_v, vp_wgpu=vp_wgpu,
                                   anim_tab=self.anim_section(), timestamps=(qs, 16, 17) if qs else None)
         # ---- 5. composite (no translucent items yet: accum / weight stay zero)
         hov = fs.hovered + 1 if fs.hovered >= 0 else s.hovered
@@ -1781,16 +1975,18 @@ class WgpuRenderer:
         post.run_composite(T["opaque"], self.oit_t["accum"] if oit_draws is not None else T["accum"],
                            self.oit_t["weight"] if oit_draws is not None else T["weight"], T["id"], T["comp"], oit_on=oit_draws is not None,
                            has_sel=bool(fs.selected or s.selected),
-                           hover=float(hov if s.hover_outline_on and hov not in {i + 1 for i in fs.selected} else 0),
+                           hover=float(hov if s.hover_outline_on and hov - 1 not in fs.selected else 0),
                            outline=s.outline, hover_outline=s.hover_outline, exposure=float(s.exposure),
                            tonemap=bool(s.tonemap), encoder=enc)
         # ---- 6. into the target: flip to top-first, scale when the window is not the render size
         fin = self._final_bg                # (target, composite view, target view, bind group): made once per target and size
-        if fin is None or fin[0] is not target or fin[1] is not V_["comp"]:
+        if fin is None or fin[1] is not V_["comp"]:
             fin = self._final_bg = (target, V_["comp"], target.create_view(), self.device.create_bind_group(
                 layout=self.bgl_final, entries=[
                     {"binding": 0, "resource": {"buffer": self._final_ub, "offset": 0, "size": 16}},
                     {"binding": 1, "resource": V_["comp"]}, {"binding": 2, "resource": self._s_final}]))
+        elif fin[0] is not target:          # the output attachment isn't a resource of the bind group
+            fin = self._final_bg = (target, fin[1], target.create_view(), fin[3])
         bgf = fin[3]
         rp = enc.begin_render_pass(
             color_attachments=[{"view": fin[2], "load_op": "clear", "store_op": "store",
@@ -1806,6 +2002,8 @@ class WgpuRenderer:
                 enc.begin_compute_pass(timestamp_writes=self._ts(qs, 16, 17)).end()
             enc.resolve_query_set(qs, 0, 18, self._qbuf, 0)
         self.queue.submit([enc.finish()])
+        if plain:
+            self._plain_frame = (fd, frame_key, self._vis_bundle is None or reuse_geom)
         self._backdrop_cache = backdrop_key
         if use_cull and self.culler.stats_wanted:
             self.culler.stats_arm(self.gov.tag)
@@ -1814,39 +2012,92 @@ class WgpuRenderer:
             kk = self.ts_period_ns * 1e-6
             d = lambda a, b: (ts[b] - ts[a]) * kk
             cull_t = self.culler.read_timings(self.ts_period_ns) if use_cull else None
-            self.timings = {"backdrop_ms": d(12, 13), "vis_ms": cull_t["total_ms"] if use_cull else d(0, 1), "geom_ms": d(2, 3), "ssao_ms": d(4, 5) if s.ao else 0.0,
-                            "shade_ms": d(6, 7), "composite_ms": d(8, 9), "final_ms": d(10, 11),
+            self.timings = {"backdrop_ms": d(12, 13), "vis_ms": cull_t["total_ms"] if use_cull else d(0, 1), "geom_ms": d(2, 3), "ssao_ms": d(4, 5) if run_ao else 0.0,
+                            "shade_ms": d(6, 7) if groups else 0.0, "composite_ms": d(8, 9), "final_ms": d(10, 11),
                             "caps_ms": d(14, 15) if cplan is not None else 0.0,
                             "oit_ms": d(16, 17) if oit_draws is not None else 0.0}
             self.timings["cull"] = cull_t                     # per stage ms of the culler (None: not culled)
             self.timings["resolve_ms"] = self.timings["geom_ms"] + self.timings["shade_ms"]
             self.timings["total_ms"] = sum(v for kx, v in self.timings.items() if kx.endswith("_ms") and kx != "resolve_ms")
+        # FrameState is caller-owned. A later edit must not change the pipeline used to re-pick
+        # the submitted image against the original frame uniform.
+        self._pick_clipped = any_clip
         self.frame_ok = True
 
     # ------------------------------------------------------------------ readbacks (GL semantics)
     def _unproject(self, gx, gy, d):
         """World point at GL pixel (gx, gy) (y up) whose linear view depth is d."""
         V, Pm, aspect, ortho, halves, (w, h) = self.last_camera
+        cache = self._readback_frame()
+        if "inverse" not in cache:
+            cache["inverse"] = np.linalg.inv(V)
         ndc = np.array([gx / w * 2 - 1, gy / h * 2 - 1])
         if ortho:
             pv = np.array([ndc[0] * halves[0], ndc[1] * halves[1], -d, 1.0])
         else:
             pv = np.array([ndc[0] * halves[0] * d, ndc[1] * halves[1] * d, -d, 1.0])
-        return (np.linalg.inv(V) @ pv)[:3]
+        return (cache["inverse"] @ pv)[:3]
 
-    def _gather_buffers(self, n):
+    def _readback_frame(self):
+        # render() clears _ids_cache *before* every frame, even at the same size, camera and draw list.
+        # Only detached CPU data belongs here. Reusable GPU scratch in _gather never implies a cache hit.
+        if self._ids_cache is None:
+            self._ids_cache = {}
+        return self._ids_cache
+
+    def _readback_buffer(self, size):
+        """One synchronous staging buffer per renderer. Don't retain a large screenshot's allocation."""
+        size = int(size)
+        buf = self._gather.get("stage")
+        if buf is not None and buf.size >= size:
+            return buf
+        keep = size <= (8 << 20)
+        capacity = max(32768, 1 << (size - 1).bit_length()) if keep else size
+        new = self.device.create_buffer(size=capacity, usage=BU.COPY_DST | BU.MAP_READ, label="readback")
+        if keep:
+            self._gather["stage"] = new
+            if buf is not None:
+                buf.destroy()
+        return new
+
+    def _readback(self, enc, buf, size, unpack):
+        """Submit the copy with its producer and unpack while mapped. No mapped view may escape unpack()."""
+        try:
+            self.queue.submit([enc.finish()])
+            # The pinned wgpu-native backend's own queue.read_buffer uses READ_NOSYNC after an explicit
+            # submit. It omits a second, empty submit. map_sync still waits for *this* buffer's GPU copy.
+            mode = wgpu.MapMode.READ
+            if getattr(wgpu, "__version__", None) == "0.32.0" and type(buf).__module__ == "wgpu.backends.wgpu_native._api":
+                mode = "READ_NOSYNC"
+            buf.map_sync(mode, 0, size)
+            try:
+                return unpack(buf.read_mapped(0, size, copy=False))
+            finally:
+                buf.unmap()
+        except Exception:
+            # A failed map can leave a buffer pending. Never submit another copy into that buffer.
+            if self._gather.get("stage") is buf:
+                del self._gather["stage"]
+            raise
+        finally:
+            if self._gather.get("stage") is not buf:
+                buf.destroy()
+
+    def _gather_buffers(self, n, n_pts):
         g = self._gather
         d = self.device
         if "params" not in g:
             g["params"] = d.create_buffer(size=32, usage=BU.UNIFORM | BU.COPY_DST, label="gather_params")
-        if g.get("cap", 0) < n:
-            cap = max(64, 1 << (n - 1).bit_length())
-            for k in ("pts", "out"):
+        # The grid shader needs a valid binding but reads no point list, even for hundreds of thousands of cells.
+        for k, count, stride, usage in (("pts", max(1, n_pts), 8, BU.COPY_DST), ("out", n, 16, BU.COPY_SRC)):
+            if k not in g or g[k].size < count * stride:
+                cap = max(64, 1 << (count - 1).bit_length())
+                new = d.create_buffer(size=cap * stride, usage=BU.STORAGE | usage, label="gather_" + k)
+                g.pop("bg", None)
                 if k in g:
                     g[k].destroy()
-            g["pts"] = d.create_buffer(size=cap * 8, usage=BU.STORAGE | BU.COPY_DST, label="gather_pts")
-            g["out"] = d.create_buffer(size=cap * 16, usage=BU.STORAGE | BU.COPY_SRC, label="gather_out")
-            g["cap"] = cap
+                g[k] = new
+        if "bg" not in g:
             g["bg"] = d.create_bind_group(layout=self.bgl_gather, entries=[
                 {"binding": 60, "resource": {"buffer": g["params"], "offset": 0, "size": 32}},
                 {"binding": 61, "resource": {"buffer": g["pts"], "offset": 0, "size": g["pts"].size}},
@@ -1854,7 +2105,7 @@ class WgpuRenderer:
         return g
 
     def _gather_run(self, entry, n_out, params, pts=None):
-        g = self._gather_buffers(max(n_out, 1))
+        g = self._gather_buffers(max(n_out, 1), 0 if pts is None else len(pts))
         self.queue.write_buffer(g["params"], 0, np.array(params, dtype=np.uint32))
         if pts is not None and len(pts):
             self.queue.write_buffer(g["pts"], 0, np.ascontiguousarray(pts, dtype=np.int32))
@@ -1867,20 +2118,47 @@ class WgpuRenderer:
         cp.set_bind_group(3, g["bg"])
         return enc, cp, g
 
-    def _gather_finish(self, enc, cp, g, n_out):
+    def _gather_finish(self, enc, cp, g, n_out, unpack):
         cp.end()
-        self.queue.submit([enc.finish()])
-        raw = bytes(self.queue.read_buffer(g["out"], 0, n_out * 16))
-        return np.frombuffer(raw, dtype=np.float32).reshape(n_out, 4)
+        size = n_out * 16
+        buf = self._readback_buffer(size)
+        enc.copy_buffer_to_buffer(g["out"], 0, buf, 0, size)
+        return self._readback(enc, buf, size, unpack)
 
     def _points(self, pts):
         """(n, 4) float32 rows (item + 1, flags, depth, triangle id bits) at pixels (x, y from the top-left)."""
         pts = np.asarray(pts, dtype=np.int32).reshape(-1, 2)
         n = len(pts)
+        if not n:
+            return np.empty((0, 4), dtype=np.float32)
         w, h = self.size
         enc, cp, g = self._gather_run("cs_points", n, [w, h, 0, 0, 0, n, 0, 0], pts)
         cp.dispatch_workgroups((n + 63) // 64)
-        return self._gather_finish(enc, cp, g, n)
+        return self._gather_finish(enc, cp, g, n, lambda data: np.frombuffer(data, np.float32).reshape(n, 4).copy())
+
+    def _pick_pixel(self, x, gy):
+        """Exact resolved values, in GL row order. Adjacent pointer events can use the same small read."""
+        frame = self._readback_frame()
+        tile = frame.get("tile")
+        if tile is None or not (tile[0] <= x < tile[0] + 32 and tile[1] <= gy < tile[1] + 32):
+            w, h = self.size
+            x0, y0 = max(0, min(x - 16, w - 32)), max(0, min(gy - 16, h - 32))
+            extent = (min(w, 32), min(h, 32), 1)
+            # 32 texels fit exactly into 256 (id) and 512 (normal/depth) byte rows. The last row
+            # of a narrow target may have padding. Only in-bounds coordinates ever index the tile.
+            rows = extent[1]
+            size = 768 * rows
+            buf = self._readback_buffer(size)
+            enc = self.device.create_command_encoder()
+            for key, offset, bpr in (("id", 0, 256), ("nd", 256 * rows, 512)):
+                enc.copy_texture_to_buffer({"texture": self.t[key], "origin": (x0, y0, 0)},
+                                           {"buffer": buf, "offset": offset, "bytes_per_row": bpr}, extent)
+            data = self._readback(enc, buf, size, bytes)
+            ids = np.frombuffer(data, np.float32, count=64 * rows).reshape(rows, 32, 2)
+            depth = np.frombuffer(data, np.float32, offset=256 * rows).reshape(rows, 32, 4)[..., 3]
+            frame["tile"] = tile = (x0, y0, ids, depth)
+        x0, y0, ids, depth = tile
+        return ids[gy - y0, x - x0], float(depth[gy - y0, x - x0])
 
     def pick(self, x, y):
         """(item index or -1, world point or None, on a cut face) under render pixel (x, y from the top-left)."""
@@ -1889,21 +2167,60 @@ class WgpuRenderer:
         V, Pm, aspect, ortho, halves, (w, h) = self.last_camera
         if not (0 <= x < w and 0 <= y < h):
             return -1, None, False
-        r = self._points([(int(x), int(y))])[0]
-        d = float(r[2])
-        if not np.isfinite(d) or d <= 0.0:
-            return self._pick_centre(int(x), int(y))
         gy = h - 1 - int(y)
+        r, d = self._pick_pixel(int(x), gy)
+        if not math.isfinite(d) or d <= 0.0:
+            return self._pick_centre(int(x), int(y))
         return int(round(float(r[0]))) - 1, self._unproject(x + 0.5, gy + 0.5, d), (int(round(float(r[1]))) & 2) != 0
+
+    def _draw_pick_slots(self, rp):
+        """The exact unculled 1x draw. Keep its commands with their draw list, separate from the MSAA bundle."""
+        pipe = self._vis_pipe(1, getattr(self, "_pick_clipped", False))
+        draws = self._frame_draws(self.last_draws)
+        if draws is None or not self.render_bundles or len(self.last_draws) < 16:
+            rp.set_pipeline(pipe)
+            rp.set_bind_group(0, self._bg0_vis)
+            self._draw_slots(rp, self.last_draws)
+            return
+        # FrameDraws is replaced when the entries change and dropped on model release. A resized
+        # table can still change its bindings. The live camera, table and animation uploads are read on replay.
+        key = (self.last_draws, pipe, self._bg0_vis, self.geom, self._vis_page_bg)
+        kept = getattr(draws, "_pick_bundle", None)
+        if kept is None or not all(a is b for a, b in zip(kept[0], key)):
+            be = self.device.create_render_bundle_encoder(color_formats=[self.id_format],
+                                                         depth_stencil_format="depth32float", sample_count=1,
+                                                         label="pick centre")
+            be.set_pipeline(pipe)
+            be.set_bind_group(0, self._bg0_vis)
+            self._draw_slots(be, self.last_draws)
+            draws._pick_bundle = kept = (key, be.finish(label="pick centre"))
+        rp.execute_bundles([kept[1]])
 
     def _pick_centre(self, x, y):
         """GL's pre-pass is ONE sample at the pixel centre, so a feature thinner than the MSAA samples can still be hit
         there. Called only when the resolved buffers hold the background at (x, y): the visibility pass is drawn again
-        single-sampled with a the target a 1x1 texture and the viewport translated to the pixel. Returns (item or -1, world point or None, False)."""
+        single-sampled with a 1x1 target and the viewport translated to the pixel. Returns (item or -1, world point or None, False)."""
         if not self.last_draws or self.id_format != "r32uint":
             return -1, None, False
         w, h = self.size
         gy = h - 1 - y
+        frame = self._readback_frame()
+        centre = frame.get("centre")
+        if centre is None or centre[:2] != (x, y):
+            vid, z = self._read_pick_centre(x, gy)
+            frame["centre"] = (x, y, vid, z)
+        else:
+            vid, z = centre[2:]
+        slot = vid >> self.last_prim_bits
+        if slot == 0 or slot >= len(self.last_table):
+            return -1, None, False
+        item = int(self.last_table.view(np.uint32)[slot, 33])
+        ndc = np.array([(x + 0.5) / w * 2 - 1, (gy + 0.5) / h * 2 - 1, z, 1.0])
+        q = np.linalg.inv(GL_TO_WGPU_Z @ self.last_vp) @ ndc
+        return item, (q[:3] / q[3]), False
+
+    def _read_pick_centre(self, x, gy):
+        w, h = self.size
         pt = getattr(self, "_pick_t", None)
         if pt is None:
             RA = TU.RENDER_ATTACHMENT
@@ -1911,40 +2228,24 @@ class WgpuRenderer:
                                                    label="pick_id"),
                   "depth": self.device.create_texture(size=(1, 1, 1), format="depth32float", usage=RA | TU.COPY_SRC,
                                                       label="pick_depth")}
+            pt["id_view"] = pt["id"].create_view()
+            pt["depth_view"] = pt["depth"].create_view()
             self._pick_t = pt
         enc = self.device.create_command_encoder()
         rp = enc.begin_render_pass(
-            color_attachments=[{"view": pt["id"].create_view(), "load_op": "clear", "store_op": "store",
+            color_attachments=[{"view": pt["id_view"], "load_op": "clear", "store_op": "store",
                                 "clear_value": (0, 0, 0, 0)}],
-            depth_stencil_attachment={"view": pt["depth"].create_view(), "depth_load_op": "clear",
+            depth_stencil_attachment={"view": pt["depth_view"], "depth_load_op": "clear",
                                       "depth_store_op": "store", "depth_clear_value": 1.0})
-        rp.set_pipeline(self._vis_pipe(1, any(self._fs.clip_on)))
-        rp.set_bind_group(0, self._bg0_vis)
         rp.set_viewport(-x, -gy, w, h, 0.0, 1.0)      # the full-size picture translated so pixel (x, gy) is the 1x1 target
-        self._draw_slots(rp, self.last_draws)          # unculled: the plain draw of the (cluster ordered) geometry, ids = slot only
+        self._draw_pick_slots(rp)
         rp.end()
-        bi = self.device.create_buffer(size=256, usage=BU.COPY_DST | BU.MAP_READ)
-        bd = self.device.create_buffer(size=256, usage=BU.COPY_DST | BU.MAP_READ)
-        enc.copy_texture_to_buffer({"texture": pt["id"], "mip_level": 0, "origin": (0, 0, 0)},
-                                   {"buffer": bi, "offset": 0, "bytes_per_row": 256, "rows_per_image": 1}, (1, 1, 1))
-        enc.copy_texture_to_buffer({"texture": pt["depth"], "mip_level": 0, "origin": (0, 0, 0)},
-                                   {"buffer": bd, "offset": 0, "bytes_per_row": 256, "rows_per_image": 1}, (1, 1, 1))
-        self.queue.submit([enc.finish()])
-        out = []
-        for b, dt in ((bi, np.uint32), (bd, np.float32)):
-            b.map_sync(wgpu.MapMode.READ)
-            out.append(np.frombuffer(bytes(b.read_mapped())[:4], dtype=dt)[0])
-            b.unmap()
-            b.destroy()
-        vid, z = int(out[0]), float(out[1])
-        slot = vid >> self.last_prim_bits
-        if slot == 0 or slot >= len(self.last_table):
-            return -1, None, False
-        item = int(self.last_table.view(np.uint32)[slot, 33])
-        V, Pm, aspect, ortho, halves, _ = self.last_camera
-        ndc = np.array([(x + 0.5) / w * 2 - 1, (gy + 0.5) / h * 2 - 1, z, 1.0])
-        q = np.linalg.inv(GL_TO_WGPU_Z @ self.last_vp) @ ndc
-        return item, (q[:3] / q[3]), False
+        buf = self._readback_buffer(512)
+        for key, offset in (("id", 0), ("depth", 256)):
+            enc.copy_texture_to_buffer({"texture": pt[key]},
+                                       {"buffer": buf, "offset": offset, "bytes_per_row": 256}, (1, 1, 1))
+        return self._readback(enc, buf, 512, lambda data: (
+            int(np.frombuffer(data, np.uint32, count=1)[0]), float(np.frombuffer(data, np.float32, count=1, offset=256)[0])))
 
     def read_label_samples(self, step):
         """(ids, flags, depth, centre ids) on a grid of cells `step` pixels wide, top row first, or None."""
@@ -1955,46 +2256,62 @@ class WgpuRenderer:
         gw, gh = -(-w // step), -(-h // step)
         enc, cp, g = self._gather_run("cs_labels", gw * gh, [w, h, gw, gh, step, 0, 0, 0])
         cp.dispatch_workgroups((gw + 7) // 8, (gh + 7) // 8)
-        v = self._gather_finish(enc, cp, g, gw * gh).reshape(gh, gw, 4)
-        return (np.rint(v[..., 0]).astype(np.int32) - 1, np.rint(v[..., 1]).astype(np.int32), v[..., 2].copy(),
-                np.rint(v[..., 3]).astype(np.int32) - 1)
 
-    def _read_texture(self, tex, bytes_per_px, dtype, comps):
-        w, h = self.size
+        def unpack(data):
+            v = np.frombuffer(data, np.float32).reshape(gh, gw, 4)
+            return (self._int_plane(v[..., 0], True), self._int_plane(v[..., 1]), v[..., 2].copy(),
+                    self._int_plane(v[..., 3], True))
+
+        return self._gather_finish(enc, cp, g, gw * gh, unpack)
+
+    @staticmethod
+    def _int_plane(values, item=False):
+        # Same round-to-nearest as rint(...).astype(int32), directly into the caller's contiguous array.
+        plane = np.empty(values.shape, dtype=np.int32)
+        np.rint(values, out=plane, casting="unsafe")
+        if item:
+            plane -= 1
+        return plane
+
+    def _read_texture(self, tex, bytes_per_px, dtype, comps, *, unpack=None, size=None, top_first=False):
+        w, h = self.size if size is None else size
         bpr = _align(w * bytes_per_px)
-        buf = self.device.create_buffer(size=bpr * h, usage=BU.COPY_DST | BU.MAP_READ)
+        buf = self._readback_buffer(bpr * h)
         enc = self.device.create_command_encoder()
         enc.copy_texture_to_buffer({"texture": tex, "mip_level": 0, "origin": (0, 0, 0)},
                                    {"buffer": buf, "offset": 0, "bytes_per_row": bpr, "rows_per_image": h}, (w, h, 1))
-        self.queue.submit([enc.finish()])
-        buf.map_sync(wgpu.MapMode.READ)
-        raw = np.frombuffer(bytes(buf.read_mapped()), dtype=np.uint8)
-        buf.unmap()
-        buf.destroy()
-        # the single-sample textures keep GL's row order (row 0 = bottom); the arrays handed out start at the top
-        return np.ascontiguousarray(raw.reshape(h, bpr)[::-1, :w * bytes_per_px]).view(dtype).reshape(h, w, comps)
+
+        def rows(data):
+            # The final target is already top-first. The intermediate textures use GL row order.
+            # Decode only the requested channels and skip padding, directly from the mapped rows.
+            a = np.ndarray((h, w, comps), dtype, buffer=data, strides=(bpr, bytes_per_px, np.dtype(dtype).itemsize))
+            if not top_first:
+                a = a[::-1]
+            return a.copy() if unpack is None else unpack(a)
+
+        return self._readback(enc, buf, bpr * h, rows)
 
     def read_ids(self):
         """(h, w) item index (-1 background) and (h, w) flags of the last frame, top row first."""
         if not self.frame_ok or not self.t:
             return None, None
-        if self._ids_cache is not None:
-            return self._ids_cache
-        a = self._read_texture(self.t["id"], 8, np.float32, 2)
-        self._ids_cache = (np.rint(a[..., 0]).astype(np.int32) - 1, np.rint(a[..., 1]).astype(np.int32))
-        return self._ids_cache
+        frame = self._readback_frame()
+        if "ids" not in frame:
+            frame["ids"] = self._read_texture(self.t["id"], 8, np.float32, 2, unpack=lambda a: (
+                self._int_plane(a[..., 0], True), self._int_plane(a[..., 1])))
+        return frame["ids"]
 
     def read_depth(self):
         """(h, w) linear view depth of the last frame (0 background), top row first."""
         if not self.frame_ok or not self.t:
             return None
-        return self._read_texture(self.t["nd"], 16, np.float32, 4)[..., 3].copy()
+        return self._read_texture(self.t["nd"], 16, np.float32, 4, unpack=lambda a: a[..., 3].copy())
 
     def read_normals(self):
         """(h, w, 3) view-space unit normals of the last frame (0 background), top row first."""
         if not self.frame_ok or not self.t:
             return None
-        return self._read_texture(self.t["nd"], 16, np.float32, 4)[..., :3].copy()
+        return self._read_texture(self.t["nd"], 16, np.float32, 4, unpack=lambda a: a[..., :3].copy())
 
     def read_triangles(self):
         """(h, w) uint32 packed triangle id ((slot << prim_bits) | primitive), 0 background (extra, for checks). The resolve has
@@ -2002,7 +2319,7 @@ class WgpuRenderer:
         triangle number: use triangle_info / read_model_triangles for the model's own triangle numbers."""
         if not self.frame_ok or not self.t:
             return None
-        return self._read_texture(self.t["tri"], 4, np.uint32, 1)[..., 0].copy()
+        return self._read_texture(self.t["tri"], 4, np.uint32, 1, unpack=lambda a: a[..., 0].copy())
 
     def triangle_info(self, ids):
         """(part index, LOD level, ORIGINAL triangle) int64 arrays of packed triangle ids of the last frame (-1 where the id is
@@ -2013,7 +2330,7 @@ class WgpuRenderer:
         part = np.full(ids.shape, -1, dtype=np.int64)
         level = np.full(ids.shape, -1, dtype=np.int64)
         tri = np.full(ids.shape, -1, dtype=np.int64)
-        if self.last_table is None or self.geom is None:
+        if self.last_table is None or self.geom is None or not self.frame_ok:
             return part, level, tri
         culled = (ids & np.uint32(0x80000000)) != 0
         if culled.any() and self.culler is not None:
@@ -2021,21 +2338,19 @@ class WgpuRenderer:
             cd = self.culler.cd
             part[culled], tri[culled] = cp[culled], ct[culled]
             level[culled] = [int(np.nonzero(cd.level_range[p] == r)[0][0]) if r >= 0 else -1 for p, r in zip(cp[culled], rr[culled])]
-        plain = ~culled
-        slot = (ids >> np.uint32(self.last_prim_bits)).astype(np.int64)
-        ok = plain & (slot > 0) & (slot < len(self.last_table))
+        slot = ids >> np.uint32(self.last_prim_bits)
+        ok = ~culled & (slot > 0) & (slot < len(self.last_table))
         if ok.any():
             tu = self.last_table.view(np.uint32)
-            rec = tu[slot[ok]]
-            pi, k = rec[:, 32].astype(np.int64), rec[:, 35].astype(np.int64)
-            stored = (rec[:, 28].astype(np.int64) - np.array([self._range_first(a, b) for a, b in zip(pi, k)], dtype=np.int64)) // 3                 + (ids[ok].astype(np.int64) & ((1 << self.last_prim_bits) - 1))
+            # Read just three columns per pixel. PartStatics.first already contains the level-zero
+            # fallback for short LOD lists. Split slots start partway through that same index range.
+            rows = slot[ok]
+            pi, k = tu[rows, 32], tu[rows, 35]
+            first = self._ps.first[pi, np.where(k < self._ps.levels, k, 0)]
+            stored = (tu[rows, 28] - first) // 3 + (ids[ok] & np.uint32((1 << self.last_prim_bits) - 1))
             part[ok], level[ok] = pi, k
             tri[ok] = self.geom.order.original(pi, k, stored) if self.geom.order is not None else stored
         return part, level, tri
-
-    def _range_first(self, part, level):
-        rng = self.geom.ranges[int(part)]
-        return rng[int(level)][0] if level < len(rng) else rng[0][0]
 
     def read_model_triangles(self):
         """((h, w) part index, (h, w) original triangle number) of the last frame, -1 on the background; top row first."""
@@ -2054,7 +2369,7 @@ class WgpuRenderer:
         out = [None] * len(points)
         if ok:
             r = self._points([(int(points[i][0]), int(points[i][1])) for i in ok])
-            part, _level, tri = self.triangle_info(np.ascontiguousarray(r[:, 3]).view(np.uint32))
+            part, _level, tri = self.triangle_info(r.view(np.uint32)[:, 3])
             for j, i in enumerate(ok):
                 if part[j] >= 0:
                     out[i] = (int(part[j]), int(tri[j]))
@@ -2066,12 +2381,30 @@ class WgpuRenderer:
             return [-1] * len(points)
         w, h = self.size
         out = [-1] * len(points)
-        if self._ids_cache is not None:
+        frame = self._readback_frame()
+        cached = frame.get("ids")
+        if cached is not None:
             for i, (x, y) in enumerate(points):
                 if 0 <= x < w and 0 <= y < h:
-                    out[i] = int(self._ids_cache[0][int(y), int(x)])
+                    out[i] = int(cached[0][int(y), int(x)])
             return out
-        ok = [i for i, (x, y) in enumerate(points) if 0 <= x < w and 0 <= y < h]
+        if len(points) == 1:
+            x, y = points[0]
+            if 0 <= x < w and 0 <= y < h:
+                # As in cs_points, sample the resolved ID only. The centre fallback belongs to pick().
+                pair, _ = self._pick_pixel(int(x), h - 1 - int(y))
+                out[0] = int(round(float(pair[0]))) - 1
+            return out
+        tile = frame.get("tile")
+        ok = []
+        for i, (x, y) in enumerate(points):
+            if 0 <= x < w and 0 <= y < h:
+                if tile is not None:
+                    dx, dy = int(x) - tile[0], h - 1 - int(y) - tile[1]
+                    if 0 <= dx < 32 and 0 <= dy < 32:
+                        out[i] = int(round(float(tile[2][dy, dx, 0]))) - 1
+                        continue
+                ok.append(i)
         if ok:
             r = self._points([(int(points[i][0]), int(points[i][1])) for i in ok])
             for i, row in zip(ok, r):
@@ -2087,15 +2420,4 @@ class WgpuRenderer:
 
     def read_final(self, target, size):
         """(h, w, 3) uint8 copy of a rendered rgba8unorm target, top row first."""
-        w, h = size
-        bpr = _align(w * 4)
-        buf = self.device.create_buffer(size=bpr * h, usage=BU.COPY_DST | BU.MAP_READ)
-        enc = self.device.create_command_encoder()
-        enc.copy_texture_to_buffer({"texture": target, "mip_level": 0, "origin": (0, 0, 0)},
-                                   {"buffer": buf, "offset": 0, "bytes_per_row": bpr, "rows_per_image": h}, (w, h, 1))
-        self.queue.submit([enc.finish()])
-        buf.map_sync(wgpu.MapMode.READ)
-        raw = np.frombuffer(bytes(buf.read_mapped()), dtype=np.uint8)
-        buf.unmap()
-        buf.destroy()
-        return np.ascontiguousarray(raw.reshape(h, bpr)[:, :w * 4].reshape(h, w, 4)[..., :3])
+        return self._read_texture(target, 4, np.uint8, 4, size=size, top_first=True, unpack=lambda a: a[..., :3].copy())

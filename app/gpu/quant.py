@@ -27,12 +27,14 @@ import os
 
 import numpy as np
 
+from app.load_control import checkpoint
+
 BLOCK = 64
 TABLE_WORDS = 6
 FLOAT_FLAG = 0x80000000
 MAX_BITS = 24
 K_MIN = -100                      # the smallest step exponent (keeps steps and products clear of denormals)
-_CHUNK = 1 << 15                  # blocks per vectorised step
+_CHUNK = 1 << 10                  # 64K vertices; bound the scratch arrays per planning/encoding step
 
 QERR_DEFAULT = 1.0 / 256.0        # pixels at the closest zoom (1/16 px was tried: ref images differ by mean 0.04/255, see s2.HANDOFF.md)
 
@@ -100,27 +102,35 @@ def _exp_floor_log2(x):
 def _data_grid(p32):
     """(nb, 3) int64: per block and axis the exponent k such that every nonzero value of the block is a multiple of 2^k (the
     finest bit that is set in any mantissa); 1000 where the axis is all zero."""
-    u = np.ascontiguousarray(p32).view(np.uint32).astype(np.int64)
-    ex = (u >> 23) & 255
+    u = np.ascontiguousarray(p32).view(np.uint32)
+    ex = ((u >> 23) & 255).astype(np.int32)
     m = (u & 0x7FFFFF) | (1 << 23)
     low = m & (-m)
-    tz = np.log2(low.astype(np.float64)).astype(np.int64)
+    # low is an exact power of two in [1, 2**23]. Its binary exponent is the trailing-zero count.
+    tz = np.frexp(low.astype(np.float32))[1] - 1
     t = ex - 127 - 23 + tz
     t = np.where(ex == 0, -149, t)
     t = np.where((u & 0x7FFFFFFF) == 0, 1000, t)
-    return t.min(axis=1)
+    return t.min(axis=1).astype(np.int64)
 
 
 def _eval_grid(p, mn32, k):
     """Quantise blocks p (nb, 64, 3) float64 onto the grid mn + q * 2^k (mn: float32 block minimum): bits per axis, and the
     exact error of the float32 decode  mn + float(q) * 2^k  (q * 2^k is exact, the sum is one IEEE rounding)."""
     s = np.exp2(k.astype(np.float64))
-    q = np.maximum(np.rint((p - mn32[:, None, :].astype(np.float64)) / s[:, None, :]), 0.0)
+    q = p - mn32[:, None, :]
+    q /= s[:, None, :]
+    np.rint(q, out=q)
+    np.maximum(q, 0.0, out=q)
     rng = q.max(1)
     bits = np.where(rng > 0, np.floor(np.log2(np.maximum(rng, 1.0))) + 1, 0).astype(np.int64)
     with np.errstate(over="ignore", invalid="ignore"):
-        dec = mn32[:, None, :] + q.astype(np.float32) * s.astype(np.float32)[:, None, :]
-        err = np.abs(dec.astype(np.float64) - p).max(axis=(1, 2))
+        dec = q.astype(np.float32)
+        dec *= s.astype(np.float32)[:, None, :]
+        dec += mn32[:, None, :]
+        np.subtract(dec, p, out=q)
+        np.abs(q, out=q)
+        err = q.max(axis=(1, 2))
     return bits, np.where(np.isnan(err), np.inf, err)
 
 
@@ -130,8 +140,9 @@ def _quantise_chunk(pos, budget):
     The grid of an axis is anchored at the block's float32 minimum. First try the coarsest step the budget allows (2^kb with
     kb = floor(log2(2 * budget)), not finer than the data's own grid); if the float32 decode then misses the budget (the sum
     rounds), use the data's own grid: every value is then hit exactly (error 0)."""
-    finite = np.isfinite(pos).all(axis=(1, 2))
-    p32 = np.where(np.isfinite(pos), pos, np.float32(0)).astype(np.float32)
+    mask = np.isfinite(pos)
+    finite = mask.all(axis=(1, 2))
+    p32 = pos if finite.all() else np.where(mask, pos, np.float32(0))
     p = p32.astype(np.float64)
     mn32 = p32.min(1)
     kb = _exp_floor_log2(2.0 * budget) if budget > 0 else K_MIN
@@ -146,7 +157,6 @@ def _quantise_chunk(pos, budget):
     if len(redo):
         b2, e2 = _eval_grid(p[redo], mn32[redo], k_data[redo])
         ok2 = (b2.max(1) <= MAX_BITS) & (e2 <= budget)
-        bits = bits.copy(); err = err.copy(); k = k.copy()
         bits[redo[ok2]] = b2[ok2]; err[redo[ok2]] = e2[ok2]; k[redo[ok2]] = k_data[redo[ok2]]
         ok[redo[ok2]] = True
     return bits, k, mn32, ok, err
@@ -173,6 +183,7 @@ def plan_part(pos, budget):
     err_max = 0.0
     n_float = 0
     for a in range(0, nb, _CHUNK):
+        checkpoint()
         b = min(a + _CHUNK, nb)
         bits, k, mn, ok, err = _quantise_chunk(blocks[a:b], budget)
         t = table[a:b]
@@ -189,11 +200,12 @@ def plan_part(pos, budget):
             n_float += int(fl.sum())
         if ok.any():
             err_max = max(err_max, float(err[ok].max()))
-    off = np.concatenate([[0], np.cumsum(nwords)[:-1]]).astype(np.int64)
-    if off.size and int(off[-1] + nwords[-1]) >= (1 << 32):
+    ends = np.cumsum(nwords)
+    total = int(ends[-1]) if nb else 0
+    if total >= (1 << 32):
         raise ValueError("a part's quantised positions exceed 2^32 words")
-    table[:, 0] = off.astype(np.uint32)
-    return table, int(nwords.sum()), err_max, {"blocks": nb, "float_blocks": n_float}
+    table[1:, 0] = ends[:-1]
+    return table, total, err_max, {"blocks": nb, "float_blocks": n_float}
 
 
 def encode_part(pos, table):
@@ -209,11 +221,16 @@ def encode_part(pos, table):
     out = np.zeros(total, dtype=np.uint32)
     off = table[:, 0].astype(np.int64)
     for a in range(0, nb, _CHUNK):
+        checkpoint()
         b = min(a + _CHUNK, nb)
         f = isf[a:b]
+        if f.all():
+            start = int(off[a])
+            out[start:start + (b - a) * 192] = blocks[a:b].reshape(-1).view(np.uint32)
+            continue
         if f.any():
             idx = np.nonzero(f)[0] + a
-            for j, bi in enumerate(idx):          # (float blocks are rare)
+            for bi in idx:
                 o = int(off[bi])
                 out[o:o + 192] = blocks[bi].reshape(-1).view(np.uint32)
         qb = np.nonzero(~f)[0]
@@ -224,32 +241,36 @@ def encode_part(pos, table):
         ex = table[gi, 5].astype(np.int64)
         k = np.stack([ex & 255, (ex >> 8) & 255, (ex >> 16) & 255], axis=1) - 127
         s = np.exp2(k.astype(np.float64))
-        p = blocks[gi].astype(np.float64)
+        p = (blocks[gi] if f.any() else blocks[a:b]).astype(np.float64)
         bq = bits[gi]
         rng = (1 << bq) - 1
-        q = np.clip(np.rint((p - mn[:, None, :]) / s[:, None, :]), 0, rng[:, None, :]).astype(np.uint64)
+        p -= mn[:, None, :]
+        p /= s[:, None, :]
+        np.rint(p, out=p)
+        np.clip(p, 0, rng[:, None, :], out=p)
+        q = p.astype(np.uint64)
         Sq = S[gi]
         cum = np.concatenate([np.zeros((len(gi), 1), np.int64), np.cumsum(bq, axis=1)[:, :2]], axis=1)
         j = np.arange(BLOCK, dtype=np.int64)
         bitpos = j[None, :, None] * Sq[:, None, None] + cum[:, None, :]
         w = off[gi][:, None, None] + (bitpos >> 5)
         sh = (bitpos & 31).astype(np.uint64)
-        val = q << sh
-        lo = (val & np.uint64(0xFFFFFFFF)).astype(np.float64).ravel()
-        hi = (val >> np.uint64(32)).astype(np.float64).ravel()
-        wf = w.ravel()
+        q <<= sh
+        del p, sh, bitpos
+        # Each 64-vertex block ends on a word boundary. Quantised fields never overlap,
+        # so their low/high word sums are exact in float64. Float blocks between them
+        # contribute zero and retain the raw bits already copied above.
         base = int(off[gi[0]])
-        top = int(off[gi[-1]] + 2 * Sq[-1]) + 1
-        acc = np.bincount(wf - base, weights=lo, minlength=top - base)
-        acc[1:] += np.bincount(wf - base, weights=hi, minlength=top - base)[:-1] if top - base > 1 else 0
-        seg = acc[:top - base].astype(np.uint64).astype(np.uint32)
-        # blocks of this chunk are not contiguous when float blocks sit between them: add (words are disjoint, so OR == add)
-        wmin = int(w.min())
-        L = int(w.max()) - wmin + 2
-        wf = w.ravel() - wmin
-        acc = np.bincount(wf, weights=lo, minlength=L) + np.bincount(wf + 1, weights=hi, minlength=L + 1)[:L]
-        end = min(wmin + L, total)
-        out[wmin:end] += acc[:end - wmin].astype(np.uint64).astype(np.uint32)       # (the words of different blocks are disjoint)
+        end = int(off[gi[-1]] + 2 * Sq[-1])
+        if end == base:
+            continue
+        w -= base
+        # A trailing zero-bit axis can refer to the word just past the end.
+        size = end - base + 1
+        acc = np.bincount(w.ravel(), weights=(q & np.uint64(0xFFFFFFFF)).ravel(), minlength=size)
+        q >>= np.uint64(32)
+        acc[1:] += np.bincount(w.ravel(), weights=q.ravel(), minlength=size)[:-1]
+        out[base:end] |= acc[:-1].astype(np.uint32)
     return out
 
 
@@ -264,6 +285,7 @@ def decode_part(table, data, n):
         o = int(table[bi, 0])
         out[bi] = data[o:o + 192].view(np.float32).reshape(BLOCK, 3)
     qi = np.nonzero(~isf)[0]
+    pad = np.concatenate([data, np.zeros(2, np.uint32)]) if len(qi) else None
     for a in range(0, len(qi), _CHUNK):
         gi = qi[a:a + _CHUNK]
         bits = np.stack([w1[gi] & 31, (w1[gi] >> 5) & 31, (w1[gi] >> 10) & 31], axis=1).astype(np.int64)
@@ -274,7 +296,6 @@ def decode_part(table, data, n):
         w = table[gi, 0].astype(np.int64)[:, None, None] + (bitpos >> 5)
         sh = (bitpos & 31).astype(np.uint64)
         nbits = np.broadcast_to(bits[:, None, :], bitpos.shape).astype(np.uint64)
-        pad = np.concatenate([data, np.zeros(2, np.uint32)])
         v = pad[w].astype(np.uint64) | (pad[w + 1].astype(np.uint64) << np.uint64(32))
         q = (v >> sh) & ((np.uint64(1) << nbits) - np.uint64(1))
         ex = table[gi, 5].astype(np.int64)

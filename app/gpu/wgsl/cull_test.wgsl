@@ -168,8 +168,9 @@ fn frustum_pass(mvp: mat4x4<f32>, b: Box) -> bool {
     var allm = 63u;
     for (var k = 0u; k < 8u; k = k + 1u) {
         allm = allm & outside_mask(corner(mvp, b, k));
+        if (allm == 0u) { return true; }  // no later intersection can restore a cleared plane
     }
-    return allm == 0u;
+    return false;
 }
 
 // true when the nearest point of the box is behind the farthest depth stored over every pixel the box can touch
@@ -194,39 +195,31 @@ fn occluded(mvp: mat4x4<f32>, b: Box) -> bool {
     let x1 = clamp((hi.x * 0.5 + 0.5) * W + pad, 0.0, W - 0.01);
     let y0 = clamp((0.5 - hi.y * 0.5) * H - pad, 0.0, H - 0.01);
     let y1 = clamp((0.5 - lo.y * 0.5) * H + pad, 0.0, H - 0.01);
+    // All endpoints are clamped nonnegative. Truncating after division by 2^(l+1)
+    // is exactly the same as shifting the level-0 coordinates right by l.
+    let first = vec2<u32>(vec2<f32>(x0, y0) * 0.5);
+    let last = vec2<u32>(vec2<f32>(x1, y1) * 0.5);
     var lvl = 0u;
-    var size = 2.0;
-    var ix0 = u32(x0 / size);
-    var ix1 = u32(x1 / size);
-    var iy0 = u32(y0 / size);
-    var iy1 = u32(y1 / size);
+    var start = first;
+    var finish = last;
     loop {
-        if ((ix1 - ix0 <= 1u && iy1 - iy0 <= 1u) || lvl + 1u >= cfg.hz.x) {
+        if (all(finish - start <= vec2<u32>(1u)) || lvl + 1u >= cfg.hz.x) {
             break;
         }
-        lvl = lvl + 1u;
-        size = size * 2.0;
-        ix0 = u32(x0 / size);
-        ix1 = u32(x1 / size);
-        iy0 = u32(y0 / size);
-        iy1 = u32(y1 / size);
+        lvl += 1u;
+        start = start >> vec2<u32>(1u);
+        finish = finish >> vec2<u32>(1u);
     }
     if (lvl > 0u) {                    // one level finer: at most 4 x 4 texels, tighter footprint
-        lvl = lvl - 1u;
-        size = size * 0.5;
-        ix0 = u32(x0 / size);
-        ix1 = u32(x1 / size);
-        iy0 = u32(y0 / size);
-        iy1 = u32(y1 / size);
+        lvl -= 1u;
+        start = first >> vec2<u32>(lvl);
+        finish = last >> vec2<u32>(lvl);
     }
-    let dim = textureDimensions(hzb, i32(lvl));
-    ix1 = min(ix1, dim.x - 1u);
-    iy1 = min(iy1, dim.y - 1u);
-    ix0 = min(ix0, ix1);
-    iy0 = min(iy0, iy1);
+    finish = min(finish, textureDimensions(hzb, i32(lvl)) - vec2<u32>(1u));
+    start = min(start, finish);
     var fmax = 0.0;
-    for (var yy = iy0; yy <= iy1; yy = yy + 1u) {
-        for (var xx = ix0; xx <= ix1; xx = xx + 1u) {
+    for (var yy = start.y; yy <= finish.y; yy = yy + 1u) {
+        for (var xx = start.x; xx <= finish.x; xx = xx + 1u) {
             fmax = max(fmax, textureLoad(hzb, vec2<u32>(xx, yy), i32(lvl)).r);
         }
     }
@@ -238,101 +231,108 @@ fn cluster_ntri(rr0: vec4<u32>, rr1: vec4<u32>, c: u32) -> u32 {
     return min(64u, rr0.w - 64u * j);
 }
 
-var<workgroup> wg_s: array<u32, 64>;              // scan of the workgroup's survivors: count of class 0 in the low 16 bits, of class 1 in the high 16
-var<workgroup> sc_s: array<u32, 256>;             // cull_scan
+// Alternate the source and destination halves so each scan step needs just one barrier.
+var<workgroup> wg_s: array<u32, 128>;   // packed counts: class 0 in the low 16 bits, class 1 in the high 16
+var<workgroup> sc_s: array<u32, 512>;   // cull_scan
+
+// Returns the state bits for c. Bit 0 requests a draw and is replaced by the rank below.
+fn first_phase(c: u32) -> u32 {
+    let r = cl_range_at(c);
+    if (range_active_at(r) == 0u) { return 0u; }
+    let stat = cfg.hz.y != 0u;
+    if (stat) { atomicAdd(&cra[lay.c.y + ST_ACTIVE], 1u); }
+    let accept_all = cfg.eps.z > 0.5;
+    var cls = 0u;
+    if (!accept_all || cfg.cl.x != 0u) {
+        let part = rng_at(2u * r).x;
+        let bx = cluster_box(c, part);
+        let m = part_matrix(part);
+        if (!accept_all && !frustum_pass(frame.vp * m, bx)) { return 0u; }
+        if (cfg.cl.x != 0u) {
+            cls = cluster_clip_class(m, bx, part);
+        }
+    }
+    // Accept-all is complete after this phase. For real culling pass the exact decision
+    // and old visibility to phase 2, including for removed clusters (clip can change).
+    var flags = CL_VISIBLE;
+    if (!accept_all) {
+        flags = CL_CANDIDATE | (crw[lay.d.y + c] & CL_VISIBLE);
+    }
+    let keep = (flags & CL_VISIBLE) != 0u && cls != 2u;
+    if (stat) {
+        let nt = cluster_ntri(rng_at(2u * r), rng_at(2u * r + 1u), c);
+        if (!accept_all) {
+            atomicAdd(&cra[lay.c.y + ST_FRUSTUM], 1u);
+            atomicAdd(&cra[lay.c.y + ST_FRUSTUM_TRIS], nt);
+        }
+        if (keep) {
+            atomicAdd(&cra[lay.c.y + ST_P1], 1u);
+            atomicAdd(&cra[lay.c.y + ST_P1_TRIS], nt);
+        }
+    }
+    return flags | (cls << 8u) | select(0u, 1u, keep);
+}
+
+fn second_phase(c: u32) -> u32 {
+    let prev = crw[lay.d.y + c];
+    if ((prev & CL_CANDIDATE) == 0u) { return 0u; }
+    let was = (prev & CL_VISIBLE) != 0u;
+    let cls = (prev >> 8u) & 3u;
+    let stat = cfg.hz.y != 0u;
+    if (!was && stat) { atomicAdd(&cra[lay.c.y + ST_P2_TESTED], 1u); }
+    let r = cl_range_at(c);
+    let rr0 = rng_at(2u * r);
+    let part = rr0.x;
+    // Even clusters drawn in phase 1 must see this frame's real depth for the next frame.
+    if (occluded(frame.vp * part_matrix(part), cluster_box(c, part))) { return 0u; }
+    let keep = !was && cls != 2u;
+    if (keep && stat) {
+        atomicAdd(&cra[lay.c.y + ST_P2], 1u);
+        atomicAdd(&cra[lay.c.y + ST_P2_TRIS], cluster_ntri(rr0, rng_at(2u * r + 1u), c));
+    }
+    return CL_VISIBLE | (cls << 8u) | select(0u, 1u, keep);
+}
 
 fn run_phase(wid: vec3<u32>, li: u32, phase2: bool) {
     let g = sel.x;
     let row = ptab_at(g);
     let c = row.x + (wid.y * 32768u + wid.x) * 64u + li;
-    var keep = false;
-    var ntri = 0u;
-    var cls = 0u;                   // 0: wholly kept side (or no cut), 1: straddles, 2: wholly removed
-    let stat = cfg.hz.y != 0u;
+    var flags = 0u;
     if (c < row.y) {
-        let r = cl_range_at(c);
-        if (range_active_at(r) != 0u) {
-            let rr0 = rng_at(2u * r);
-            let rr1 = rng_at(2u * r + 1u);
-            let part = rr0.x;
-            let bx = cluster_box(c, part);
-            let mvp = frame.vp * part_matrix(part);
-            let nt = cluster_ntri(rr0, rr1, c);
-            if (cfg.cl.x != 0u) {
-                cls = cluster_clip_class(part_matrix(part), bx, part);
-            }
-            if (!phase2 && stat) {
-                atomicAdd(&cra[lay.c.y + ST_ACTIVE], 1u);
-            }
-            if (cfg.eps.z > 0.5) {
-                // accept all: phase 1 draws the whole range, phase 2 nothing; the flags make the next phase-1 frame draw them too.
-                // A cluster wholly on the removed side of the cut planes is still not drawn.
-                keep = !phase2 && cls != 2u;
-                if (!phase2) {
-                    crw[lay.e.y + c] = 1u;
-                }
-                if (keep) {
-                    ntri = nt;
-                    if (stat) {
-                        atomicAdd(&cra[lay.c.y + ST_P1], 1u);
-                        atomicAdd(&cra[lay.c.y + ST_P1_TRIS], nt);
-                    }
-                }
-            } else if (frustum_pass(mvp, bx)) {
-                if (!phase2 && stat) {
-                    atomicAdd(&cra[lay.c.y + ST_FRUSTUM], 1u);
-                    atomicAdd(&cra[lay.c.y + ST_FRUSTUM_TRIS], nt);
-                }
-                if (!phase2) {
-                    keep = crw[lay.e.x + c] != 0u && cls != 2u;
-                } else {
-                    // phase 2 tests every cluster that passed the frustum, drawn in phase 1 or not: the ones that
-                    // survive are next frame's phase 1; only the ones phase 1 did not draw are drawn now
-                    let was = crw[lay.e.x + c] != 0u;
-                    if (!was && stat) {
-                        atomicAdd(&cra[lay.c.y + ST_P2_TESTED], 1u);
-                    }
-                    if (!occluded(mvp, bx)) {
-                        crw[lay.e.y + c] = 1u;
-                        keep = !was && cls != 2u;
-                    }
-                }
-                if (keep) {
-                    ntri = nt;
-                    if (stat) {
-                        atomicAdd(&cra[lay.c.y + select(ST_P1, ST_P2, phase2)], 1u);
-                        atomicAdd(&cra[lay.c.y + select(ST_P1_TRIS, ST_P2_TRIS, phase2)], nt);
-                    }
-                }
-            }
+        if (phase2) {
+            flags = second_phase(c);
+        } else {
+            flags = first_phase(c);
         }
     }
     // The lists are per (page, class): list v = page + G * class, with G = lay.e.w pages. Class 1 only exists while cfg.cl.x is set.
     // Deterministic order: the survivors of a list keep the cluster order (the order of the plain draw), whatever the scheduling. The rank
     // of a survivor inside its workgroup comes from an inclusive scan (no atomics); the workgroup's counts go to wgcnt, cull_scan turns
     // them into the offsets of the list, and cull_fill writes the entries (the flag word of the cluster carries class and rank).
-    let kc = min(cls, 1u);
+    let keep = (flags & 1u) != 0u;
+    let kc = (flags >> 8u) & 1u;
     let v = select(0u, select(1u, 65536u, kc == 1u), keep);
     wg_s[li] = v;
     workgroupBarrier();
     var s = v;
+    var src = 0u;
     for (var d = 1u; d < 64u; d = d << 1u) {
-        var o = 0u;
         if (li >= d) {
-            o = wg_s[li - d];
+            s += wg_s[src + li - d];
         }
-        workgroupBarrier();
-        s = s + o;
-        wg_s[li] = s;
+        src ^= 64u;
+        wg_s[src + li] = s;
         workgroupBarrier();
     }
     if (c < row.y) {
-        // reversed page: the rank counts from the end of the workgroup (the fields are <= 64, no borrow between them)
-        let rank = (select(s - v, wg_s[63] - s, page_reversed(g))  >> (16u * kc)) & 0xffffu;
-        crw[lay.d.y + c] = select(0u, (rank + 1u) | (kc << 30u), keep);
+        // Class 1 fills down from the high end. Reverse its ranks and workgroup order too
+        // so that the draw (which always reads upwards) retains exactly the page order.
+        let reverse_rank = page_reversed(g) != (kc == 1u);
+        let rank = (select(s - v, wg_s[src + 63u] - s, reverse_rank) >> (16u * kc)) & 0xffffu;
+        crw[lay.d.y + c] = flags + select(0u, rank, keep);
     }
-    if (li == 0u) {
-        let tot = wg_s[63];
+    if (li == 0u && c < row.y) {    // a padded 2D dispatch must not overwrite the next page's counts
+        let tot = wg_s[src + 63u];
         let wi = lay.d.w + 2u * (pinfo_at(g).w + wid.y * 32768u + wid.x);
         crw[wi] = tot & 0xffffu;
         crw[wi + 1u] = tot >> 16u;
@@ -359,7 +359,7 @@ fn cull_scan(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
     let row = ptab_at(g);
     let nwg = (row.y - row.x + 63u) / 64u;
     let wb = pinfo_at(g).w;
-    let rev = page_reversed(g);
+    let rev = page_reversed(g) != (q == 1u);
     var carry = atomicLoad(&cra[lay.c.x + wid.x * 8u]);
     for (var t = 0u; t < nwg; t = t + 256u) {
         let i = t + li;
@@ -371,20 +371,19 @@ fn cull_scan(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
         sc_s[li] = x;
         workgroupBarrier();
         var s = x;
+        var src = 0u;
         for (var d = 1u; d < 256u; d = d << 1u) {
-            var o = 0u;
             if (li >= d) {
-                o = sc_s[li - d];
+                s += sc_s[src + li - d];
             }
-            workgroupBarrier();
-            s = s + o;
-            sc_s[li] = s;
+            src ^= 256u;
+            sc_s[src + li] = s;
             workgroupBarrier();
         }
         if (i < nwg) {
             crw[lay.d.w + 2u * (wb + ri) + q] = carry + (s - x);
         }
-        carry = carry + sc_s[255];
+        carry = carry + sc_s[src + 255u];
         workgroupBarrier();
     }
     if (li == 0u) {
@@ -402,11 +401,11 @@ fn cull_fill(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
         return;
     }
     let f = crw[lay.d.y + c];
-    if (f == 0u) {
+    if ((f & CL_RANK_MASK) == 0u) {
         return;
     }
-    let kc = f >> 30u;
-    let rank = (f & 0x3fffffffu) - 1u;
+    let kc = (f >> 8u) & 1u;
+    let rank = (f & CL_RANK_MASK) - 1u;
     let base = crw[lay.d.w + 2u * (pinfo_at(g).w + wid.y * 32768u + wid.x) + kc];
     let rowc = ptab_at(g + kc * lay.e.w);
     let b = base + rank;
@@ -414,7 +413,8 @@ fn cull_fill(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_in
         let r = cl_range_at(c);
         let rr0 = rng_at(2u * r);
         let rr1 = rng_at(2u * r + 1u);
-        crl[rowc.z + b] = vec4<u32>(c, rr0.z + 192u * (c - rr1.x), rr0.x, cluster_ntri(rr0, rr1, c) | (part_meta_at(rr0.x).w << 8u));
+        let dest = select(rowc.z + b, rowc.z - 1u - b, kc == 1u);
+        crl[dest] = vec4<u32>(c, rr0.z + 192u * (c - rr1.x), rr0.x, cluster_ntri(rr0, rr1, c) | (part_meta_at(rr0.x).w << 8u));
     }
 }
 
@@ -467,12 +467,17 @@ fn fin_all(ph: u32) {
         crw[a + 9u] = 1u;
         crw[a + 10u] = 0u;
         crw[a + 11u] = 0u;
-        // gather dispatch: one workgroup per slot, 2D (the shaders index y * 32768 + x)
-        crw[a + 12u] = min(fit, 32768u);
-        crw[a + 13u] = (fit + 32767u) / 32768u;
+        // Balance the rows instead of dispatching up to 32767 empty 192-lane workgroups.
+        // At most rows-1 groups are padding, width <= 32768. Zero slots still dispatch 0 x 0.
+        let rows = (fit + 32767u) / 32768u;
+        let divisor = max(rows, 1u);
+        crw[a + 12u] = (fit + divisor - 1u) / divisor;
+        crw[a + 13u] = rows;
         crw[a + 14u] = 1u;
-        crw[lay.d.z + ai * 2u] = row.z + begin;
-        crw[lay.d.z + ai * 2u + 1u] = row.z + begin + fit;
+        // Class 1 occupies [end - n, end - begin), still read in increasing slot order.
+        let first_slot = select(row.z + begin, row.z - n, g >= lay.e.w);
+        crw[lay.d.z + ai * 2u] = first_slot;
+        crw[lay.d.z + ai * 2u + 1u] = first_slot + fit;
         atomicStore(&cra[lay.c.x + g * 8u + 1u], n);
         atomicAdd(&cra[lay.c.y + ST_KEPT], m);
         atomicAdd(&cra[lay.c.y + ST_PULLED], m - fit);

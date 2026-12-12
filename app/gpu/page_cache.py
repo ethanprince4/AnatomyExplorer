@@ -6,8 +6,8 @@ open writes the files to the GPU instead of scanning, packing and reordering the
   disables it too. ``ANATOMY_PAGE_CACHE_GB`` is the size cap (default 6); ``prune`` keeps the folder under it, least
   recently opened entries first.
 * An entry: ``page<i>.npy`` (the page buffer, byte for byte what the sink received), ``tables.npz`` (the per-part
-  tables of GpuGeometry, no pickle), ``tables.json`` (the page records, the statistics and the other scalars) and
-  ``meta.json`` (key, versions, the request, the stage that resulted, the byte size and a digest of every file).
+  tables of GpuGeometry, compressed without pickle), ``tables.json`` (the page records, the statistics and the other
+  scalars) and ``meta.json`` (key, versions, request, resulting stage, byte sizes, sampled digests and full payload CRCs).
 * Not stored: the draw-order keys (``gl_keys`` follow the parts' looks and materials, which are resolved at open time
   and are not part of any key; ``load`` computes them from the model in hand) and the cluster tables (``load`` takes
   the set from the cluster store and binds it to the stored layout with the functions build_geometry uses).
@@ -30,9 +30,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import mmap
 import os
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +47,7 @@ from . import clusters as cl
 from . import geometry as geo
 from . import quant as _q
 
-PAGES_VERSION = 1
+PAGES_VERSION = 2
 DEFAULT_CAP_GB = 6.0
 # modules whose source text shapes a page (the cluster or prepared key under it carries the hashes of the rest)
 SHAPING_MODULES = ("app.gpu.page_cache", "app.gpu.geometry", "app.gpu.quant", "app.gpu.clusters")
@@ -127,15 +129,14 @@ class _FileSink:
     def __init__(self, folder, root):
         self.folder, self.root = folder, root
         self.maps, self.paths, self.total = [], [], 0
+        self.checksums = []
 
     def create(self, size, label=""):
         checkpoint()
         size = max(int(size), 4)
-        if self.maps:
-            _flush_page(self.maps[-1])                 # the page before is complete: its bytes count as used disk now
-        if self.total + size > cap_bytes():
+        if self.total + size + 128 * (len(self.paths) + 1) > cap_bytes():
             raise _Refused("larger than the cache size limit")
-        if not _prep.disk_allows(self.root, size):
+        if not _prep.disk_allows(self.root, size + 128):
             raise _Refused("too little free disk space")
         path = self.folder / f"{label or 'page' + str(len(self.paths))}.npy"
         handle = np.lib.format.open_memmap(path, mode="w+", dtype=np.uint8, shape=(size,))
@@ -159,10 +160,14 @@ class _FileSink:
     def destroy(self, handle):
         pass
 
-    def flush(self):
-        """Flush completed pages before sync/commit; failures and cancellation must abort the save."""
-        for handle in self.maps:
-            _flush_page(handle)
+    def finish_page(self, page):
+        """Flush exactly once and release the writable mapping before the next page allocation."""
+        handle = page.buffer
+        checksum = cluster_cache.payload_crc32(handle)
+        _flush_page(handle)
+        self.checksums.append(checksum)
+        page.buffer = None
+        self.maps.pop()
 
     def unmap(self):
         """Let go of every mapping, including incomplete pages after failure/cancellation. The files close when the
@@ -224,7 +229,7 @@ def bake(model, page_bytes, max_pages=None, cluster_order=False, compress=False,
         return None
     if key is None:
         key = make_key(model, page_bytes, max_pages, cluster_order, compress)
-    if key is None or _prep.refused(root, key):
+    if not cluster_cache.valid_key(key) or _prep.refused(root, key):
         return None
     passed = []
 
@@ -254,13 +259,14 @@ def bake(model, page_bytes, max_pages=None, cluster_order=False, compress=False,
         return None
     temp = claim.path
     sink = _FileSink(temp, root)
-    outcome = _write(key, model, root, temp, final, sink, passed,
-                     dict(progress=passing(progress), max_pages=max_pages, cluster_order=cluster_order,
-                          cluster_progress=passing(cluster_progress), cluster_cache_use=cluster_cache_use,
-                          compress=compress), page_bytes)
-    # _write has returned, so nothing of the build is alive any more (no frame holds a mapped page): the folder can go
-    sink.unmap()
-    claim.release()
+    try:
+        outcome = _write(key, model, root, temp, final, sink, passed,
+                         dict(progress=passing(progress), max_pages=max_pages, cluster_order=cluster_order,
+                              cluster_progress=passing(cluster_progress), cluster_cache_use=cluster_cache_use,
+                              compress=compress), page_bytes)
+    finally:
+        sink.unmap()
+        claim.release()
     if isinstance(outcome, BaseException):
         raise outcome
     if isinstance(outcome, str):
@@ -281,22 +287,28 @@ def _write(key, model, root, temp, final, sink, passed, build, page_bytes):
         temp.mkdir()
         geom = geo.build_geometry(model, sink, page_bytes, **build)
         scalars, arrays = _tables(geom, model)
-        for page in geom.pages:
-            page.buffer = None
-        sink.flush()
-        sink.unmap()
+        if sink.maps or len(sink.checksums) != len(geom.pages):
+            raise ValueError("unfinished page mapping")
         sink.sync()
         checkpoint()
-        _write_file(temp / "tables.npz", lambda fh: np.savez(fh, **arrays))
-        _write_file(temp / "tables.json", lambda fh: fh.write(json.dumps(scalars, default=_plain).encode("utf-8")))
+        text = json.dumps(scalars, default=_plain, separators=(",", ":")).encode("utf-8")
+        # Keep page files directly mappable. Only the small, repetitive table data is deflated.
+        reserve = len(text) + sum(a.nbytes + 256 for a in arrays.values()) + 4096
+        if not _prep.disk_allows(root, reserve):
+            raise _Refused("too little free disk space")
+        _write_file(temp / "tables.npz", lambda fh: np.savez_compressed(fh, allow_pickle=False, **arrays))
+        _write_file(temp / "tables.json", lambda fh: fh.write(text))
         meta = {"version": PAGES_VERSION, "key": key, "code": _prep.code_id(SHAPING_MODULES), "created": time.time(),
                 "prepared": cluster_cache.prepared_identity(model),
                 "clusters": cluster_cache.make_key(model) if build["cluster_order"] else None,
                 "page_bytes": int(page_bytes), "max_pages": None if build["max_pages"] is None else int(build["max_pages"]),
                 "ordered": bool(build["cluster_order"]), "compress": compress_request(build["compress"]),
                 "stage": int(geom.stage), "pages": len(geom.pages), "bytes": int(sink.total),
+                "page_crc32": sink.checksums, "tables_sha256": hashlib.sha256(text).hexdigest(),
                 "seconds": round(time.perf_counter() - started, 3)}
         _prep.write_meta(temp, meta)
+        if sum(path.stat().st_size for path in temp.iterdir()) > cap_bytes():
+            raise _Refused("larger than the cache size limit")
         checkpoint()
         if not _prep.commit(temp, final, valid):
             return "the entry could not be put in place"
@@ -337,6 +349,48 @@ def _budget_fits(model, quant, budget):
             and budget.dtype == np.float64 and np.array_equal(want, budget))
 
 
+def _read_tables(path, n, stage):
+    """Validate both ZIP lengths and embedded NPY headers before reading numeric payloads.
+
+    The writer emits simple native numeric arrays with v1 headers. np.load on a
+    compressed member would allocate the shape in the NPY header before checking
+    that the ZIP member actually contains that much data.
+    """
+    shapes = {"page_of": ((n,), np.int32), "vbase": ((n,), np.int64), "vcount": ((n,), np.int64),
+              "stream_base": ((n, len(geo.VARIABLE)), np.int64), "anim_base": ((n,), np.int64),
+              "const_tail": ((n, geo.VERTEX_FLOATS - 6), np.float32), "range_counts": ((n,), np.int64)}
+    if stage == 2:
+        for name in _QUANT_ARRAYS:
+            shapes["quant_" + name] = ((n,), np.int64 if name in ("blocks", "words") else np.float64)
+    with zipfile.ZipFile(path) as archive:
+        def read(name, shape, dtype):
+            checkpoint()
+            item = archive.getinfo(name + ".npy")
+            size = math.prod(shape) * np.dtype(dtype).itemsize
+            if item.compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED) or not size < item.file_size <= size + 256:
+                raise ValueError("unexpected table size or encoding")
+            with archive.open(item) as src:
+                if np.lib.format.read_magic(src) != (1, 0):
+                    raise ValueError("unexpected table format")
+                dims, fortran, actual = np.lib.format.read_array_header_1_0(src, max_header_size=256)
+                if dims != shape or actual != dtype or src.tell() + size != item.file_size:
+                    raise ValueError("unexpected table layout")
+                data = src.read(size + 1)
+                if len(data) != size:
+                    raise ValueError("truncated table")
+                return np.frombuffer(data, dtype=dtype).copy().reshape(shape, order="F" if fortran else "C")
+
+        names = {name + ".npy" for name in shapes} | {"ranges.npy"}
+        if len(archive.infolist()) != len(names) or set(archive.namelist()) != names:
+            raise ValueError("unexpected page tables")
+        arrays = {name: read(name, *layout) for name, layout in shapes.items()}
+        counts = arrays["range_counts"]
+        if np.any(counts < 1) or np.any(counts > cl.LEVEL_COUNT):
+            raise ValueError("invalid range counts")
+        arrays["ranges"] = read("ranges", (int(counts.sum()), 2), np.int64)
+        return arrays
+
+
 def _open(folder, key, model):
     """(meta, scalars, arrays, [every page file memory mapped]) of the entry in ``folder`` when it is whole and fits the
     model in hand, else None. meta.json must name this key and version and list every file with the byte size and digest it has
@@ -345,37 +399,53 @@ def _open(folder, key, model):
     maps, complete = [], False
     try:
         checkpoint()
-        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        n = len(model.parts)
+        meta = json.loads(cluster_cache._read_bounded(folder / "meta.json", (128 << 10) + 512 * n))
         if meta.get("version") != PAGES_VERSION or meta.get("key") != key:
             return None
-        count = int(meta["pages"])
+        count = meta["pages"]
+        if (type(count) is not int or count < 0 or count > n or len(meta["page_crc32"]) != count
+                or len(meta["files"]) != count + 2 or meta["files"]["tables.npz"] > 16384 + 512 * n
+                or (meta["max_pages"] is not None and count > meta["max_pages"])):
+            return None
         if not _prep.files_match(folder, meta, ["tables.json", "tables.npz"] + [f"page{i}.npy" for i in range(count)]):
             return None
         checkpoint()
-        t = json.loads((folder / "tables.json").read_text(encoding="utf-8"))
-        with np.load(folder / "tables.npz", allow_pickle=False) as z:
-            a = {name: z[name] for name in z.files}
-        n = len(model.parts)
-        if (t["parts"] != n or t["vertices"] != len(model.vertices) or t["indices"] != len(model.indices)
-                or len(t["pages"]) != count or any(name not in a for name in _TABLES)):
+        content = cluster_cache._read_bounded(folder / "tables.json", 16384 + 2048 * n)
+        if hashlib.sha256(content).hexdigest() != meta["tables_sha256"]:
             return None
-        shapes = {"page_of": ((n,), np.int32), "vbase": ((n,), np.int64), "vcount": ((n,), np.int64),
-                  "stream_base": ((n, len(geo.VARIABLE)), np.int64), "anim_base": ((n,), np.int64),
-                  "const_tail": ((n, geo.VERTEX_FLOATS - 6), np.float32), "range_counts": ((n,), np.int64),
-                  "ranges": ((int(a["range_counts"].sum()), 2), np.int64)}
-        if any(a[name].shape != shape or a[name].dtype != dtype for name, (shape, dtype) in shapes.items()):
+        t = json.loads(content)
+        if (t["stage"] not in (0, 1, 2) or t["stage"] != meta["stage"] or t["ordered"] != meta["ordered"]
+                or t["compressed"] != (t["stage"] != 0) or t["page_bytes"] != meta["page_bytes"]
+                or t["parts"] != n or t["vertices"] != len(model.vertices) or t["indices"] != len(model.indices)
+                or len(t["pages"]) != count or (t["quant"] is not None) != (t["stage"] == 2)):
             return None
-        if int(t["stage"]) >= 2:
-            if any("quant_" + name not in a for name in _QUANT_ARRAYS) or not _budget_fits(model, t["quant"], a["quant_budget"]):
-                return None
+        a = _read_tables(folder / "tables.npz", n, t["stage"])
+        if np.any(a["page_of"] < -1) or np.any(a["page_of"] >= count):
+            return None
+        if t["stage"] == 2 and not _budget_fits(model, t["quant"], a["quant_budget"]):
+            return None
         for i, record in enumerate(t["pages"]):
             checkpoint()
-            if int(record["index"]) != i:
+            if (record["index"] != i or type(record["words"]) is not int or record["words"] * 4 > t["page_bytes"]
+                    or any(k not in geo.SECTION_WORDS or type(v) is not int or v < 0 for k, v in record["counts"].items())
+                    or geo.section_layout(record["counts"]) != (record["offs"], record["words"])):
                 return None
-            data = np.load(folder / f"page{i}.npy", mmap_mode="r", allow_pickle=False)
+            path = folder / f"page{i}.npy"
+            size = record["words"] * 4
+            if not size < meta["files"][path.name] <= size + 256:
+                return None
+            with path.open("rb") as stream:
+                if np.lib.format.read_magic(stream) != (1, 0):
+                    return None
+            data = np.load(path, mmap_mode="r", allow_pickle=False, max_header_size=256)
             maps.append(data)
-            if data.dtype != np.uint8 or data.shape != (int(record["words"]) * 4,):
+            if data.dtype != np.uint8 or data.shape != (size,) or data.offset + size != meta["files"][path.name]:
                 return None
+            if cluster_cache.payload_crc32(data) != meta["page_crc32"][i]:
+                return None
+        if sum(data.nbytes for data in maps) != meta["bytes"]:
+            return None
         complete = True
         return meta, t, a, maps
     except LoadCancelled:
@@ -429,13 +499,13 @@ class PreparedPages:
 
 
 def _preread(maps):
-    """Touch all bytes in bounded chunks. Keep no extra pages; OS residency is only a hint, never guaranteed."""
-    scratch = np.empty(min(CHUNK, max((len(data) for data in maps), default=0)), np.uint8)
+    """Revisit the start of each mapping for upload. The CRC pass has already touched every byte."""
+    prefix = min(CHUNK, mmap.ALLOCATIONGRANULARITY)
+    scratch = np.empty(min(prefix, max((len(data) for data in maps), default=0)), np.uint8)
     for data in maps:
-        for at in range(0, len(data), CHUNK):
-            checkpoint()
-            count = min(CHUNK, len(data) - at)
-            np.copyto(scratch[:count], data[at:at + count])
+        checkpoint()
+        count = min(prefix, len(data))
+        np.copyto(scratch[:count], data[:count])
     checkpoint()
 
 
@@ -443,7 +513,7 @@ def prepare(model, page_bytes, max_pages=None, cluster_order=False, compress=Fal
     """Worker-only open/bake, validation and bounded preread; same atomic/refusal protocol as synchronous loads."""
     root = cache_root()
     key = key or make_key(model, page_bytes, max_pages, cluster_order, compress)
-    if root is None or key is None:
+    if root is None or not cluster_cache.valid_key(key):
         return None
     folder = root / key
     found = _open(folder, key, model)
@@ -482,7 +552,7 @@ def load(model, sink, page_bytes, max_pages=None, cluster_order=False, compress=
         return None
     if key is None:
         key = make_key(model, page_bytes, max_pages, cluster_order, compress)
-    if key is None:
+    if not cluster_cache.valid_key(key):
         return None
     folder = root / key
     found = (prepared.found if prepared.matches(model, key) else None) if prepared is not None else _open(folder, key, model)
@@ -528,6 +598,7 @@ def _upload(model, sink, page_bytes, found, folder, progress, cluster_progress, 
             page.buffer = sink.create(page.words * 4, f"page{page.index}")
             pages.append(page)
             for at in range(0, len(data), CHUNK):
+                checkpoint()
                 sink.write(page.buffer, at, data[at:at + CHUNK])
             if progress:
                 try:
@@ -542,7 +613,7 @@ def _upload(model, sink, page_bytes, found, folder, progress, cluster_progress, 
                 sink.destroy(page.buffer)
             except Exception:
                 pass
-        if passed and exc is passed[-1]:
+        if isinstance(exc, LoadCancelled) or (passed and exc is passed[-1]):
             raise
         return None
     _prep.mark_opened(folder)                                         # read now: the last to be pruned (never raises)

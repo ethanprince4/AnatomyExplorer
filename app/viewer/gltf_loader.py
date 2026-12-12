@@ -7,14 +7,17 @@ images. Nothing here touches the network: external URIs are only read from the f
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from ..load_control import checkpoint
-from ..gltf_data import (Accessors as _Accessors, GltfError, read_container as _read_container,
-                         load_buffers as _load_buffers, read_uri, scene_topology)
+from ..gltf_data import (MAX_IMAGES_BYTES, Accessors as _Accessors, GeometryBudget, GltfError,
+                         _array, _at, _increasing, _number, _object, check_attribute,
+                         load_buffers as _load_buffers, read_container as _read_container,
+                         scene_topology, triangles)
 
 
 @dataclass
@@ -151,9 +154,6 @@ def _material(m: dict) -> Material:
 def load(path) -> Document:
     path = Path(path)
     gltf, binchunk = _read_container(path)
-    ver = str(gltf.get("asset", {}).get("version", "2.0"))
-    if not ver.startswith("2"):
-        raise GltfError(f"glTF version {ver}; only 2.x is supported")
     roots, parents = scene_topology(gltf)
     buffers = _load_buffers(gltf, binchunk, path.parent)
     acc = _Accessors(gltf, buffers)
@@ -161,6 +161,8 @@ def load(path) -> Document:
     materials = [_material(m) for m in gltf.get("materials", [])]
 
     meshes = []
+    instances = Counter(node["mesh"] for node in gltf.get("nodes", []) if "mesh" in node)
+    budget = GeometryBudget()
     for mi, m in enumerate(gltf.get("meshes", [])):
         checkpoint()
         prims = []
@@ -168,41 +170,29 @@ def load(path) -> Document:
             mode = p.get("mode", 4)
             if mode not in (4, 5, 6):
                 continue                      # points and lines are not drawn
-            attrs = {}
-            for sem, ai in p.get("attributes", {}).items():
-                attrs[sem] = acc.get(ai, as_float=not sem.startswith("JOINTS"))
-            if "POSITION" not in attrs:
+            raw = p.get("attributes", {})
+            if "POSITION" not in raw:
                 continue
+            attrs = {sem: acc.get(ai, as_float=not sem.startswith("JOINTS")) for sem, ai in raw.items()}
             n = len(attrs["POSITION"])
-            if "indices" in p:
-                idx = acc.indices(p["indices"], n).astype(np.uint32)
-            else:
-                idx = np.arange(n, dtype=np.uint32)
-            if attrs["POSITION"].shape[1] != 3 or not np.isfinite(attrs["POSITION"]).all():
-                raise GltfError(f"mesh {mi} positions must be finite VEC3 values")
-            if any(len(value) != n for value in attrs.values()):
-                raise GltfError(f"mesh {mi} attributes have inconsistent vertex counts")
-            if len(idx) and idx.max() >= n:
-                raise GltfError(f"mesh {mi} has indices past its vertices")
-            if len(idx) < 3:
+            for sem, data in attrs.items():
+                check_attribute(sem, data, n)
+            tri = triangles(acc, p, n, budget, instances=instances[mi])
+            if tri is None:
                 continue
-            if mode == 4 and len(idx) % 3:
-                raise GltfError(f"mesh {mi} triangle indices are not a multiple of three")
-            if mode == 5:                     # triangle strip -> list
-                k = len(idx) - 2
-                tri = np.stack([idx[:k], idx[1:k + 1], idx[2:k + 2]], 1)
-                tri[1::2] = tri[1::2][:, [1, 0, 2]]
-                idx = tri.reshape(-1)
-            elif mode == 6:                   # fan -> list
-                k = len(idx) - 2
-                idx = np.stack([np.full(k, idx[0]), idx[1:k + 1], idx[2:k + 2]], 1).reshape(-1)
             targets = []
-            for t in p.get("targets", []):
-                targets.append({sem: acc.get(ai) for sem, ai in t.items()})
-            prims.append(Primitive(attrs, idx, p.get("material"), targets))
-        extras = m.get("extras", {}) or {}
-        meshes.append(Mesh(m.get("name", f"mesh{mi}"), prims, list(m.get("weights", [])),
-                           list(extras.get("targetNames", [])), extras))
+            for t in _array(p.get("targets", []), "morph targets"):
+                target = {}
+                for sem, ai in _object(t, "morph target").items():
+                    data = acc.get(ai)
+                    check_attribute(sem, data, n, morph=True)
+                    target[sem] = data
+                targets.append(target)
+            prims.append(Primitive(attrs, tri.reshape(-1), p.get("material"), targets))
+        extras = _object(m.get("extras") or {}, "mesh extras")
+        weights = [_number(w, "mesh weight") for w in _array(m.get("weights", []), "mesh weights")]
+        names = _array(extras.get("targetNames", []), "target names")
+        meshes.append(Mesh(m.get("name", f"mesh{mi}"), prims, weights, list(names), extras))
 
     nodes = []
     for i, nd in enumerate(gltf.get("nodes", [])):
@@ -215,52 +205,58 @@ def load(path) -> Document:
             translation=np.array(nd.get("translation", (0, 0, 0)), dtype=np.float64),
             rotation=np.array(nd.get("rotation", (0, 0, 0, 1)), dtype=np.float64),
             scale=np.array(nd.get("scale", (1, 1, 1)), dtype=np.float64),
-            matrix=mat, extras=nd.get("extras", {}) or {}))
-    for i, node in enumerate(nodes):
-        node.parent = parents[i]
+            matrix=mat, extras=_object(nd.get("extras") or {}, "node extras"), parent=parents[i]))
 
     animations = []
     for ai, a in enumerate(gltf.get("animations", [])):
         chans = []
         t0, t1 = float("inf"), float("-inf")
-        for c in a.get("channels", []):
-            tgt = c.get("target", {})
+        samplers = _array(a.get("samplers", []), "animation samplers")
+        for c in _array(a.get("channels", []), "animation channels"):
+            tgt = _object(_object(c, "animation channel").get("target", {}), "animation target")
             if "node" not in tgt:
                 continue
-            s = a["samplers"][c["sampler"]]
-            times = acc.get(s["input"]).reshape(-1).astype(np.float64)
-            vals = acc.get(s["output"]).astype(np.float64)
+            _at(nodes, tgt["node"], "animation node")
+            channel_path = tgt.get("path")
+            if channel_path not in ("translation", "rotation", "scale", "weights"):
+                raise GltfError("invalid animation target path")
+            s = _object(_at(samplers, c.get("sampler"), "animation sampler"), "animation sampler")
             interp = s.get("interpolation", "LINEAR")
-            if tgt["path"] == "weights":
-                vals = vals.reshape(len(times) * (3 if interp == "CUBICSPLINE" else 1), -1)
-            if interp == "CUBICSPLINE":       # keep the value, drop the tangents
-                vals = vals.reshape(len(times), 3, -1)[:, 1, :]
-            else:
-                vals = vals.reshape(len(times), -1)
-            chans.append(Channel(tgt["node"], tgt["path"], times, vals, interp))
-            if len(times):
-                t0, t1 = min(t0, times[0]), max(t1, times[-1])
+            if interp not in ("LINEAR", "STEP", "CUBICSPLINE"):
+                raise GltfError("invalid animation interpolation")
+            times = acc.get(s.get("input"))
+            if times.shape[1] != 1 or not _increasing(times[:, 0]):
+                raise GltfError("animation times must be strictly increasing scalars")
+            vals = acc.get(s.get("output"))
+            rows = len(times) * (3 if interp == "CUBICSPLINE" else 1)
+            if channel_path == "weights":
+                if vals.size % rows:
+                    raise GltfError("inconsistent animation weight count")
+                vals = vals.reshape(rows, -1)
+            elif vals.shape != (rows, 4 if channel_path == "rotation" else 3):
+                raise GltfError("inconsistent animation output dimensions")
+            if interp == "CUBICSPLINE":       # keep the value, drop the tangents before conversion
+                vals = vals[1::3]
+            acc.reserve((len(times) + vals.size) * 8)
+            times = times[:, 0].astype(np.float64)
+            vals = vals.astype(np.float64)
+            chans.append(Channel(tgt["node"], channel_path, times, vals, interp))
+            t0, t1 = min(t0, times[0]), max(t1, times[-1])
         if chans:
             animations.append(Animation(a.get("name", f"animation{ai}"), chans, t0, t1))
 
     images, mimes = [], []
+    remaining = MAX_IMAGES_BYTES
     for im in gltf.get("images", []):
         checkpoint()
-        if "bufferView" in im:
-            raw, _ = acc.view_bytes(im["bufferView"])
-            images.append(bytes(raw))
-        elif im.get("uri"):
-            images.append(read_uri(im["uri"], path.parent, missing_ok=True))
-        else:
-            images.append(b"")
+        data = acc.image_bytes(im, path.parent, remaining=remaining) or b""
+        images.append(data)
+        remaining -= len(data)
         mimes.append(im.get("mimeType", ""))
-    # textures -> image indices
     textures = gltf.get("textures", [])
     for m in materials:
-        if m.base_colour_texture is not None and m.base_colour_texture < len(textures):
+        if m.base_colour_texture is not None:
             m.base_colour_texture = textures[m.base_colour_texture].get("source")
-        else:
-            m.base_colour_texture = None
 
     return Document(path, gltf, nodes, meshes, materials, animations, roots, images, mimes)
 

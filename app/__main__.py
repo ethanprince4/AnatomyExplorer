@@ -60,7 +60,8 @@ def main():
 
     from .ui.theme import apply_theme
     preferences = QSettings(QSettings.defaultFormat(), QSettings.UserScope, ORG_NAME, SETTINGS_APP_NAME)
-    apply_theme(app, mode=str(preferences.value("ui_theme", "gallery-slate")))
+    splash_theme = str(preferences.value("ui_theme", "gallery-slate"))
+    apply_theme(app, mode=splash_theme)
 
     if not (DATA_DIR / "anatomy.json").exists():
         QMessageBox.critical(None, APP_NAME, f"The anatomy dataset is missing from:\n{DATA_DIR}\n\n"
@@ -88,13 +89,14 @@ def main():
     app.processEvents()
 
     from .data import Dataset
-    from .main_window import MainWindow
 
     try:
         ds = Dataset(DATA_DIR)
         splash.showMessage("Preparing workspaces…", Qt.AlignBottom | Qt.AlignHCenter, QColor(theme.MUTED))
         app.processEvents()
-        win = MainWindow(ds, script=args.script, restore=not args.no_restore)
+        with ds.prepare_for_display():
+            from .main_window import MainWindow
+            win = MainWindow(ds, script=args.script, restore=not args.no_restore, splash_theme=splash_theme)
     except Exception as exc:
         splash.close()
         excepthook(type(exc), exc, exc.__traceback__)

@@ -1,10 +1,41 @@
 import json
+import os
 from collections import defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
 from .terminology import american_text, display_content
+
+
+def _display_record(record, strings):
+    """Share repeated names and IDs within this atlas, never mutable containers."""
+    row = display_content(record)
+    for key, value in row.items():
+        if isinstance(value, str):
+            row[key] = strings.setdefault(value, value)
+        elif key in ("children", "regions", "collections", "innervation") and isinstance(value, list):
+            for i, text in enumerate(value):
+                if isinstance(text, str):
+                    value[i] = strings.setdefault(text, text)
+    return row
+
+
+def _read_buffer(stream, size, tail):
+    """Read directly into the renderer's final contiguous array, including room for findings."""
+    array = np.empty(size + len(tail), dtype=np.uint8)
+    view = memoryview(array)
+    offset = 0
+    while offset < size:
+        count = stream.readinto(view[offset:size])
+        if not count:
+            raise ValueError(f"{stream.name} was truncated while loading geometry")
+        offset += count
+    if stream.read(1):
+        raise ValueError(f"{stream.name} grew while loading geometry")
+    view[size:] = tail
+    return array
 
 
 class Dataset:
@@ -16,9 +47,10 @@ class Dataset:
         if FROZEN:
             # Fail visibly before loading an incomplete/mixed installation. The
             # large geometry hashes were verified at packaging time.
-            from .dataset_identity import read_manifest
-            self._dataset_content_id = read_manifest(data_dir)["content_id"]
-        meta = json.loads((data_dir / "anatomy.json").read_text(encoding="utf-8"))
+            from .dataset_identity import read_installed_metadata
+            self._dataset_content_id, meta = read_installed_metadata(data_dir)
+        else:
+            meta = json.loads((data_dir / "anatomy.json").read_text(encoding="utf-8"))
         from .findings import attach as attach_findings
         self.findings = attach_findings(meta, data_dir)   # pathology meshes, if they have been built
         self.attribution = meta["attribution"]
@@ -33,16 +65,23 @@ class Dataset:
         self.landmarks = meta["landmarks"]
         self.scene_bbox = np.array(meta["scene_bbox"], dtype=np.float64)
         self.counts = meta["counts"]
+        del meta
         self._definitions = None
+        self._startup_geometry = None
         from .extra_content import apply as apply_extra, load as load_extra
         self.extra_definitions = apply_extra(self, load_extra(data_dir.parent / "content"))   # hand-written gaps
         # Apply supplements against authored names before normalizing English
         # labels. Stable node/definition keys, URLs and Latin remain unchanged.
         self.systems = display_content(self.systems)
         self.regions = display_content(self.regions)
-        self.structures = display_content(self.structures)
-        self.nodes = {key: display_content(node) for key, node in self.nodes.items()}
-        self.landmarks = display_content(self.landmarks)
+        # Replace one decoded row at a time instead of keeping two full trees alive.
+        strings = {key: key for key in self.nodes}
+        for records in (self.structures, self.landmarks):
+            for i, row in enumerate(records):
+                records[i] = _display_record(row, strings)
+        for key, node in self.nodes.items():
+            self.nodes[key] = _display_record(node, strings)
+        del strings
 
         n = len(self.structures)
         self.n = n
@@ -62,15 +101,14 @@ class Dataset:
                     sub_ids[key] = len(self.subsystems)
                     self.subsystems.append(key)
                 sub_of[sid] = sub_ids[key]
-        self.subsystem_of = sub_of
-        self.subsystem_index = sub_ids
         order = {(s["key"], x["name"]): (i, j) for i, s in enumerate(self.systems) for j, x in enumerate(s["subsystems"])}
         remap = sorted(range(len(self.subsystems)), key=lambda k: order.get(self.subsystems[k], (99, 99)))
-        new_index = {old: new for new, old in enumerate(remap)}
+        # Reserve the final slot for NumPy's -1 (no subsystem), including an empty atlas.
+        new_index = np.full(len(remap) + 1, -1, dtype=np.int32)
+        new_index[remap] = np.arange(len(remap), dtype=np.int32)
         self.subsystems = [self.subsystems[k] for k in remap]
         sub_ids = {k: i for i, k in enumerate(self.subsystems)}
-        sub_of = np.array([new_index[x] if x >= 0 else -1 for x in sub_of], dtype=np.int32)
-        self.subsystem_of = sub_of
+        self.subsystem_of = new_index[sub_of]
         self.subsystem_index = sub_ids
         self.subsystem_system = np.array([self.system_index[k[0]] for k in self.subsystems], dtype=np.int32)
         self.subsystems_by_system = [np.nonzero(self.subsystem_system == i)[0] for i in range(len(self.systems))]
@@ -111,28 +149,64 @@ class Dataset:
     @property
     def definitions(self):
         if self._definitions is None:
-            self._definitions = json.loads((self.dir / "definitions.json").read_text(encoding="utf-8"))
-            self._definitions.update(self.extra_definitions)
-            self._definitions = {key: american_text(text) for key, text in self._definitions.items()}
+            definitions = json.loads((self.dir / "definitions.json").read_text(encoding="utf-8"))
+            if not isinstance(definitions, dict):
+                raise ValueError("definitions.json must contain a dictionary")
+            definitions.update(self.extra_definitions)
+            for key, text in definitions.items():
+                definitions[key] = american_text(text)
+            self._definitions = definitions
         return self._definitions
 
+    @contextmanager
+    def prepare_for_display(self):
+        """Overlap atlas I/O with native window construction only. Join before showing it."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="atlas-startup") as worker:
+            future = self._startup_geometry = worker.submit(self._prepare_atlas)
+            try:
+                yield
+                future.result()  # deliver failures to the existing startup dialog, before Qt paints
+            except BaseException:
+                self._startup_geometry = None
+                raise
+
+    def _prepare_atlas(self):
+        # First selection should not have to parse the whole dictionary on the GUI thread.
+        # A missing or malformed optional dictionary still permits opening the atlas.
+        try:
+            self.definitions
+        except (OSError, ValueError):
+            pass
+        return self._read_geometry()
+
     def load_geometry(self):
-        vertices = np.fromfile(self.dir / "vertices.bin", dtype=np.uint8)
-        indices = np.fromfile(self.dir / "indices.bin", dtype=np.uint8)
-        if vertices[:64].tobytes().startswith(b"version https://git-lfs.github.com/spec/v1"):
-            raise ValueError("vertices.bin is a Git LFS pointer; download the dataset files before opening the atlas")
-        if len(vertices) % 28:
-            raise ValueError("vertices.bin is truncated or has an invalid vertex stride")
-        if len(indices) % 4:
-            raise ValueError("indices.bin is truncated or has an invalid index stride")
-        if self.findings is not None:
-            v, i = self.findings.geometry()
-            vertices = np.concatenate([vertices, np.frombuffer(v, dtype=np.uint8)])
-            indices = np.concatenate([indices, np.frombuffer(i, dtype=np.uint8)])
-        if len(vertices) != int(self.counts["vertices"]) * 28:
-            raise ValueError("vertices.bin and findings do not match the anatomy vertex count")
-        if len(indices) != int(self.counts["triangles"]) * 12:
-            raise ValueError("indices.bin and findings do not match the anatomy triangle count")
+        # A one-shot handoff, not a geometry cache. Later loads read fresh, independent buffers.
+        if self._startup_geometry is not None:
+            future, self._startup_geometry = self._startup_geometry, None
+            return future.result()
+        return self._read_geometry()
+
+    def _read_geometry(self):
+        with (self.dir / "vertices.bin").open("rb", buffering=0) as vf, (
+                self.dir / "indices.bin").open("rb", buffering=0) as ix:
+            if vf.read(64).startswith(b"version https://git-lfs.github.com/spec/v1"):
+                raise ValueError("vertices.bin is a Git LFS pointer; download the dataset files before opening the atlas")
+            vf.seek(0)
+            vsize = os.fstat(vf.fileno()).st_size
+            isize = os.fstat(ix.fileno()).st_size
+            if vsize % 28:
+                raise ValueError("vertices.bin is truncated or has an invalid vertex stride")
+            if isize % 4:
+                raise ValueError("indices.bin is truncated or has an invalid index stride")
+            v, i = self.findings.geometry() if self.findings is not None else (b"", b"")
+            if vsize + len(v) != int(self.counts["vertices"]) * 28:
+                raise ValueError("vertices.bin and findings do not match the anatomy vertex count")
+            if isize + len(i) != int(self.counts["triangles"]) * 12:
+                raise ValueError("indices.bin and findings do not match the anatomy triangle count")
+            vertices = _read_buffer(vf, vsize, v)
+            indices = _read_buffer(ix, isize, i)
         if len(indices) and indices.view("<u4").max() >= len(vertices) // 28:
             raise ValueError("atlas index refers to a vertex outside the geometry buffer")
         return vertices, indices

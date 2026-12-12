@@ -92,6 +92,7 @@ class ViewportCore:
     viewChanged = Signal(str)            # a named view was chosen
 
     BUTTONS = {"Left": Qt.LeftButton, "Right": Qt.RightButton, "Middle": Qt.MiddleButton}
+    _scene_paints_overlay = False      # OpenGL needs a separate child update after paintGL
 
     def _init_core(self, model, state, settings, entry=None):
         """Everything __init__ sets up that is not the Qt base class; call it after that is initialised."""
@@ -135,6 +136,7 @@ class ViewportCore:
         self._pivot_pending = False
         self._last_hover_pick = 0.0
         self.hover_pos = None
+        self._painted_tooltip = None
         self.auto_rotate = False
         self.touch = TrackpadInput(self)
         self.home_view = None
@@ -334,7 +336,8 @@ class ViewportCore:
             self.interactive_ready = True
             self.interactiveReady.emit()
         self.frameTimed.emit((time.perf_counter() - t0) * 1000.0)
-        self.overlay.update()
+        if not self._scene_paints_overlay:
+            self.overlay.update()
         if moving or animating:
             self.update()
 
@@ -353,7 +356,8 @@ class ViewportCore:
         if signature != getattr(self, "_label_opacity_signature", None):
             self._label_opacity_signature = signature
             self.invalidate_labels()
-        self.update()
+        else:
+            self.update()
 
     def invalidate_labels(self):
         self._labels_dirty = True
@@ -709,7 +713,6 @@ class ViewportCore:
             self._label_focus = None
             self._label_hover = None
         self._publish_labels_open_state()
-        self.update()
         self.overlay.update()
 
     def labels_all_open(self):
@@ -754,7 +757,6 @@ class ViewportCore:
                 self._label_focus = dot_item
                 self._publish_labels_open_state()
                 self.setFocus(Qt.MouseFocusReason)
-                self.update()
                 self.overlay.update()
                 return
             item = self.label_at(e.position())
@@ -770,7 +772,7 @@ class ViewportCore:
                         self.measure_points = []
                     self.measure_points.append(np.asarray(hit, dtype=np.float64))
                     self.measureChanged.emit(self.measure_text())
-                    self.update()
+                    self.overlay.update()
                 return
         self._press = e.position()
         self._last = e.position()
@@ -798,6 +800,7 @@ class ViewportCore:
 
     def mouseMoveEvent(self, e):
         pos = e.position()
+        old_pos = self.hover_pos
         self.hover_pos = pos
         if self._press is not None:
             d = pos - self._last
@@ -829,9 +832,9 @@ class ViewportCore:
             return
         now = time.perf_counter()
         hovered_label = self._label_dot_at(pos)
-        if hovered_label != self._label_hover:
-            self._label_hover = hovered_label
-            self.overlay.update()
+        label_changed = hovered_label != self._label_hover
+        self._label_hover = hovered_label
+        previous = self.state.hovered
         if now - self._last_hover_pick > 0.03:
             self._last_hover_pick = now
             sid = self.pick_at(pos)
@@ -840,7 +843,22 @@ class ViewportCore:
                 self.hoverChanged.emit(sid)
                 self.setCursor(Qt.CrossCursor if self.measure_mode else
                                (Qt.PointingHandCursor if sid >= 0 else Qt.ArrowCursor))
-        self.overlay.update()
+        if label_changed or previous != self.state.hovered:
+            self.overlay.update()
+        elif pos != old_pos and self.state.hovered >= 0:
+            self._move_tooltip()
+
+    def _move_tooltip(self):
+        """Only the tooltip follows the pointer. Invalidate both locations, even across an edge flip."""
+        painted = self._painted_tooltip
+        if painted is None or painted[0] != self.state.hovered:
+            if painted is not None or (self.settings.get("show_hover_tooltip", True) and not self.names_hidden()):
+                self.overlay.update()
+            return
+        rect = painted[1]
+        new = self._tooltip_rect(rect.width(), rect.height())
+        # Include the antialiased border and the extra width of the text's clipping rect.
+        self.overlay.update(rect.united(new).adjusted(-2, -2, 13, 2).toAlignedRect())
 
     def focusNextPrevChild(self, next):
         if self.labels_on and self._label_signature:
@@ -882,7 +900,9 @@ class ViewportCore:
         super().keyPressEvent(e)
 
     def mouseReleaseEvent(self, e):
-        if self._press is not None and not self._moved:
+        if self._press is None:        # caption, measurement or history press already handled
+            return
+        if not self._moved:
             sid = self.pick_at(e.position())
             if self._button == Qt.LeftButton:
                 self.structureClicked.emit(sid, e.modifiers())
@@ -907,6 +927,8 @@ class ViewportCore:
 
     def leaveEvent(self, e):
         self.hover_pos = None
+        if self._label_hover is not None or self._painted_tooltip is not None:
+            self.overlay.update()
         self._label_hover = None
         if self.state.hovered != -1:
             self.state.set_hovered(-1)
@@ -1215,12 +1237,12 @@ class ViewportCore:
             self.measure_points = []
         self.setCursor(Qt.CrossCursor if on else Qt.ArrowCursor)
         self.measureChanged.emit(self.measure_text())
-        self.update()
+        self.overlay.update()
 
     def clear_measure(self):
         self.measure_points = []
         self.measureChanged.emit(self.measure_text())
-        self.update()
+        self.overlay.update()
 
     def _length_text(self, units):
         if self.model.sidecar.get("mixed_schematic_scale"):
@@ -1408,7 +1430,17 @@ class ViewportCore:
         p.setFont(font)
         p.drawText(QRectF(x0 - 40, y - 22, px + 80, 16), Qt.AlignCenter, self._format_length(nice))
 
+    def _tooltip_rect(self, w, h):
+        x = self.hover_pos.x() + 16
+        y = self.hover_pos.y() + 18
+        if x + w > self.width() - 4:
+            x = self.hover_pos.x() - w - 12
+        if y + h > self.height() - 4:
+            y = self.hover_pos.y() - h - 12
+        return QRectF(x, y, w, h)
+
     def _paint_hover(self, p):
+        self._painted_tooltip = None
         sid = self.state.hovered
         if (sid < 0 or self.hover_pos is None or self._press is not None or self.names_hidden()
                 or not self.settings.get("show_hover_tooltip", True)):
@@ -1426,13 +1458,9 @@ class ViewportCore:
         fm, fm2 = QFontMetricsF(font), QFontMetricsF(small)
         w = max(fm.horizontalAdvance(text), fm2.horizontalAdvance(sub)) + 22
         h = fm.height() + (fm2.height() if sub else 0) + 10
-        x = self.hover_pos.x() + 16
-        y = self.hover_pos.y() + 18
-        if x + w > self.width() - 4:
-            x = self.hover_pos.x() - w - 12
-        if y + h > self.height() - 4:
-            y = self.hover_pos.y() - h - 12
-        rect = QRectF(x, y, w, h)
+        rect = self._tooltip_rect(w, h)
+        self._painted_tooltip = sid, rect
+        x, y = rect.x(), rect.y()
         path = QPainterPath()
         path.addRoundedRect(rect, 8, 8)
         # Isolate the tooltip from brushes left by labels or other overlays.

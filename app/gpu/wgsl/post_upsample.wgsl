@@ -1,5 +1,5 @@
 // UPSAMPLE. Joint-bilateral 2x upsample of a half-res SSAO/GI texture to full resolution.
-// Bindings: 0 uniform, 1 nd (full-res, unfilterable), 2 lo (half-res rgba16float), 3 hi (full-res rgba16float),
+// Bindings: 0 uniform, 1 nd (full-res, unfilterable), 2 lo (half-res rgba16float), 3 hi (full-res r16float),
 // 4 lo_nd (half-res rgba32float, nd of each block's representative pixel, post_down.wgsl).
 // Full pixel q lies at q/2 - 1/4 in half-res texel-index space (texel centres at block centres), so the bilinear weights
 // are 3/4 for the block that contains q and 1/4 for its neighbour on q's side of the block. Each of the four texels is
@@ -24,16 +24,14 @@ fn fs_upsample(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(t_nd, q, 0);
     if (c.w <= 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
     let lo_max = vec2<i32>(textureDimensions(t_lo)) - 1;
-    let i0 = (q + 1) / 2 - 1;                                    // block to the left/below of q's position
+    let i0 = ((q + 1) >> vec2<u32>(1u)) - 1;                     // block to the left/below of q's position
     let f = vec2<f32>(0.75 - 0.5 * f32(q.x & 1), 0.75 - 0.5 * f32(q.y & 1));   // weight of block i0 + 1
     var sum = vec4<f32>(0.0);
     var wsum = 0.0;
     for (var k: i32 = 0; k < 4; k++) {
         let dx = k & 1;
         let dy = k >> 1;
-        var bil = 1.0;
-        if (dx == 1) { bil *= f.x; } else { bil *= 1.0 - f.x; }
-        if (dy == 1) { bil *= f.y; } else { bil *= 1.0 - f.y; }
+        let bil = select(1.0 - f.x, f.x, dx == 1) * select(1.0 - f.y, f.y, dy == 1);
         let ij = clamp(i0 + vec2<i32>(dx, dy), vec2<i32>(0), lo_max);
         let s = textureLoad(t_lo_nd, ij, 0);
         var w = exp(-abs(s.w - c.w) / (0.02 * c.w + 1e-4));
@@ -43,6 +41,6 @@ fn fs_upsample(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         wsum += w;
     }
     var o = sum / wsum;
-    if (u.mode == 1) { o.a = textureLoad(t_hi, q, 0).a; }
+    if (u.mode == 1) { o.a = textureLoad(t_hi, q, 0).r; }
     return o;
 }

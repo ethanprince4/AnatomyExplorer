@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 
 from .camera import OrbitCamera
 from .renderer import Renderer
+from .state import MAX_STRUCTURES
 from .ui import theme
 
 VIEWS = {
@@ -22,6 +23,82 @@ VIEWS = {
     "superior": (0.0, math.radians(89.0)),
     "inferior": (0.0, -math.radians(89.0)),
 }
+
+_BOX_BITS = np.array([(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=bool)
+
+
+def _clip_key(clip):
+    planes, enabled, mode = clip
+    return tuple(planes), tuple(enabled), mode
+
+
+def _label_frame_key(view, visible):
+    """Geometry behind a label probe, including the logical-to-buffer mapping.
+
+    Hover and decoration do not move opaque pixels. Ghost selection, opacity,
+    clipping, and the slice pass can change them without changing visibility.
+    """
+    state, renderer = view.state, view.renderer
+    ghost = getattr(state, "ghost_focus", None)
+    settings = getattr(view, "settings", {})
+    clip = _clip_key(view.clip_uniforms()) if hasattr(view, "clip_uniforms") else None
+    return (id(renderer), renderer.last_vp.tobytes(), tuple(renderer.size), view.width(), view.height(),
+            visible.tobytes(), clip, getattr(view, "radiology_slice", False),
+            settings.get("ghost_alpha"), settings.get("color_mode"), getattr(renderer, "anim_t", None),
+            None if ghost is None else (ghost.tobytes(), tuple(state.selected)),
+            tuple(np.asarray(a).tobytes() if a is not None else None for a in
+                  (getattr(state, "system_alpha", None), getattr(state, "part_alpha", None),
+                   getattr(view.ds, "noclip_mask", None))))
+
+
+def _probe_pixels(x, y, width, height, size):
+    """Batch version of _gl_xy. Keep both floors before the bottom-up flip."""
+    rw, rh = size
+    pixels = np.empty((len(x), 2), dtype=np.int64)
+    pixels[:, 0] = np.floor(x * rw / max(width, 1))
+    pixels[:, 1] = rh - 1 - np.floor(y * rh / max(height, 1))
+    return pixels
+
+
+def _group_key(groups):
+    """Track edits to ordered membership and pins without formatting arrays."""
+    if groups is None:
+        return None
+    return tuple((g[0], tuple(g[1]), tuple(g[3]) if len(g) > 3 and g[3] is not None else None)
+                 for g in groups)
+
+
+def _id_regions(ids):
+    """Index tight (row, column) slices by zero-based structure ID in one pass.
+
+    For small images, direct masks are inexpensive and avoid constructing a
+    potentially sparse index. Don't allocate by an unbounded readback value.
+    """
+    if ids.size < 256 * 256:
+        return None
+    largest = int(ids.max())
+    if not 0 < largest <= MAX_STRUCTURES:
+        return {} if largest <= 0 else None
+    from scipy.ndimage import find_objects
+    return {sid: region for sid, region in enumerate(find_objects(ids, max_label=largest))
+            if region is not None}
+
+
+def _region_union(regions):
+    """Half-open extent in image coordinates, or None for no occupied pixels."""
+    if not regions:
+        return None
+    return (min(x.start for y, x in regions), min(y.start for y, x in regions),
+            max(x.stop for y, x in regions), max(y.stop for y, x in regions))
+
+
+def _image_bounds(ids, regions):
+    if regions is not None:
+        return _region_union(regions.values())
+    yy, xx = np.nonzero(ids > 0)
+    if len(xx):
+        return int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1
+    return None
 
 
 class TrackpadInput:
@@ -250,6 +327,9 @@ class Viewport(QOpenGLWidget):
         self.landmark_hosts = []
         self.focus_landmark = None
         self._lm_cache = []
+        self._landmark_depths = None
+        self._atlas_layout = None
+        self._atlas_hits = None
         self._landmark_focus_last = None
         self._label_specimen_bounds = None
         self._structure_labels = []
@@ -275,6 +355,9 @@ class Viewport(QOpenGLWidget):
         self.section_anchors = []      # [(sid, anchor_xyz, weight)] on the current cut face
         self._reference_anchors = []   # the same for a radiology case's labels on an uncut (projection) view
         self._reference_key = None
+        self._reference_timer = QTimer(self)
+        self._reference_timer.setSingleShot(True)
+        self._reference_timer.timeout.connect(self.update)
         self._section_geometry = None
         self.last_section_frame = None
         self._section_rects = []       # screen rectangles of the drawn labels, for clicking
@@ -288,6 +371,7 @@ class Viewport(QOpenGLWidget):
         self.setAccessibleDescription("Visible anatomy labels are numbered circles. Tab moves between circles; Space toggles a caption; Escape closes captions.")
         self.setMinimumSize(320, 240)
         self.overlay = Overlay(self)
+        self._overlay_drawn = False
         self.auto_rotate = False
         self.touch = TrackpadInput(self)
         self.home_view = None          # what "home" means when it is not reset_view (a micro model's framing)
@@ -301,6 +385,11 @@ class Viewport(QOpenGLWidget):
         vertices, indices = self.ds.load_geometry()
         self._section_geometry = (vertices, indices)      # kept: sections and label anchors reuse it
         self.renderer = Renderer(self.ctx, self.ds, vertices, indices, cap_depth=getattr(self.ds, "cap_depth", False))
+        # Qt can recreate the context after reparenting the widget.
+        self._fbo = self._pick_frame_key = None
+        self._state_dirty = True
+        self._landmark_depths = self._atlas_hits = self._cut_label_pixels = None
+        self._reference_key = self._on_body_search_key = None
         self.gl_info = f"{self.ctx.info['GL_RENDERER']} · OpenGL {self.ctx.info['GL_VERSION'].split(' ')[0]}"
         self.glReady.emit()
 
@@ -308,14 +397,19 @@ class Viewport(QOpenGLWidget):
         dpr = self.devicePixelRatioF()
         return round(self.width() * dpr), round(self.height() * dpr)
 
-    def _frame_key(self):
+    def _frame_key(self, size=None, clip=None):
         """Inputs to the ID/depth buffers, including changes awaiting Qt's next paint."""
-        w, h = self._physical_size()
-        scale = float(self.settings.get("render_scale", 1.0))
-        size = max(int(w * scale), 2), max(int(h * scale), 2)
-        vp = self.camera.proj(size[0] / size[1]) @ self.camera.view()
-        return (size, vp.tobytes(), repr(self.clip_uniforms()),
-                repr(sorted(self.settings.items())))
+        if size is None:
+            w, h = self._physical_size()
+            scale = float(self.settings.get("render_scale", 1.0))
+            size = max(int(w * scale), 2), max(int(h * scale), 2)
+        clip = self.clip_uniforms() if clip is None else clip
+        # OrbitCamera's complete pose is cheaper to snapshot than rebuilding
+        # its basis, view and projection. Copy mutable inputs by value.
+        c = self.camera
+        return (size, tuple(c.target), c.distance, c.yaw, c.pitch, c.fov,
+                _clip_key(clip), self.radiology_slice,
+                getattr(self.renderer, "anim_t", None), repr(self.settings))
 
     def paintGL(self):
         if self.renderer is None:
@@ -329,7 +423,8 @@ class Viewport(QOpenGLWidget):
             animating = True
         w, h = self._physical_size()
         scale = float(self.settings.get("render_scale", 1.0))
-        self.renderer.resize(max(int(w * scale), 2), max(int(h * scale), 2))
+        size = max(int(w * scale), 2), max(int(h * scale), 2)
+        self.renderer.resize(*size)
         self.renderer.screen_size = (w, h)
         if self._state_dirty:
             self.renderer.update_state(self.state.build_texture())
@@ -341,10 +436,11 @@ class Viewport(QOpenGLWidget):
             self._fbo = self.ctx.detect_framebuffer(fbo_id)
             self._fbo_id = (fbo_id, w, h)
         from .ui.wall_background import viewport_background
-        self.renderer.render(self._fbo, self.camera, viewport_background(self, self.settings), self.clip_uniforms(),
+        clip = self.clip_uniforms()
+        self.renderer.render(self._fbo, self.camera, viewport_background(self, self.settings), clip,
                              hover_id=self.state.hovered, has_selection=bool(self.state.selected),
                              radiology_slice=self.radiology_slice)
-        self._pick_frame_key = self._frame_key()
+        self._pick_frame_key = self._frame_key(size, clip) if self.renderer.frame_ok else None
         self._update_landmarks()
         self._update_reference_anchors()
         self._update_structure_labels()
@@ -354,7 +450,8 @@ class Viewport(QOpenGLWidget):
             reserve_caption_space(self)
         self._update_on_body_search()
         self.frameTimed.emit((time.perf_counter() - t0) * 1000.0)
-        self.overlay.update()
+        if self._overlay_drawn or self._overlay_visible():
+            self.overlay.update()
         if animating:
             self.update()
 
@@ -377,6 +474,7 @@ class Viewport(QOpenGLWidget):
         None restores ordinary atlas labels; an empty list deliberately hides them.
         """
         self._radiology_label_groups = groups
+        self._reference_timer.stop()
         self._radiology_labels_on = bool(groups)
         self._reference_anchors = []
         self._reference_key = None
@@ -410,19 +508,12 @@ class Viewport(QOpenGLWidget):
 
     def clip_uniforms(self):
         planes = []
-        normals = self.clip_axes
-        for i, n in enumerate(normals):
-            n = np.array(n)
-            if self.clip_flip[i]:
-                n = -n
-            d = -float(np.dot(n, self._clip_point(i)))
-            planes.append((float(n[0]), float(n[1]), float(n[2]), d))
+        for i, normal in enumerate(self.clip_axes):
+            sign = -1.0 if self.clip_flip[i] else 1.0
+            n = tuple(sign * float(x) for x in normal)
+            # The point on each plane has just one nonzero coordinate.
+            planes.append((*n, -n[self.CLIP_AXIS[i]] * float(self.clip_pos[i])))
         return planes, self.clip_on, self.clip_mode
-
-    def _clip_point(self, i):
-        p = np.zeros(3)
-        p[[0, 2, 1][i]] = self.clip_pos[i]
-        return p
 
     # ------------------------------------------------------------------ camera helpers
     def aspect(self):
@@ -551,7 +642,9 @@ class Viewport(QOpenGLWidget):
     def _ensure_pick_frame(self):
         # A click/pinch may arrive before a queued repaint after an orbit,
         # hide, resize or scale change. Never read those previous ID/depth pixels.
-        if self._state_dirty or self._pick_frame_key != self._frame_key():
+        renderer = getattr(self, "renderer", None)
+        if (self._state_dirty or self._pick_frame_key != self._frame_key()
+                or (renderer is not None and not renderer.frame_ok)):
             self.paintGL()
 
     def pick_at(self, pos):
@@ -589,6 +682,7 @@ class Viewport(QOpenGLWidget):
         entries = self._on_body_search_entries
         if not entries or self.renderer is None or not self.renderer.frame_ok:
             self.on_body_search_markers = []
+            self._on_body_search_key = None
             return
         visible = self.state.visible_mask()
         resolved = []
@@ -610,7 +704,7 @@ class Viewport(QOpenGLWidget):
             resolved.extend((entry_rank, sid, title) for sid in dict.fromkeys(sids[:4]))
             if rank > 12:
                 break
-        key = (self.renderer.last_vp.tobytes(), tuple(resolved), visible.tobytes(), self.renderer.size)
+        key = (_label_frame_key(self, visible), tuple(resolved))
         if key == self._on_body_search_key:
             return
         self._on_body_search_key = key
@@ -619,42 +713,33 @@ class Viewport(QOpenGLWidget):
             return
 
         w, h = self.width(), self.height()
-        points, owners = [], []
-        vp = self.renderer.last_vp
-        for owner, (_rank, sid, _title) in enumerate(resolved):
-            center = np.asarray(self.ds.centroid[sid], dtype=float)
-            corners = np.asarray([np.where(bits, self.ds.bbox_max[sid], self.ds.bbox_min[sid])
-                                  for bits in np.ndindex(2, 2, 2)], dtype=float)
-            clip_center = vp @ np.append(center, 1.0)
-            if clip_center[3] <= 1e-6:
-                continue
-            ndc = clip_center[:3] / clip_center[3]
-            cx, cy = (ndc[0] * .5 + .5) * w, (1 - (ndc[1] * .5 + .5)) * h
-            projected = []
-            for corner in corners:
-                clip = vp @ np.append(corner, 1.0)
-                if clip[3] > 1e-6:
-                    q = clip[:3] / clip[3]
-                    projected.append(((q[0] * .5 + .5) * w, (1 - (q[1] * .5 + .5)) * h))
-            if not projected:
-                continue
-            x0 = max(1.0, min(x for x, _ in projected))
-            x1 = min(w - 1.0, max(x for x, _ in projected))
-            y0 = max(1.0, min(y for _, y in projected))
-            y1 = min(h - 1.0, max(y for _, y in projected))
-            if x0 >= x1 or y0 >= y1:
-                continue
-            # Sample a compact grid over the projected bounds. Each retained anchor is a real
-            # frontmost ID pixel for this structure, never a projected centroid guess.
-            for gy in np.linspace(y0, y1, 5):
-                for gx in np.linspace(x0, x1, 5):
-                    points.append(self._gl_xy(QPointF(float(gx), float(gy))))
-                    owners.append((owner, float(gx), float(gy), cx, cy))
-        hits = self.renderer.pick_many(points)
+        # Project the same nine vectors per result together, using matrix-vector
+        # products like project(). Corners behind the eye do not bound the grid.
+        sids = np.array([sid for _, sid, _ in resolved])
+        points = np.ones((len(sids), 9, 4))
+        points[:, 0, :3] = self.ds.centroid[sids]
+        points[:, 1:, :3] = np.where(_BOX_BITS, self.ds.bbox_max[sids, None], self.ds.bbox_min[sids, None])
+        clip = (self.renderer.last_vp @ points[..., None])[..., 0]
+        front = clip[..., 3] > 1e-6
+        ndc = clip[..., :2] / np.maximum(clip[..., 3:4], 1e-6)
+        sx = (ndc[..., 0] * .5 + .5) * w
+        sy = (1 - (ndc[..., 1] * .5 + .5)) * h
+        valid = front[:, 1:]
+        x0 = np.maximum(1., sx[:, 1:].min(axis=1, where=valid, initial=np.inf))
+        x1 = np.minimum(w - 1., sx[:, 1:].max(axis=1, where=valid, initial=-np.inf))
+        y0 = np.maximum(1., sy[:, 1:].min(axis=1, where=valid, initial=np.inf))
+        y1 = np.minimum(h - 1., sy[:, 1:].max(axis=1, where=valid, initial=-np.inf))
+        owners = np.flatnonzero(front[:, 0] & (x0 < x1) & (y0 < y1))
+        # Preserve owner, row, column order and the first hit on distance ties.
+        xs = np.tile(np.linspace(x0[owners], x1[owners], 5, axis=1), (1, 5)).ravel()
+        ys = np.repeat(np.linspace(y0[owners], y1[owners], 5, axis=1), 5, axis=1).ravel()
+        hits = self.renderer.pick_many(_probe_pixels(xs, ys, w, h, self.renderer.size))
+        if len(xs) and not any(hit >= 0 for hit in hits):
+            self._on_body_search_key = None
         best = {}
-        for hit, (owner, x, y, cx, cy) in zip(hits, owners):
-            if hit != resolved[owner][1]:
-                continue
+        for i in np.flatnonzero(np.repeat(sids[owners], 25) == hits):
+            owner = int(owners[i // 25])
+            x, y, cx, cy = float(xs[i]), float(ys[i]), sx[owner, 0], sy[owner, 0]
             distance = (x - cx) ** 2 + (y - cy) ** 2
             if owner not in best or distance < best[owner][0]:
                 best[owner] = (distance, x, y)
@@ -726,7 +811,7 @@ class Viewport(QOpenGLWidget):
                         self.measure_points = []
                     self.measure_points.append(np.asarray(hit, dtype=np.float64))
                     self.measureChanged.emit(self.measure_text())
-                    self.update()
+                    self.overlay.update()
                 return
         self._press = e.position()
         self._last = e.position()
@@ -790,9 +875,9 @@ class Viewport(QOpenGLWidget):
             rank = next((rank for rank,sid,*_ in self.on_body_search_markers if sid==search_sid),None)
             if rank is not None and rank != self._on_body_search_active[0]:
                 self.searchMarkerHovered.emit(rank)
-        if label_hover != self._structure_label_hover:
-            self._structure_label_hover = label_hover
-            self.overlay.update()
+        label_changed = label_hover != self._structure_label_hover
+        self._structure_label_hover = label_hover
+        had_tooltip = self._hover_visible()
         now = time.perf_counter()
         if now - self._last_hover_pick > 0.03:
             self._last_hover_pick = now
@@ -800,10 +885,15 @@ class Viewport(QOpenGLWidget):
             if sid != self.state.hovered:
                 self.state.set_hovered(sid)
                 self.hoverChanged.emit(sid)
-        self.overlay.update()
+        if label_changed or had_tooltip or self._hover_visible():
+            self.overlay.update()
 
     def mouseReleaseEvent(self, e):
-        if self._press is not None and not self._moved:
+        if self._press is None:
+            # Dots, captions, search pins and measurements handle the press
+            # themselves. They already invalidate the affected layer.
+            return
+        if not self._moved:
             sid = self.pick_at(e.position())
             if self._button == Qt.LeftButton:
                 self.structureClicked.emit(sid, e.modifiers())
@@ -811,7 +901,12 @@ class Viewport(QOpenGLWidget):
                 self.contextMenuRequested.emit(sid, e.globalPosition().toPoint())
         self._press = None
         self._moved = False
-        self.update()
+        # A pending last drag frame will still run. Only rotation and the
+        # depth test suspended during landmark drags need a new GL frame.
+        if self.auto_rotate or self._lm_cache:
+            self.update()
+        elif self._hover_visible():
+            self.overlay.update()
 
     def mouseDoubleClickEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -899,7 +994,9 @@ class Viewport(QOpenGLWidget):
 
     def _update_landmarks(self):
         items = []
-        if self.settings.get("show_landmarks", True):
+        if (self.settings.get("show_landmarks", True) and (self.landmark_hosts or self.focus_landmark is not None)
+                and self.labels_on and not self._on_body_search_entries
+                and self._radiology_label_groups is None and not any(self.clip_on) and self.renderer.frame_ok):
             idxs = []
             for sid in self.landmark_hosts:
                 idxs.extend(self.ds.landmarks_of.get(sid, ()))
@@ -919,7 +1016,14 @@ class Viewport(QOpenGLWidget):
                 probes.append((i, pr))
             depths = []
             if probes and self._press is None:
-                depths = self.renderer.depths_at([self._gl_xy(QPointF(pr[0], pr[1])) for _, pr in probes])
+                pixels = tuple(self._gl_xy(QPointF(pr[0], pr[1])) for _, pr in probes)
+                key = (_label_frame_key(self, vis), pixels)
+                if self._landmark_depths is not None and self._landmark_depths[0] == key:
+                    depths = self._landmark_depths[1]
+                else:
+                    depths = self.renderer.depths_at(pixels)
+                    # A failed read must get a fresh opportunity on the next frame.
+                    self._landmark_depths = (key, depths) if depths and None not in depths else None
 
             def lin(d):
                 z = d * 2 - 1
@@ -1068,22 +1172,18 @@ class Viewport(QOpenGLWidget):
     def _update_structure_labels(self):
         self._structure_labels = []
         self._structure_label_metadata = {}
-        if not self.labels_on or self._on_body_search_entries:
+        if not self.labels_on or self._on_body_search_entries or not self.renderer.frame_ok:
             return
         if self.active_section() is not None:
             self._update_cut_pixel_labels()
             self._sync_structure_label_set()
             return
-        # Case references and cut faces use their exact authored / intersection
-        # anchors, but participate in the same click and caption state as the atlas.
-        if self._radiology_label_groups is not None or self.active_section() is not None:
-            anchors = self.section_anchors if self.active_section() is not None else self._reference_anchors
-            texts = getattr(self, "_section_texts", []) if self.active_section() is not None else [a[3] for a in anchors]
-            for index, (sid, anchor, *_rest) in enumerate(anchors):
+        if self._radiology_label_groups is not None:
+            for index, (sid, anchor, _weight, text) in enumerate(self._reference_anchors):
                 point = self.project(anchor)
                 if point is None or not (0 <= point[0] < self.width() and 0 <= point[1] < self.height()):
                     continue
-                text = texts[index] if index < len(texts) and texts[index] else self.ds.structures[sid]["name"]
+                text = text or self.ds.structures[sid]["name"]
                 match = re.match(r"^(\d+)\s{2,}(.+)$", text)
                 text, number = (match.group(2), int(match.group(1))) if match else (text, None)
                 key = ("section", int(sid), text, index)
@@ -1091,40 +1191,67 @@ class Viewport(QOpenGLWidget):
                 self._structure_label_metadata[key] = (int(sid), text, number)
             self._sync_structure_label_set()
             return
-        visible = np.flatnonzero(self.state.visible_mask())
+        mask = self.state.visible_mask()
         scope = getattr(self, '_lesson_label_scope', None) if self.lesson_label_mode_active else None
-        if scope:
-            visible = visible[np.isin(visible, tuple(scope))]
+        layout_key = (mask.tobytes(), tuple(self.state.selected), frozenset(scope) if scope else None)
+        if self._atlas_layout is None or self._atlas_layout[0] != layout_key:
+            # Only visibility, lesson scope and selection affect the world-space
+            # priority order and bounds. Keep a single layout across camera moves.
+            visible = np.flatnonzero(mask)
+            if scope:
+                visible = visible[np.isin(visible, tuple(scope))]
+            if len(visible):
+                lo, hi = self.ds.bbox_min[visible], self.ds.bbox_max[visible]
+                sizes = np.linalg.norm(hi - lo, axis=1)
+                picked = np.isin(visible, np.asarray(self.state.selected, dtype=np.int64))
+                visible = visible[np.lexsort((-sizes, ~picked))]
+                points = np.column_stack((self.ds.centroid[visible], np.ones(len(visible))))
+                low, high = lo.min(axis=0), hi.max(axis=0)
+                corners = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1])
+                           for z in (low[2], high[2])]
+                self._atlas_layout = layout_key, visible, points, corners
+            else:
+                self._atlas_layout = layout_key, visible, None, None
+        _, visible, points, corners = self._atlas_layout
         if not len(visible):
             self._structure_label_signature = ()
             self._structure_label_number_ids = ()
             self._structure_label_open.clear()
             self._publish_labels_open_state()
             return
-        # Project in one batch; label only structures actually present at the anchor pixel.
-        points = np.column_stack((self.ds.centroid[visible], np.ones(len(visible))))
-        clip = points @ self.renderer.last_vp.T
-        front = clip[:,3] > 1e-6
-        ndc = clip[:,:3] / np.maximum(clip[:,3:4],1e-6)
-        sizes = np.linalg.norm(self.ds.bbox_max[visible]-self.ds.bbox_min[visible],axis=1)
-        # selected first, then largest first; ties keep structure order (stable sort)
-        picked = np.isin(visible, np.asarray(self.state.selected, dtype=np.int64))
-        order = np.lexsort((-sizes, ~picked))
-        on_screen = front & np.all(np.abs(ndc) <= 1, axis=1)
-        limit = int(self.settings.get("max_landmarks",60))
-        # The first limit*3 on-screen anchors are the only ones that can ever be probed, so read
-        # their ids back together in one batch, then apply the same stop rules in the same order.
-        candidates = []
-        w, h = self.width(), self.height()
-        for i in order[on_screen[order]][:limit*3]:
-            x=(ndc[i,0]*.5+.5)*w
-            y=(1-(ndc[i,1]*.5+.5))*h
-            candidates.append((int(visible[i]),x,y))
-        found = self.renderer.pick_many([self._gl_xy(QPointF(x,y)) for _,x,y in candidates])
-        for (sid,x,y),hit in zip(candidates,found):
-            if hit == sid:
-                self._structure_labels.append((sid,x,y))
-            if len(self._structure_labels)>=limit:break
+        limit = max(0, int(self.settings.get("max_landmarks", 60)))
+        key = (_label_frame_key(self, mask), layout_key, limit)
+        if self._atlas_hits is not None and self._atlas_hits[0] == key:
+            self._structure_labels = list(self._atlas_hits[1])
+            self._label_specimen_bounds = self._atlas_hits[2]
+        else:
+            # Only the first 3 * limit on-screen points are ever probed.
+            # Try a prefix in priority order, expanding to all if zoomed in.
+            count = len(points)
+            prefix = min(count, max(256, limit * 4))
+            for end in (prefix, count):
+                clip = points[:end] @ self.renderer.last_vp.T
+                ndc = clip[:, :3] / np.maximum(clip[:, 3:4], 1e-6)
+                on_screen = (clip[:, 3] > 1e-6) & np.all(np.abs(ndc) <= 1, axis=1)
+                indices = np.flatnonzero(on_screen)[:limit * 3]
+                if len(indices) == limit * 3 or end == count:
+                    break
+            w, h = self.width(), self.height()
+            x = (ndc[indices, 0] * .5 + .5) * w
+            y = (1 - (ndc[indices, 1] * .5 + .5)) * h
+            found = self.renderer.pick_many(_probe_pixels(x, y, w, h, self.renderer.size))
+            matches = np.flatnonzero(visible[indices] == found)[:limit]
+            self._structure_labels = [(int(visible[indices[i]]), x[i], y[i]) for i in matches]
+            # The entire specimen determines the rail positions, even when
+            # only a handful of structures have a visible centroid.
+            projected = [point for corner in corners if (point := self.project(corner)) is not None]
+            if projected:
+                xs, ys, _ = zip(*projected)
+                self._label_specimen_bounds = min(xs), min(ys), max(xs), max(ys)
+            # pick_many returns all misses on a failed read. Don't persist that
+            # ambiguous result, or reuse a previous view's bounds behind the eye.
+            self._atlas_hits = ((key, tuple(self._structure_labels), self._label_specimen_bounds)
+                                if projected and (not len(indices) or any(hit >= 0 for hit in found)) else None)
 
         # Landmarks are annotation occurrences, not a second card renderer.
         # Hidden anchors stay hidden unless the user explicitly focused one.
@@ -1137,17 +1264,6 @@ class Viewport(QOpenGLWidget):
             key = ("landmark", index)
             self._structure_labels.append((key, float(point[0]), float(point[1])))
             self._structure_label_metadata[key] = (int(landmark["sid"]), landmark["name"], None)
-        # The full visible specimen, rather than just its label anchors, defines
-        # the outer caption rails. Case projection views use their ID silhouette.
-        lo = self.ds.bbox_min[visible].min(axis=0)
-        hi = self.ds.bbox_max[visible].max(axis=0)
-        corners = np.array([[x, y, z] for x in (lo[0], hi[0])
-                            for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-        projected = [self.project(point) for point in corners]
-        projected = [point for point in projected if point is not None]
-        if projected:
-            self._label_specimen_bounds = (min(point[0] for point in projected), min(point[1] for point in projected),
-                                           max(point[0] for point in projected), max(point[1] for point in projected))
         self._sync_structure_label_set()
 
     def _update_cut_pixel_labels(self):
@@ -1157,10 +1273,9 @@ class Viewport(QOpenGLWidget):
         can admit a small gland that the clipping plane removed altogether.
         The renderer's ID image is the authority for what is physically shown.
         """
-        key=(self.renderer.last_vp.tobytes(),tuple(self.renderer.size),
-             repr(self.clip_uniforms()),self.state.visible_mask().tobytes(),
-             repr(self._radiology_label_groups),repr(self.section_anchors),
-             repr(getattr(self,'_lesson_label_scope',None)),self.lesson_label_mode_active)
+        scope = getattr(self, '_lesson_label_scope', None) if self.lesson_label_mode_active else None
+        key = (_label_frame_key(self, self.state.visible_mask()), _group_key(self._radiology_label_groups),
+               tuple(sid for sid, *_ in self.section_anchors), frozenset(scope) if scope else None)
         cached=getattr(self,'_cut_label_pixels',None)
         if cached is not None and cached[0]==key:
             self._structure_labels=list(cached[1]);self._structure_label_metadata=dict(cached[2])
@@ -1173,22 +1288,31 @@ class Viewport(QOpenGLWidget):
         if ids is None:return
         # GL readback starts at the bottom; Qt overlay coordinates start at the top.
         ids=ids[::-1, :][::step, ::step]
-        yy,xx=np.nonzero(ids>0)
-        self._label_specimen_bounds=((xx.min()*step/rw*self.width(),yy.min()*step/rh*self.height(),
-            (xx.max()+1)*step/rw*self.width(),(yy.max()+1)*step/rh*self.height()) if len(xx) else None)
+        regions = _id_regions(ids)
+        bounds = _image_bounds(ids, regions)
+        self._label_specimen_bounds = None
+        if bounds:
+            left, top, right, bottom = bounds
+            self._label_specimen_bounds = (left*step/rw*self.width(), top*step/rh*self.height(),
+                                           right*step/rw*self.width(), bottom*step/rh*self.height())
         if self._radiology_label_groups is not None:
             entries=[(g[0],g[1],g[3] if len(g)>3 else None) for g in self._radiology_label_groups]
         else:
             entries=[(self.ds.structures[sid]['name'],[sid],None) for sid,*_ in self.section_anchors]
-            scope=getattr(self,'_lesson_label_scope',None) if self.lesson_label_mode_active else None
             if scope:entries=[entry for entry in entries if entry[1][0] in scope]
         # Authored groups often share fallback members. Reuse each member's
         # eligibility while placing labels from this fixed sampled image.
-        member_eligible={}
+        member_eligible = {}
+        full = (slice(0, ids.shape[0]), slice(0, ids.shape[1]))
+
+        def region_for(member):
+            return full if regions is None or member < 0 else regions.get(member)
+
         def has_pixels(member):
             member=int(member)
             if member not in member_eligible:
-                member_eligible[member]=np.count_nonzero(ids==member+1)>=3
+                area = region_for(member)
+                member_eligible[member] = area is not None and np.count_nonzero(ids[area] == member+1) >= 3
             return member_eligible[member]
         for index,(text,members,pin) in enumerate(entries):
             # Respect an authored preferred anatomical member before its fallbacks.
@@ -1208,30 +1332,44 @@ class Viewport(QOpenGLWidget):
                 for member in members:
                     member=int(member)
                     if not member_eligible.get(member,True):continue
-                    my,mx=np.nonzero(ids==member+1)
+                    area = region_for(member)
+                    if area is None:
+                        member_eligible[member] = False
+                        continue
+                    my, mx = np.nonzero(ids[area] == member+1)
                     member_eligible[member]=len(mx)>=3
                     if len(mx)>=3:
-                        nearest.append((float(np.min((mx-px)**2+(my-py)**2)),member))
+                        nearest.append((float(np.min((mx+area[1].start-px)**2 +
+                                                     (my+area[0].start-py)**2)),member))
                 if nearest:sid=min(nearest)[1]
-            mask=ids==sid+1
-            if 0<=py<mask.shape[0] and 0<=px<mask.shape[1] and mask[py,px]:
+            if 0<=py<ids.shape[0] and 0<=px<ids.shape[1] and ids[py,px]==sid+1:
                 y,x=py,px
             else:
-                my,mx=np.nonzero(mask)
-                x0,x1=int(mx.min()),int(mx.max())+1
-                y0,y1=int(my.min()),int(my.max())+1
-                patch=mask[y0:y1,x0:x1]
+                area = region_for(sid)
+                if area is full:
+                    mask = ids == sid+1
+                    my, mx = np.nonzero(mask)
+                    x0, x1 = int(mx.min()), int(mx.max())+1
+                    y0, y1 = int(my.min()), int(my.max())+1
+                    patch = mask[y0:y1, x0:x1]
+                else:
+                    y0, y1 = area[0].start, area[0].stop
+                    x0, x1 = area[1].start, area[1].stop
+                    patch = ids[area] == sid+1
                 components,count=label(patch)
                 if count>1:patch=components==(np.argmax(np.bincount(components.ravel())[1:])+1)
                 distance=distance_transform_edt(np.pad(patch,1))[1:-1,1:-1]
+                gy,gx=np.ogrid[y0:y1,x0:x1]
                 if at is not None:
-                    gy,gx=np.ogrid[y0:y1,x0:x1]
                     distance=np.where(patch,1/(1+np.sqrt((gx-px)**2+(gy-py)**2))+.002*distance,0)
                 # Two authored numbers can refer to different points on one
                 # fallback organ; retain independently clickable markers.
-                gy,gx=np.ogrid[y0:y1,x0:x1]
+                screen_x, screen_y = gx*step/rw*self.width(), gy*step/rh*self.height()
                 for _,old_x,old_y in self._structure_labels:
-                    distance[((gx*step/rw*self.width()-old_x)**2+(gy*step/rh*self.height()-old_y)**2)<24**2]=0
+                    if (screen_x[0, 0] - old_x >= 24 or old_x - screen_x[0, -1] >= 24 or
+                            screen_y[0, 0] - old_y >= 24 or old_y - screen_y[-1, 0] >= 24):
+                        continue
+                    distance[((screen_x-old_x)**2+(screen_y-old_y)**2)<24**2]=0
                 if not distance.any():distance=distance_transform_edt(np.pad(patch,1))[1:-1,1:-1]
                 y,x=np.unravel_index(int(np.argmax(distance)),distance.shape)
                 y+=y0;x+=x0
@@ -1409,35 +1547,44 @@ class Viewport(QOpenGLWidget):
         """A radiology case's labels on an uncut view: each name points at the pixel deepest inside the largest
         visible patch of its structures, so a label never points at anatomy that is hidden or behind another."""
         groups = self._radiology_label_groups
-        if not groups or self.active_section() is not None:
+        if not groups or self.active_section() is not None or not self.renderer.frame_ok:
             if self._reference_anchors:
                 self._reference_anchors = []
+            if self._reference_timer.isActive():
+                self._reference_timer.stop()
             self._reference_key = None
             return
-        key = (self.renderer.last_vp.tobytes(), tuple(self.renderer.size), self.state.visible_mask().tobytes(),
-               id(groups), tuple(self.state.selected))
+        key = (_label_frame_key(self, self.state.visible_mask()), _group_key(groups), tuple(self.state.selected))
         if key == self._reference_key:
+            if self._reference_timer.isActive():
+                self._reference_timer.stop()
+                self._reference_pending = key
             return
-        # Reading the id buffer every frame would stall an orbit: wait until the view has held still briefly.
+        # Retain a single wake-up for the latest pose. A singleShot per frame
+        # would itself keep requesting new GL frames while the view settles.
         now = time.perf_counter()
         if key != getattr(self, "_reference_pending", None):
             self._reference_pending, self._reference_pending_at = key, now
-            QTimer.singleShot(170, self, self.update)
+            self._reference_timer.start(170)
             return
         if now - self._reference_pending_at < 0.15:
-            QTimer.singleShot(170, self, self.update)
+            if not self._reference_timer.isActive():
+                self._reference_timer.start(170)
             return
-        self._reference_key = key
+        self._reference_timer.stop()
         rw, rh = self.renderer.size
         step = max(1, int(round(min(rw, rh) / 480)))
         ids = self.renderer.read_id_image(step)
+        self._reference_key = key if ids is not None else None
         if ids is not None:
-            yy, xx = np.nonzero(ids > 0)
-            if len(xx):
-                self._label_specimen_bounds = (float(xx.min() * step) / rw * self.width(),
-                    float(max(0,rh-(yy.max()+1)*step)) / rh * self.height(),
-                    float(min(rw, (xx.max() + 1) * step)) / rw * self.width(),
-                    float(rh-yy.min()*step) / rh * self.height())
+            regions = _id_regions(ids)
+            bounds = _image_bounds(ids, regions)
+            if bounds:
+                x0, y0, x1, y1 = bounds
+                self._label_specimen_bounds = (float(x0 * step) / rw * self.width(),
+                    float(max(0, rh-y1*step)) / rh * self.height(),
+                    float(min(rw, x1 * step)) / rw * self.width(),
+                    float(rh-y0*step) / rh * self.height())
         anchors, names = [], {}
         if ids is not None:
             from scipy.ndimage import distance_transform_edt, label
@@ -1458,8 +1605,20 @@ class Viewport(QOpenGLWidget):
                 members = np.asarray([s + 1 for s in sids if s not in names], dtype=np.int32)
                 if not len(members):
                     continue
-                mask = np.isin(ids, members)
-                if not mask.any():
+                # Include one real background pixel around the union wherever
+                # available. This preserves the full-image distance transform,
+                # including along borders where no exterior pixels exist.
+                x0 = y0 = 0
+                if regions is None:
+                    mask = np.isin(ids, members)
+                else:
+                    bounds = _region_union([regions[s-1] for s in members if s-1 in regions])
+                    mask = None
+                    if bounds:
+                        left, bottom, right, top = bounds
+                        x0, y0 = max(0, left-1), max(0, bottom-1)
+                        mask = np.isin(ids[y0:top+1, x0:right+1], members)
+                if mask is None or not mask.any():
                     # see-through anatomy (a translucent finding, or a structure x-ray mode ghosts) never reaches
                     # the opaque id pass: name it at its pin or its centre when that is on screen and uncovered
                     sid = self._see_through_member(members - 1, group[3] if len(group) > 3 else None, ids, step)
@@ -1473,6 +1632,7 @@ class Viewport(QOpenGLWidget):
                     mask = parts == (np.argmax(np.bincount(parts.ravel())[1:]) + 1)
                 depth = distance_transform_edt(mask)
                 y, x = np.unravel_index(int(np.argmax(depth)), depth.shape)
+                y, x = y + y0, x + x0
                 sid = int(ids[y, x]) - 1
                 point = self.renderer.world_at(x * step + step // 2, y * step + step // 2)
                 if point is None or sid in names:
@@ -1551,12 +1711,12 @@ class Viewport(QOpenGLWidget):
             self.measure_points = []
         self.setCursor(Qt.CrossCursor if on else Qt.ArrowCursor)
         self.measureChanged.emit(self.measure_text())
-        self.update()
+        self.overlay.update()
 
     def clear_measure(self):
         self.measure_points = []
         self.measureChanged.emit(self.measure_text())
-        self.update()
+        self.overlay.update()
 
     def _length_text(self, units):
         if not self.measure_scale:                  # a model with no known real size: relative lengths only
@@ -1618,7 +1778,16 @@ class Viewport(QOpenGLWidget):
             p.setPen(QColor("#263b47"))
             p.drawText(rect, Qt.AlignCenter, text)
 
+    def _hover_visible(self):
+        return (self.state.hovered >= 0 and self.hover_pos is not None and self._press is None
+                and self.settings.get("show_hover_tooltip", True))
+
+    def _overlay_visible(self):
+        return bool(self._structure_labels or self.on_body_search_markers or self.measure_points
+                    or self.settings.get("show_gizmo", False) or self._hover_visible())
+
     def paint_overlay(self, p: QPainter):
+        self._overlay_drawn = self._overlay_visible()
         dark = self.settings.get("dark_background", True)
         self._paint_section_labels(p, dark)
         self._paint_structure_labels(p)
@@ -1661,8 +1830,7 @@ class Viewport(QOpenGLWidget):
 
     def _paint_hover(self, p):
         sid = self.state.hovered
-        if (sid < 0 or self.hover_pos is None or self._press is not None
-                or not self.settings.get("show_hover_tooltip", True)):
+        if not self._hover_visible():
             return
         s = self.ds.structures[sid]
         text = s["name"] + (f" ({s['side'].lower()})" if s["side"] else "")

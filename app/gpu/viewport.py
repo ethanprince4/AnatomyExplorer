@@ -8,6 +8,7 @@ the same ``graphicsFailed`` signal and ``graphics_error`` text as the OpenGL vie
 """
 from __future__ import annotations
 
+from copy import copy
 import time
 
 from ..viewer.viewport_core import ViewportCore, _smooth
@@ -22,6 +23,10 @@ def default_renderer_factory(gpu):
 
 
 class WgpuModelViewport(ViewportCore, GpuWidget):
+    # GpuWidget paints with QWidget's backing store. Each new image already
+    # repaints translucent children, including the label and tooltip layer.
+    _scene_paints_overlay = True
+
     def __init__(self, model, state, settings, entry=None, parent=None, renderer_factory=None, present_mode=None,
                  gpu=None):
         GpuWidget.__init__(self, parent, present_mode, gpu)
@@ -92,6 +97,12 @@ class WgpuModelViewport(ViewportCore, GpuWidget):
             self._labels_dirty = True
             self._warm_label_cache = None
 
+    def _dispose_gpu(self):
+        try:
+            self.release_gl()
+        finally:
+            self.release_surface()
+
     def dispose(self):
         """Throw away a viewport that was never used (a failed probe): free the GPU side and the state connections."""
         for signal, slot in ((self.state.render_changed, self._on_state),
@@ -102,8 +113,7 @@ class WgpuModelViewport(ViewportCore, GpuWidget):
             except (RuntimeError, TypeError):
                 pass
         try:
-            self.release_gl()
-            self.release_surface()
+            self._dispose_gpu()
         finally:
             self.setParent(None)
             self.deleteLater()
@@ -120,6 +130,25 @@ class WgpuModelViewport(ViewportCore, GpuWidget):
             self._target = None
         self._drew = self.renderer is not None and not self.graphics_error and bool(getattr(self.renderer, "frame_ok", True))
         return self._drew
+
+    def _capture_overlay(self):
+        # Input can move the camera and rendering can replace last_vp before
+        # the previous frame reaches the translucent child.
+        return copy(self.camera), self.renderer.last_vp.copy()
+
+    def paint_overlay(self, p):
+        slot = self._display
+        renderer = self.renderer
+        if slot is None or slot.overlay is None or renderer is None:
+            return super().paint_overlay(p)
+        # Only the projection, gizmo and scale follow the displayed frame.
+        # Hover, caption toggles and measurement input must stay live.
+        camera, vp = self.camera, renderer.last_vp
+        try:
+            self.camera, renderer.last_vp = slot.overlay
+            super().paint_overlay(p)
+        finally:
+            self.camera, renderer.last_vp = camera, vp
 
     def on_present_error(self, message):
         self.graphics_error = f"Could not draw this model: {message}"

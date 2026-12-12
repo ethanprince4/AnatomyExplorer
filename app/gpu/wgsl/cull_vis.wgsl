@@ -51,8 +51,7 @@ struct VOut {
     @location(2) @interpolate(flat) id: u32,
 };
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VOut {
+fn project_vertex(vi: u32, cut: bool) -> VOut {
     let k = vi / 192u;
     let local = vi - k * 192u;
     let tri = local / 3u;
@@ -71,14 +70,32 @@ fn vs(@builtin(vertex_index) vi: u32) -> VOut {
     let v = g_index(0u, e.y + 3u * tri + corner);
     let w = world_of(part_matrix(part), v);
     o.clip = frame.vp * vec4<f32>(w, 1.0);
-    o.wpos = w;
-    o.noclip = part_flags(part) & 1u;
+    if (cut) {
+        o.wpos = w;
+        o.noclip = part_flags(part) & 1u;
+    }
     o.id = CULL_TAG | (c << 6u) | tri;
     return o;
 }
 
+struct PlainOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) @interpolate(flat) id: u32,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> PlainOut {
+    let o = project_vertex(vi, false);
+    return PlainOut(o.clip, o.id);
+}
+
+@vertex
+fn vs_clip(@builtin(vertex_index) vi: u32) -> VOut {
+    return project_vertex(vi, true);
+}
+
 @fragment
-fn fs(in: VOut) -> @location(0) IdOut {
+fn fs(in: PlainOut) -> @location(0) IdOut {
     return pack_id(in.id);
 }
 

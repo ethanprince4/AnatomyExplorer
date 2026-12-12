@@ -215,7 +215,7 @@ def _frustum_planes(vp):
 
 
 class Renderer:
-    GEOM_PROGRAMS = ("main", "oit", "pre", "shadow", "parity", "cap")
+    GEOM_PROGRAMS = ("main", "oit", "pre", "shadow", "shadow_depth", "parity", "cap")
 
     def __init__(self, ctx: moderngl.Context):
         self.ctx = ctx
@@ -224,17 +224,17 @@ class Renderer:
         self.p_oit = P(shaders.GEOM_VS, shaders.OIT_FS)
         self.p_pre = P(shaders.GEOM_VS, shaders.PREPASS_FS)
         self.p_shadow = P(shaders.GEOM_VS, shaders.SHADOW_FS)
+        self.p_shadow_depth = P(shaders.GEOM_VS, shaders.SHADOW_DEPTH_FS)
         self.p_parity = P(shaders.GEOM_VS, shaders.PARITY_FS)
         self.p_cap = P(shaders.GEOM_VS, shaders.CAP_FS)
         self.p_back = P(shaders.FSQ_VS, shaders.BACKDROP_FS)
-        self.p_ssao = P(shaders.FSQ_VS, shaders.SSAO_FS)
+        self.p_ssao = P(shaders.FSQ_VS, shaders.SSAO_RAY_FS)
         self.p_blur = P(shaders.FSQ_VS, shaders.BLUR_FS)
         self.p_comp = P(shaders.FSQ_VS, shaders.COMPOSITE_FS)
         self.p_capmix_pre = P(shaders.FSQ_VS, shaders.CAPMIX_PRE_FS)
         self.p_capmix = P(shaders.FSQ_VS, shaders.CAPMIX_FS)
         self.p_blit = P(shaders.FSQ_VS, shaders.BLIT_FS)
-        self.geom = {"main": self.p_main, "oit": self.p_oit, "pre": self.p_pre, "shadow": self.p_shadow,
-                     "parity": self.p_parity, "cap": self.p_cap}
+        self.geom = {name: getattr(self, "p_" + name) for name in self.GEOM_PROGRAMS}
         self._full_geom = self.geom.copy()
         self._compact_geom = None
         self._compact_unavailable = False
@@ -289,7 +289,8 @@ class Renderer:
             try:
                 vertex_source = _static_geometry_shader()
                 fragments = {"main": shaders.MAIN_FS, "oit": shaders.OIT_FS, "pre": shaders.PREPASS_FS,
-                             "shadow": shaders.SHADOW_FS, "parity": shaders.PARITY_FS, "cap": shaders.CAP_FS}
+                             "shadow": shaders.SHADOW_FS, "shadow_depth": shaders.SHADOW_DEPTH_FS,
+                             "parity": shaders.PARITY_FS, "cap": shaders.CAP_FS}
                 for name, fragment_source in fragments.items():
                     programs[name] = self.ctx.program(vertex_shader=vertex_source, fragment_shader=fragment_source)
             except Exception:              # an unsupported specialization must retain the established full path
@@ -455,6 +456,8 @@ class Renderer:
             return
         self._xf_key = key
         self._xf = {}
+        self._shadow_fit = None
+        self._cap_boxes = {}
         spheres = [m.part_sphere(p) for p in m.parts]
         self._spheres = (np.array([c for c, _r in spheres], dtype=np.float64).reshape(-1, 3),
                          np.array([r for _c, r in spheres], dtype=np.float64))
@@ -518,6 +521,8 @@ class Renderer:
         self._range, self._look_keys, self._item_state, self._xf = {}, {}, None, {}
         self._lod_range, self._lod, self._level = {}, None, {}
         self._xf_key = None
+        self._shadow_fit = None
+        self._cap_boxes = {}
         self.textures = {}
         self.model = None
         self.frame_ok = False
@@ -597,38 +602,13 @@ class Renderer:
                 t[k].filter = near
                 t[k].repeat_x = t[k].repeat_y = False
             t["fbo_pre"] = ctx.framebuffer([t["nd"], t["id"]], t["pre_depth"])
-            for k in ("ao", "ao_tmp"):
-                t[k] = ctx.texture((w, h), 4, dtype="f2")
-                t[k].repeat_x = t[k].repeat_y = False
-                t["fbo_" + k] = ctx.framebuffer([t[k]])
             t["col_ms"] = ctx.renderbuffer((w, h), 4, samples=samples, dtype="f2")
             t["depth_ms"] = ctx.depth_renderbuffer((w, h), samples=samples)
-            t["acc_ms"] = ctx.renderbuffer((w, h), 4, samples=samples, dtype="f2")
-            t["wgt_ms"] = ctx.renderbuffer((w, h), 1, samples=samples, dtype="f2")
             t["fbo_main"] = ctx.framebuffer([t["col_ms"]], t["depth_ms"])
-            t["fbo_oit"] = ctx.framebuffer([t["acc_ms"], t["wgt_ms"]], t["depth_ms"])
             t["fbo_col_src"] = ctx.framebuffer([t["col_ms"]])
-            t["fbo_acc_src"] = ctx.framebuffer([t["acc_ms"]])
-            t["fbo_wgt_src"] = ctx.framebuffer([t["wgt_ms"]])
-            for k, comps in (("opaque", 4), ("accum", 4), ("weight", 1)):
-                t[k] = ctx.texture((w, h), comps, dtype="f2")
-                t[k].repeat_x = t[k].repeat_y = False
-                t["fbo_" + k] = ctx.framebuffer([t[k]])
-            # cut faces
-            t["parity"] = ctx.texture((w, h), 1, dtype="f4")
-            t["cap_albedo"] = ctx.texture((w, h), 4, dtype="f2")
-            t["cap_normal"] = ctx.texture((w, h), 4, dtype="f2")
-            t["cap_id"] = ctx.texture((w, h), 2, dtype="f4")
-            t["cap_zp"] = ctx.texture((w, h), 1, dtype="f4")
-            for k in ("parity", "cap_albedo", "cap_normal", "cap_id", "cap_zp"):
-                t[k].filter = near
-            t["cap_key"] = ctx.depth_texture((w, h))
-            t["fbo_parity"] = ctx.framebuffer([t["parity"]])
-            t["fbo_cap"] = ctx.framebuffer([t["cap_albedo"], t["cap_normal"], t["cap_id"], t["cap_zp"]], t["cap_key"])
-            # the final picture at render size, for a scaled blit to the window
-            t["final"] = ctx.texture((w, h), 4)
-            t["final"].filter = (moderngl.LINEAR, moderngl.LINEAR)
-            t["fbo_final"] = ctx.framebuffer([t["final"]])
+            t["opaque"] = ctx.texture((w, h), 4, dtype="f2")
+            t["opaque"].repeat_x = t["opaque"].repeat_y = False
+            t["fbo_opaque"] = ctx.framebuffer([t["opaque"]])
         except Exception:
             for obj in reversed(list(t.values())):
                 obj.release()
@@ -636,6 +616,54 @@ class Renderer:
         self.t = t
         self.size = (w, h)
         self.samples = samples
+
+    def _ensure_pass_targets(self, *, ao, oit, caps, scaled):
+        """Allocate optional targets on first use at this size and sample count.
+
+        Keep them across toggles (including transient x-ray) and preserve the
+        previous opaque resolve for GI. Publish only complete sets on success.
+        """
+        t, ctx, size = self.t, self.ctx, self.size
+        new = {}
+        try:
+            if ao and "fbo_pre_ao" not in t:
+                # Same depth, normal and ID attachments for rendering and picking.
+                # Only the AO path needs a second, one-component copy of nd.w.
+                new["ray_depth"] = ctx.texture(size, 1, dtype="f4")
+                new["ray_depth"].filter = (moderngl.NEAREST, moderngl.NEAREST)
+                new["ray_depth"].repeat_x = new["ray_depth"].repeat_y = False
+                new["fbo_pre_ao"] = ctx.framebuffer([t["nd"], t["id"], new["ray_depth"]], t["pre_depth"])
+                for k in ("ao", "ao_tmp"):
+                    new[k] = ctx.texture(size, 4, dtype="f2")
+                    new[k].repeat_x = new[k].repeat_y = False
+                    new["fbo_" + k] = ctx.framebuffer([new[k]])
+            if oit and "fbo_oit" not in t:
+                for src, dst, comps in (("acc", "accum", 4), ("wgt", "weight", 1)):
+                    ms = src + "_ms"
+                    new[ms] = ctx.renderbuffer(size, comps, samples=self.samples, dtype="f2")
+                    new["fbo_" + src + "_src"] = ctx.framebuffer([new[ms]])
+                    new[dst] = ctx.texture(size, comps, dtype="f2")
+                    new[dst].repeat_x = new[dst].repeat_y = False
+                    new["fbo_" + dst] = ctx.framebuffer([new[dst]])
+                new["fbo_oit"] = ctx.framebuffer([new["acc_ms"], new["wgt_ms"]], t["depth_ms"])
+            if caps and "fbo_cap" not in t:
+                for k, comps, dtype in (("parity", 1, "f4"), ("cap_albedo", 4, "f2"), ("cap_normal", 4, "f2"),
+                                        ("cap_id", 2, "f4"), ("cap_zp", 1, "f4")):
+                    new[k] = ctx.texture(size, comps, dtype=dtype)
+                    new[k].filter = (moderngl.NEAREST, moderngl.NEAREST)
+                new["cap_key"] = ctx.depth_texture(size)
+                new["fbo_parity"] = ctx.framebuffer([new["parity"]])
+                new["fbo_cap"] = ctx.framebuffer([new["cap_albedo"], new["cap_normal"], new["cap_id"], new["cap_zp"]],
+                                                 new["cap_key"])
+            if scaled and "fbo_final" not in t:
+                new["final"] = ctx.texture(size, 4)
+                new["final"].filter = (moderngl.LINEAR, moderngl.LINEAR)
+                new["fbo_final"] = ctx.framebuffer([new["final"]])
+        except Exception:
+            for obj in reversed(list(new.values())):
+                obj.release()
+            raise
+        t.update(new)
 
     # ------------------------------------------------------------------ per-item state
     def _state(self, fs):
@@ -656,6 +684,9 @@ class Renderer:
     def render(self, target, size, camera, s: Settings, fs: FrameState | None = None, out_size=None):
         """Render one frame into ``target`` (a moderngl Framebuffer). ``size`` is the render resolution;
         ``out_size`` the target's, when the picture is scaled up or down on the way (Settings -> render scale)."""
+        # A fresh resolve texture has undefined contents. Bounce can only use
+        # the last completed frame if its texture survives resize/MSAA changes.
+        previous_opaque = self.t.get("opaque") if self.frame_ok else None
         # Any failed pass may leave the pre-pass and camera out of sync. Only
         # the completed frame below can re-enable picking and depth queries.
         self.frame_ok = False
@@ -687,10 +718,6 @@ class Renderer:
         clip = (np.array(fs.clip_planes, dtype=np.float32), tuple(int(bool(x)) for x in fs.clip_on), int(fs.clip_mode))
         any_clip = any(clip[1])
 
-        ctx.disable(moderngl.BLEND | moderngl.CULL_FACE)
-        ctx.enable(moderngl.DEPTH_TEST)
-        ctx.depth_func = "<"
-
         draws, oit = [], []
         if m is not None:
             planes = _frustum_planes(VP)
@@ -705,6 +732,15 @@ class Renderer:
                 else:
                     draws.append(p)
             self.drawn_tris = sum(self._span(p)[1] for p in draws) // 3       # for the status-bar readout
+
+        ao_on = s.ao and m is not None
+        oit_on = bool(oit)
+        scaled = out_size is not None and (int(out_size[0]), int(out_size[1])) != (w, h)
+        self._ensure_pass_targets(ao=ao_on, oit=oit_on, caps=any_clip and bool(draws), scaled=scaled)
+
+        ctx.disable(moderngl.BLEND | moderngl.CULL_FACE)
+        ctx.enable(moderngl.DEPTH_TEST)
+        ctx.depth_func = "<"
 
         # light directions (camera-relative rig) and irradiance
         Rinv = V[:3, :3].T
@@ -724,7 +760,7 @@ class Renderer:
             self._render_shadows(lights, s, draws, clip)
 
         # 2. pre-pass: normals, linear depth, ids (opaque only)
-        fpre = t["fbo_pre"]
+        fpre = t["fbo_pre_ao"] if ao_on else t["fbo_pre"]
         fpre.use()
         ctx.viewport = (0, 0, w, h)
         fpre.clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
@@ -764,7 +800,7 @@ class Renderer:
             caps = self._render_caps(draws, VP, V, campos, camera, clip, fs, (w, h))
 
         # 3. SSAO
-        if s.ao and m is not None:
+        if ao_on:
             ctx.disable(moderngl.DEPTH_TEST)
             u = self.u[self.p_ssao]
             radius = s.ao_radius or self._auto_ao_radius()
@@ -772,6 +808,8 @@ class Renderer:
             ctx.viewport = (0, 0, w, h)
             t["nd"].use(0)
             u("u_nd", 0)
+            t["ray_depth"].use(2)
+            u("u_ray_depth", 2)
             if camera.ortho:
                 hx, hy = camera.ortho_halves(aspect)
                 u("u_tan", np.array([hx, hy]))
@@ -788,7 +826,7 @@ class Renderer:
             u("u_large_mix", float(s.ao_large_mix))
             t["opaque"].use(1)
             u("u_prev", 1)
-            u("u_gi_on", 1.0 if s.bounce > 0 else 0.0)
+            u("u_gi_on", 1.0 if s.bounce > 0 and previous_opaque is t["opaque"] else 0.0)
             self.fsq[self.p_ssao].render(moderngl.TRIANGLES, vertices=3)
             ub = self.u[self.p_blur]
             for src, dst, d in (("ao", "fbo_ao_tmp", (1.0 / w, 0.0)), ("ao_tmp", "fbo_ao", (0.0, 1.0 / h))):
@@ -827,7 +865,6 @@ class Renderer:
                 self._capmix(VP, V, campos, lights, s, (w, h), camera, fs)
 
         # 5. translucent and x-rayed parts: weighted blended OIT into the same MSAA depth
-        oit_on = bool(oit) and m is not None
         if oit_on:
             fo = t["fbo_oit"]
             fo.depth_mask = False
@@ -847,19 +884,21 @@ class Renderer:
         if oit_on:
             ctx.copy_framebuffer(t["fbo_accum"], t["fbo_acc_src"])
             ctx.copy_framebuffer(t["fbo_weight"], t["fbo_wgt_src"])
-        scaled = out_size is not None and (int(out_size[0]), int(out_size[1])) != (w, h)
         dest = t["fbo_final"] if scaled else target
         dest.use()
         ctx.viewport = (0, 0, w, h)
         ctx.disable(moderngl.DEPTH_TEST | moderngl.BLEND)
         uc = self.u[self.p_comp]
         t["opaque"].use(0)
-        t["accum"].use(1)
-        t["weight"].use(2)
+        if oit_on:
+            t["accum"].use(1)
+            t["weight"].use(2)
         t["id"].use(3)
         uc("u_opaque", 0)
-        uc("u_accum", 1)
-        uc("u_weight", 2)
+        # Keep inactive sampler2Ds on a complete colour texture too, even
+        # when shadow maps are still bound to units 1 and 2.
+        uc("u_accum", 1 if oit_on else 0)
+        uc("u_weight", 2 if oit_on else 0)
         uc("u_id", 3)
         uc("u_oit_on", 1 if oit_on else 0)
         uc("u_has_sel", 1 if (fs.selected or s.selected) else 0)
@@ -911,6 +950,21 @@ class Renderer:
         u("u_ag", fs.anim_frame[1, p.item])
 
     # ------------------------------------------------------------------ shadows
+    def _shadow_volume(self):
+        """Fit all visible items (including off-screen ones) once per pose and visibility mask.
+
+        The camera-relative lamps rotate every orbit step, but their centre and
+        extent do not. _refresh_transforms invalidates this alongside the spheres.
+        """
+        visible = self._visible_items()
+        key = np.asarray(visible, dtype=bool).tobytes()
+        if self._shadow_fit is None or self._shadow_fit[0] != key:
+            lo, hi = self.model.world_bounds(visible_only=False, visible=visible)
+            centre = (lo + hi) / 2
+            radius = max(float(np.linalg.norm(hi - lo)) / 2, 1e-3) * 1.02
+            self._shadow_fit = key, centre, radius
+        return self._shadow_fit[1:]
+
     def _render_shadows(self, lights, s, draws, clip):
         m = self.model
         ctx = self.ctx
@@ -924,12 +978,11 @@ class Renderer:
                None if self._fs.anim_frame is None else (round(self._fs.anim_t, 4), self._fs.anim_frame.tobytes()))
         if key == self._shadow_key:
             return
-        # fitted to everything shown, so the shadows do not jump as parts are hidden one by one
-        lo, hi = m.world_bounds(visible_only=False, visible=self._visible_items())
-        c = (lo + hi) / 2
-        r = max(float(np.linalg.norm(hi - lo)) / 2, 1e-3) * 1.02
-        u = self.u[self.p_shadow]
-        vao = self.vaos["shadow"]
+        c, r = self._shadow_volume()
+        name = "shadow" if any(clip[1]) else "shadow_depth"
+        u = self.u[self.geom[name]]
+        vao = self.vaos[name]
+        runs = None
         from .camera import look_at, orthographic
         ctx.enable(moderngl.DEPTH_TEST)
         ctx.polygon_offset = (1.5, 2.0)
@@ -952,7 +1005,9 @@ class Renderer:
                 if not np.any(E > 0):
                     continue
                 u("u_viewproj", VPl)
-                for p, first, count, _batched in self._runs(casters, "shadow"):
+                if runs is None:  # identical casters, LOD, transforms and draw order for all three lights
+                    runs = tuple(self._runs(casters, "shadow"))
+                for p, first, count, _batched in runs:
                     M, _nmat, _flip, weight, noclip, _key = self._transform(p)
                     u("u_model", M)
                     u("u_weight", weight)
@@ -987,7 +1042,12 @@ class Renderer:
                 by_item.setdefault(p.item, []).append(p)
         cut = []
         for it, ps in by_item.items():
-            box = np.concatenate([m._box(p) for p in ps], 0)
+            boxes = []
+            for p in ps:
+                if p.id not in self._cap_boxes:
+                    self._cap_boxes[p.id] = np.ascontiguousarray(m._box(p))
+                boxes.append(self._cap_boxes[p.id])
+            box = boxes[0] if len(boxes) == 1 else np.concatenate(boxes, 0)
             for i in range(3):
                 if on[i]:
                     d = box @ planes[i][:3] + planes[i][3]
@@ -996,6 +1056,9 @@ class Renderer:
                         break
         if not cut:
             return False
+        # Return to exactly the pre-pass framebuffer selected for this frame.
+        # Only AO-enabled frames write the additional depth attachment.
+        prepass = ctx.fbo
         t["fbo_cap"].use()
         ctx.viewport = (0, 0, w, h)
         t["fbo_cap"].clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
@@ -1029,10 +1092,10 @@ class Renderer:
             ctx.blend_func = moderngl.ONE, moderngl.ONE
             ctx.blend_equation = moderngl.MIN
             for p in ps:
-                M = m.part_matrix(p)
+                M, _, flip, weight, _, _ = self._transform(p)
                 up("u_model", M)
-                up("u_flip", 1 if np.linalg.det(M[:3, :3]) < 0 else 0)
-                up("u_weight", float(m.node_weights.get(p.node, 0.0)))
+                up("u_flip", flip)
+                up("u_weight", weight)
                 up("u_noclip", 0)
                 self._anim_uniforms(up, p)
                 first, count = self._range[p.id]
@@ -1043,13 +1106,12 @@ class Renderer:
             t["fbo_cap"].use()
             ctx.viewport = (0, 0, w, h)
             ctx.enable(moderngl.DEPTH_TEST)
-            item = m.items[it]
             for p in ps:
-                M = m.part_matrix(p)
+                M, nmat, flip, weight, _, _ = self._transform(p)
                 uc("u_model", M)
-                uc("u_nmat", np.linalg.inv(M[:3, :3]).T)
-                uc("u_flip", 1 if np.linalg.det(M[:3, :3]) < 0 else 0)
-                uc("u_weight", float(m.node_weights.get(p.node, 0.0)))
+                uc("u_nmat", nmat)
+                uc("u_flip", flip)
+                uc("u_weight", weight)
                 uc("u_noclip", 0)
                 uc("u_id", float(it + 1))
                 uc("u_flags", 1.0 if it in fs.selected else 0.0)
@@ -1059,12 +1121,11 @@ class Renderer:
                 first, count = self._range[p.id]
                 vp_cap.render(moderngl.TRIANGLES, vertices=count, first=first)
                 any_drawn = True
-            del item
         ctx.scissor = None
         if not any_drawn:
             return False
         # lay the winners into the pre-pass at their depth on the plane
-        t["fbo_pre"].use()
+        prepass.use()
         ctx.viewport = (0, 0, w, h)
         ctx.enable(moderngl.DEPTH_TEST)
         u = self.u[self.p_capmix_pre]
@@ -1122,7 +1183,7 @@ class Renderer:
         u("u_ortho", 1 if camera.ortho else 0)
         u("u_viewdir", np.asarray(camera.basis()[2]))
         u("u_screen", np.array(size, dtype=np.float32))
-        t["ao"].use(0)
+        t.get("ao", self.white).use(0)
         u("u_ao", 0)
         u("u_ao_on", 1.0 if s.ao else 0.0)
         u("u_ao_direct", float(s.ao_direct))

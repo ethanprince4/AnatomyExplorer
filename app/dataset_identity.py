@@ -64,8 +64,20 @@ def build_manifest(data_dir):
 
 def read_manifest(data_dir, path=None, *, verify_content=False):
     """Validate metadata cheaply at runtime; full content validation is opt-in."""
+    doc, _ = _validate_manifest(data_dir, path, verify_content=verify_content, load_metadata=False)
+    return doc
+
+
+def read_installed_metadata(data_dir):
+    """Parse the exact anatomy bytes verified against the installed inventory."""
+    doc, raw = _validate_manifest(data_dir, None, verify_content=False, load_metadata=True)
+    return doc["content_id"], json.loads(raw.decode("utf-8"))
+
+
+def _validate_manifest(data_dir, path, *, verify_content, load_metadata):
     data_dir = Path(data_dir)
     path = Path(path) if path is not None else data_dir / MANIFEST_NAME
+    metadata = None
     try:
         if path.stat().st_size > 64 * 1024:
             raise DatasetIdentityError("Atlas identity manifest is unexpectedly large")
@@ -96,9 +108,16 @@ def read_manifest(data_dir, path=None, *, verify_content=False):
                 continue
             if not source.is_file() or source.stat().st_size != record["size"]:
                 raise DatasetIdentityError(f"Atlas input is missing or has the wrong size: {key}")
-            if (verify_content or source.suffix == ".json") and file_hash(source) != record["sha256"]:
+            if load_metadata and key == FILES[0]:
+                metadata = source.read_bytes()
+                digest = hashlib.sha256(metadata).hexdigest()
+            elif verify_content or source.suffix == ".json":
+                digest = file_hash(source)
+            else:
+                continue
+            if digest != record["sha256"]:
                 raise DatasetIdentityError(f"Atlas input does not match its manifest: {key}")
-        return doc
+        return doc, metadata
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise DatasetIdentityError(f"Cannot read atlas identity manifest {path.name}: {exc}") from exc
 

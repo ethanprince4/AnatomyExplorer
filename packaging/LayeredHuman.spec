@@ -45,7 +45,10 @@ def data_files():
     if not seed and (ROOT / "data/local_model_library/library.json").is_file():
         seed = ROOT / "data/local_model_library"
     if seed:
-        selected = seed_files(seed, STAGE / "release-seeds", link_assets=LINK_MODEL_DATA)
+        # Ordinary COLLECT/BUNDLE already copies its inputs into a self-contained
+        # app. Stage only generated metadata and files that need a public rename.
+        selected = seed_files(seed, STAGE / "release-seeds", link_assets=LINK_MODEL_DATA,
+                              direct_assets=True)
         if LINK_MODEL_DATA:
             # COLLECT/BUNDLE otherwise copy the entire multi-GB library again.
             # Install the same immutable files after their normal code collection.
