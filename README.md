@@ -1,23 +1,21 @@
 # Layered Human
 
-A desktop 3D anatomy viewer for Windows and Mac. It has its own OpenGL renderer and a Qt interface, and it runs entirely offline on your machine.
+A free desktop 3D anatomy atlas for Windows and Apple silicon Mac. Peel back layers, label a section, and compare anatomy with scans and microscope slides. Study offline after installation. [Explore the atlas online](https://layeredhuman.com/).
 
-## Download
+## Download Layered Human 4.1.1
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Windows.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows%20installer-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://downloads.layeredhuman.com/installers/windows/v1/Install-Layered-Human-Windows.exe)
 &nbsp;
 [![Download for Mac](https://img.shields.io/badge/Download-Mac%20%28Apple%20silicon%29-333333?style=for-the-badge&logo=apple&logoColor=white)](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg)
 
-**[Windows](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Windows.exe)** · **[Mac, M1 or newer, macOS 13 or later](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg)**. These small downloads install verified Cloudflare-hosted files, including the Cloudflare updater before first launch. Existing users should choose **Updates > Check for updates** instead.
+**Already installed?** Choose **Updates → Check for updates**, then **Restart to apply** when the download is ready. Your notes and study progress stay on this computer. [What's new in 4.1.1](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1)
 
-- **Windows:** double-click the downloaded `Install-Layered-Human-Windows.exe`. It downloads and checks the installer parts, installs for your Windows account, and verifies the Cloudflare updater before opening the app. The downloaded installer is then deleted. Interrupted downloads resume when you open the helper again. Layered Human goes into the Start menu. The helper protects existing installations; use the app's Updates menu if it is already installed. Because the program isn't signed with a paid certificate, your browser may say it isn't commonly downloaded: choose **Keep**. If a blue "Windows protected your PC" box appears, click **More info**, then **Run anyway**.
-- **Mac:** open the downloaded `Install-Layered-Human-Mac.dmg`; a window opens with **Install Layered Human** in it: double-click it. It downloads the app, checks every part, copies **Layered Human** into **Applications** and opens it; it checks that there is enough free space for the download and the full app before it starts. If it stops, you can simply run it again. The first time, macOS may say the installer "cannot be opened": go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (on macOS 14 and earlier, right-clicking it and choosing **Open** also works). Only the installer needs this step; the app is downloaded by the installer itself.
-- These warnings appear because the app isn't signed with a paid developer certificate; after the first launch it opens normally. Your progress, quiz history and notes are kept in your user folder (`%LOCALAPPDATA%\AnatomyExplorer` on Windows, `~/Library/Application Support/AnatomyExplorer` on Mac), so updating or reinstalling never loses them. If the app ever misbehaves, its error log is in the `logs` folder there.
+- **Windows (x64):** open `Install-Layered-Human-Windows.exe`. The signed installer downloads and verifies the current app and adds it to the Start menu. If Windows shows a reputation warning, check that **More info** names **Ethan Prince** as the publisher before proceeding.
+- **Mac (M1 or newer, macOS 13 or later):** open `Install-Layered-Human-Mac.dmg` and double-click **Install Layered Human**. The installer is not notarized. If macOS blocks it, confirm you downloaded it from this project before using **System Settings → Privacy & Security → Open Anyway**. The installer puts the 4.0.12 base in Applications. Open the app, check for updates and restart to finish installing 4.1.1.
+- **Storage:** the active 4.1.1 files occupy about **1.17 GB on Windows** or **1.11 GB on Mac**. Allow additional space for installation, the original app, the previous version and cached data. The first Mac download includes an older, larger base.
+- **Study files and logs:** `%LOCALAPPDATA%\AnatomyExplorer` on Windows or `~/Library/Application Support/AnatomyExplorer` on Mac. Back up this folder to keep a separate copy of your work.
 
-Existing installations receive the one-time 4.0.12 transition through GitHub.
-After that, app and model updates use Cloudflare only. Fresh installations use
-Cloudflare from the start. Saved-data locations remain unchanged. [Branding and upgrade compatibility](docs/branding.md)
-records the small set of legacy technical names retained for that purpose.
+GitHub marks **4.0.12** as “Latest” so older installations can still find the one-time transition to Cloudflare. If your copy predates that release, check for updates again after the first restart. Subsequent releases, including **4.1.1**, come from `downloads.layeredhuman.com`. [How upgrades work](docs/branding.md)
 
 ## What's in it
 
@@ -27,7 +25,8 @@ session keeps running and your progress/settings are kept. **Updates → Check f
 download. [How updates work and their limits](docs/updates.md).
 
 - 303 lessons in 1,614 steps, filed by body system, region and level, with 1,525 recall questions built into them. 109 of them make up a lab course: bite-sized mini lessons for Labs 1–9 and two lab-practical reviews, with 1,824 graded practice items and practice exams.
-- 41 interactive 3D models, all opening in one model viewer with the atlas's controls and labels: a true-scale **whole heart**, a **kidney with its nephron** in place (one zoom from the whole organ down to a podocyte) and a block of **cardiac muscle** at cell scale, plus 38 microanatomy and organ models from skin, gut wall and osteons to the eye, ear, neuron and the reproductive organs. 52 labelled radiology cases, four of them chest cases that show the disease in the model itself; spaced-repetition revision, a dissection slider that peels the body apart, and self-labelling cross-sections.
+- 40 interactive 3D models, from the whole heart and the kidney with its nephron to cardiac muscle, skin, the eye and the ear. The model viewer uses the atlas's controls and labels.
+- 52 labelled radiology cases and 101 histology topics with 368 micrographs and 83 diagrams. Compare images with 3D anatomy, practise recall and revisit missed questions.
 - 3,922 structures and 11.6 M triangles: bones, joints and ligaments, muscles, tendons, bursae, fascia, arteries, veins, heart, lymphatics, brain, cranial and spinal nerves, sense organs, viscera, skin regions.
 - 1,109 bony and organ landmarks, 3,815 described structures, Latin names and Terminologia Anatomica 2 IDs.
 - Muscle origins and insertions mapped onto bones. Innervation for 468 muscles, and the action of 466.
@@ -36,7 +35,7 @@ download. [How updates work and their limits](docs/updates.md).
 
 The installers above are all most people need. To run the app from a clone instead, you need Python 3.10 or newer and [Git LFS](https://git-lfs.com): the files over GitHub's 100 MB limit are stored with LFS (listed in `.gitattributes`), so install it before cloning, or run `git lfs pull` afterwards, or those files arrive as small pointer files. The repository carries the built dataset, the histology and radiology images and the 3D model library (`data/local_model_library`), so nothing has to be rebuilt.
 
-- **Windows:** run `setup.bat` once. It creates `.venv`, installs the packages, builds the microanatomy models and adds a desktop shortcut. After that, start the app from the shortcut or `Layered Human.bat`; `run_debug.bat` runs it with a console so errors are visible.
+- **Windows:** run `setup.bat` once to prepare the environment. Start the app from the shortcut or `Layered Human.bat`; `run_debug.bat` runs it with a console so errors are visible.
 - **macOS and Linux:**
   ```bash
   python3 -m venv .venv
@@ -137,7 +136,7 @@ The procedural microanatomy geometry is generated from code rather than download
 
 `tools/fetch_radiology.py` downloads the radiographs, CT and MR images into `data/radiology` and records each one's author and licence; `docs/radiology_cases.md` explains how a case is written, and `docs/microanatomy_models.md` how the microanatomy geometry is put together.
 
-The app itself needs `data/anatomy` (about 300 MB) and the 41 GLB teaching models selected by `data/local_model_library/library.json`, together with their viewer and controls sidecars. Authoring NPZ files are retained in the source checkout but are not included in the selected release library. A rebuild also downloads these, none of which are committed; they can be deleted afterwards and are downloaded again if needed:
+The app reads the compressed whole-body atlas in `data/anatomy` (about 66 MB) and the 40 teaching models selected by `data/local_model_library/library.json`, including their viewer and controls files. A rebuild also downloads these tools and sources, which can be deleted afterwards:
 
 | Folder | Size |
 |---|---|
