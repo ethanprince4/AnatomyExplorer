@@ -32,6 +32,19 @@
   root.classList.add('is-live');
   root.querySelector('[data-tools]').hidden = false;
   Array.prototype.forEach.call(root.querySelectorAll('[data-views], [data-pinhint]'), function (v) { v.hidden = false; });
+  // Figures with pins get a second caption line that names the pinned part right under the plate (see room.css).
+  Array.prototype.forEach.call(root.querySelectorAll('[data-fig]'), function (fig) {
+    if (!fig.querySelector('[data-pins]')) return;
+    var cap = fig.querySelector('[data-cap]');
+    var view = document.createElement('span');
+    view.className = 'mr-viewcap-v';
+    view.textContent = cap.textContent;
+    var pinned = document.createElement('span');
+    pinned.className = 'mr-viewcap-pin';
+    cap.textContent = '';
+    cap.appendChild(view);
+    cap.appendChild(pinned);
+  });
 
   function keyFromHash(hash) {
     var k = decodeURIComponent((hash || '').replace(/^#/, '')).trim().toLowerCase().replace(/^card-/, '');
@@ -149,10 +162,12 @@
     img.alt = btn.dataset.alt;
     img.src = btn.dataset.src;
     if (img.complete) plate.classList.remove('is-loading');
-    fig.querySelector('[data-cap]').textContent = btn.dataset.cap;
+    var cap = fig.querySelector('[data-cap]');
+    (cap.querySelector('.mr-viewcap-v') || cap).textContent = btn.dataset.cap;
     var withPins = btn.hasAttribute('data-has-pins');
     if (pins) pins.hidden = !withPins;
     if (labels) labels.hidden = !withPins;
+    namePinned(fig);
   }
 
   function pickPin(article, n) {
@@ -163,12 +178,34 @@
     });
     cap.textContent = '';
     article.querySelector('[data-pinhint]').hidden = !already;
-    if (already) return;
-    var key = article.querySelector('.mr-key-btn[data-pin="' + n + '"]');
-    var strong = document.createElement('strong');
-    strong.textContent = key.dataset.name + '. ';
-    cap.appendChild(strong);
-    cap.appendChild(document.createTextNode(key.dataset.text));
+    if (!already) {
+      var key = article.querySelector('.mr-key-btn[data-pin="' + n + '"]');
+      var strong = document.createElement('strong');
+      strong.textContent = key.dataset.name + '. ';
+      cap.appendChild(strong);
+      cap.appendChild(document.createTextNode(key.dataset.text));
+    }
+    namePinned(article.querySelector('[data-fig]'));
+  }
+
+  // The figure caption names the pinned part while its pins are shown; a view without pins, or no pin, shows the
+  // view's own caption. A pin kept through another view is named again on the way back.
+  function namePinned(fig) {
+    var out = fig.querySelector('.mr-viewcap-pin');
+    if (!out) return;
+    var pins = fig.querySelector('[data-pins]');
+    var on = !pins.hidden && pins.querySelector('.mr-pin[aria-pressed="true"]');
+    fig.classList.toggle('is-pinned', !!on);
+    out.textContent = '';
+    if (!on) return;
+    var num = document.createElement('span');
+    num.className = 'mr-key-n';
+    num.setAttribute('aria-hidden', 'true');
+    num.textContent = on.dataset.pin;
+    var name = document.createElement('span');
+    name.textContent = fig.closest('.mr-model').querySelector('.mr-key-btn[data-pin="' + on.dataset.pin + '"]').dataset.name;
+    out.appendChild(num);
+    out.appendChild(name);
   }
 
   root.addEventListener('keydown', function (e) {

@@ -21,6 +21,8 @@
     var lic = c.licenseUrl ? '<a href="' + esc(c.licenseUrl) + '">' + esc(c.license) + '</a>' : esc(c.license);
     return esc(c.author) + ' · ' + lic + ' · <a href="' + esc(c.source) + '">Wikimedia Commons</a>';
   }
+  var CHECK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var CROSS = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 
   var bench = $('.hx-bench'), frame = $('.hx-frame'), viewport = $('.hx-viewport'), plane = $('.hx-plane'),
     img = $('.hx-img'), pinsBox = $('.hx-pins'), tag = $('.hx-tag'), zoom = $('#hx-zoom'), zval = $('.hx-zval'),
@@ -105,13 +107,15 @@
     go(ns, vw / 2 - l.x * vw * ns, vh / 2 - l.y * vh * ns, true);
   }
 
-  /* ---------- The name tag beside a marker ---------- */
-  function named(i) { return mode !== 'test' || (test && test.found[cur.labels[i].t]); }
+  /* ---------- The name tag beside a marker; in Test mode a missed marker keeps a crossed tag with its real name ---------- */
+  function named(i) { return mode !== 'test' || (test && (test.found[cur.labels[i].t] || test.miss === i)); }
   function placeTag() {
-    var i = hover >= 0 ? hover : active;
+    var miss = mode === 'test' && test ? test.miss : -1;
+    var i = hover >= 0 ? hover : active >= 0 ? active : miss;
     var pin = i >= 0 ? pinsBox.children[i] : null;
     if (!pin || pin.classList.contains('is-off') || !named(i)) { tag.hidden = true; return; }
-    tag.textContent = cur.labels[i].t;
+    tag.classList.toggle('is-miss', i === miss);
+    tag.innerHTML = (i === miss ? CROSS : '') + esc(cur.labels[i].t);
     tag.hidden = false;
     var p = pinXY(i), tw = tag.offsetWidth, th = tag.offsetHeight;
     var left = p[0] < vw * 0.6 ? p[0] + 18 : p[0] - 18 - tw;
@@ -208,65 +212,95 @@
     root.classList.toggle('is-test', m === 'test');
     setActive(-1);
     if (m === 'test') { go(1, 0, 0, true); startTest(); say('Test yourself. Find the ' + lc(test.queue[0]) + '.'); }
-    else { test = null; refreshPinLabels(); say('Explore. Choose a feature to find it.'); }
+    else { if (test) clearMiss(); test = null; refreshPinLabels(); say('Explore. Choose a feature to find it.'); }
   }
   function startTest() {
     var names = [];
     cur.labels.forEach(function (l) { if (names.indexOf(l.t) < 0) names.push(l.t); });
-    test = { queue: shuffle(names), i: 0, right: 0, tries: 0, found: {}, done: false };
-    feedback.textContent = '';
+    test = { queue: shuffle(names), i: 0, right: 0, tries: 0, found: {}, miss: -1, done: false };
+    feedback.removeAttribute('data-kind');
+    feedback.textContent = 'Choose its marker on the slide.';
     nextBtn.hidden = true; showBtn.hidden = false;
     refreshPinLabels(); setActive(-1); ask();
   }
   function ask() {
     if (test.i >= test.queue.length) { finish(); return; }
     test.tries = 0;
-    askLead.textContent = 'Find the';
+    askLead.textContent = test.i ? 'Next, find the' : 'Find the';
     askName.textContent = test.queue[test.i];
   }
+  function score() { return test.right + ' of ' + test.queue.length + ' on the first try'; }
+  function nextLine() { return test.i < test.queue.length ? ' Next, find the ' + lc(test.queue[test.i]) + '.' : ' All found, ' + score() + '.'; }
   function finish() {
     test.done = true;
     askLead.textContent = 'All ' + test.queue.length + ' found.';
-    askName.textContent = '';
-    feedback.textContent = test.right + ' of ' + test.queue.length + ' on the first try.';
+    askName.textContent = score();
+    var refocus = document.activeElement === showBtn;
     showBtn.hidden = true; nextBtn.hidden = false;
+    if (refocus) nextBtn.focus({ preventScroll: true });
   }
   function markFound(name) {
     test.found[name] = true;
     refreshPinLabels();
   }
+  /* One verdict at a time: right (check), miss (cross) or shown by Show me (not scored). Returns the sentence for say(). */
+  function tell(kind, head, rest) {
+    feedback.setAttribute('data-kind', kind);
+    feedback.innerHTML = (kind === 'right' ? CHECK : kind === 'miss' ? CROSS : '') +
+      '<span><strong class="hx-fb-h">' + esc(head) + '</strong> ' + esc(rest) + '</span>';
+    return head + ' ' + rest;
+  }
+  function clearMiss() {
+    if (test.miss < 0) return;
+    var pin = pinsBox.children[test.miss];
+    if (pin) pin.classList.remove('is-wrong');
+    test.miss = -1;
+  }
+  /* Keep the slide and the verdict on screen together: scroll the least needed, and never push the slide's top under the header. */
+  function keepInView() {
+    var top = parseFloat(getComputedStyle(bench).scrollMarginTop) || 0;
+    var a = frame.getBoundingClientRect(), b = feedback.getBoundingClientRect();
+    var lo = Math.min(a.top, b.top), hi = Math.max(a.bottom, b.bottom), dy = 0;
+    if (hi > window.innerHeight) dy = hi - window.innerHeight + 12;
+    if (lo - dy < top) dy = lo - top;
+    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: reduce.matches ? 'auto' : 'smooth' });
+  }
   function answer(i) {
     var got = cur.labels[i].t;
     if (test.done || test.found[got] && got !== test.queue[test.i]) { setActive(i, true); return; }
     var want = test.queue[test.i];
+    clearMiss();
     if (got === want) {
       if (test.tries === 0) test.right++;
       markFound(want);
       setActive(i);
       test.i++;
-      var more = test.i < test.queue.length;
-      feedback.textContent = 'Yes, marker ' + (i + 1) + ' is the ' + lc(want) + '.';
-      say(feedback.textContent + (more ? ' Now find the ' + lc(test.queue[test.i]) + '.' : ''));
+      var msg = tell('right', 'Right.', 'Marker ' + (i + 1) + ' is the ' + lc(want) + '.');
       ask();
+      say(msg + nextLine());
     } else {
       test.tries++;
+      test.miss = i;
       var pin = pinsBox.children[i];
       pin.classList.remove('is-wrong'); void pin.offsetWidth; pin.classList.add('is-wrong');
-      feedback.textContent = 'Not marker ' + (i + 1) + '. Look again for the ' + lc(want) + '.';
-      say(feedback.textContent);
+      setActive(-1);
+      say(tell('miss', 'Not the ' + lc(want) + '.', 'Marker ' + (i + 1) + ' is the ' + lc(got) + '. Try another marker.'));
     }
+    keepInView();
   }
   showBtn.addEventListener('click', function () {
     if (!test || test.done) return;
     var want = test.queue[test.i], i = -1;
     cur.labels.some(function (l, k) { if (l.t === want) { i = k; return true; } return false; });
+    clearMiss();
     markFound(want);
     setActive(i);
     centerOn(i);
     test.i++;
-    feedback.textContent = 'Marker ' + (i + 1) + ' is the ' + lc(want) + '.';
-    say(feedback.textContent);
+    var msg = tell('shown', 'Shown, not scored.', 'Marker ' + (i + 1) + ' is the ' + lc(want) + '.');
     ask();
+    say(msg + nextLine());
+    keepInView();
   });
   nextBtn.addEventListener('click', function () {
     select(slides[(cur.index + 1) % slides.length].id, { hash: true, reveal: true });
@@ -485,8 +519,6 @@
   var quiz = { order: shuffle(slides.slice()), i: 0, right: 0, total: 0, answered: false };
   var qImg = $('.hx-quiz-img img'), qCredit = $('.hx-quiz-fig .hx-credit'), qOpts = $('.hx-opts'),
     qVerdict = $('.hx-verdict'), qNext = $('.hx-quiz-next'), qOpen = $('.hx-quiz-open');
-  var CHECK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  var CROSS = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
   function quizShow() {
     var sl = quiz.order[quiz.i % quiz.order.length];
     quiz.answered = false;

@@ -48,7 +48,11 @@ the student's own machine with no account and no subscription. The name "Layered
 
 ## Operating Context
 
-- **Install:** Windows and Mac installers download about 3.4 GB in parts. Updates download in the background.
+- **Install:** the Windows installer downloads the current version. The Apple silicon installer starts with
+  4.0.12, then updates from the app. The active files for 4.1.1 use 1.17 GB on Windows and 1.11 GB on Mac;
+  initial downloads, the original installation, recovery copies and caches are separate.
+- **Updates:** copies from 3.1.1 through 4.0.11 need two updates. Run the one-time 4.0.12 utility, reopen
+  the original app, then use its Updates menu for the current version. Both steps use Cloudflare.
 - **Data:** progress, quiz history and notes stay in the user's own folder.
 - **Workspaces:** Explore (the atlas), Lessons, 3D Models, Radiology and Histology, plus Saved views and Settings.
 - **Input:** mouse, trackpad gestures and dense keyboard shortcuts, all of which can be rebound.
@@ -61,9 +65,8 @@ the student's own machine with no account and no subscription. The name "Layered
   insertions mapped on bone; innervation for 468 muscles and the action of 466.
 - **Lessons:** 303 lessons in 1,614 steps, with 1,525 recall questions. The lab course has 109 mini lessons and
   1,824 graded practice items.
-- **3D models:** 41 models, three of them built in-house: a true-scale whole heart in 119 parts, a kidney with its
-  nephron, and cardiac muscle.
-- **Images:** 104 radiology cases, and 101 histology tissues with 1,049 micrographs.
+- **3D models:** 40 teaching models, including a whole heart in 119 parts, a kidney with its nephron and cardiac muscle.
+- **Images:** 52 labelled radiology cases and 101 histology topics with 368 micrographs and 83 diagrams.
 - **Study tools:** quiz modes including Hunt, spaced repetition, a progress view, notes, and captioned figure
   export.
 - **Models are off limits.** No geometry changes, no simplified copies, and the existing LOD stays as it is.
@@ -88,7 +91,7 @@ the student's own machine with no account and no subscription. The name "Layered
 - Radiology and histology images come from Wikimedia Commons, with their licences recorded.
 - The in-house models are in `models/` and `data/local_model_library/`.
 - The app can render real images of the atlas and models (`tools/render_model.py`, the app's `--script` capture).
-- Download links point at GitHub releases, and the code is MIT-licensed.
+- Installers and update files come from `downloads.layeredhuman.com`. GitHub hosts source and release notes.
 - There are no testimonials, user numbers, institutions, press, ratings or pricing tiers. None may be invented.
 
 ## Product Principles

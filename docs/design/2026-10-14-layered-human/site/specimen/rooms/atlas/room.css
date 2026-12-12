@@ -41,19 +41,22 @@
 .atlas-room .at-hero h1 { font-size: clamp(40px, 3.7vw, 58px); margin-bottom: 22px; }
 .atlas-room .at-lede { font-size: 17px; line-height: 1.6; color: var(--text-2); margin: 0 0 32px; max-width: 30em; }
 
-.atlas-room .at-views { display: grid; gap: 2px; max-width: 340px; }
+/* View tabs: ruled rows like the keys below; the selected view is boxed in brass and its name set heavier, so it reads without colour. */
+.atlas-room .at-views { display: grid; gap: 4px; max-width: 340px; }
 .atlas-room .at-tab {
   display: grid; gap: 2px; width: 100%; min-height: 48px;
-  padding: 12px 16px 12px 18px; margin: 0;
+  padding: 11px 16px; margin: 0;
   text-align: left; cursor: pointer;
   background: transparent; color: var(--text-2);
-  border: 0; border-left: 2px solid var(--line); border-radius: 0 3px 3px 0;
+  border: 1px solid transparent; border-radius: 3px;
+  box-shadow: inset 0 -1px 0 var(--line);
   font: inherit;
-  transition: background-color .2s, border-color .2s, color .2s;
+  transition: background-color .2s, border-color .2s, box-shadow .2s, color .2s;
 }
-.atlas-room .at-tab:hover { border-left-color: var(--line-2); background: color-mix(in srgb, var(--text) 4%, transparent); }
-.atlas-room .at-tab[aria-selected="true"] { border-left-color: var(--accent); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.atlas-room .at-tab:hover { background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 -1px 0 var(--line-2); }
+.atlas-room .at-tab[aria-selected="true"] { border-color: var(--accent); box-shadow: none; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .atlas-room .at-tab-name { font: 400 20px/1.2 var(--serif); letter-spacing: -0.005em; color: var(--text); }
+.atlas-room .at-tab[aria-selected="true"] .at-tab-name { font-weight: 520; }
 .atlas-room .at-tab-pair { font-size: 14px; line-height: 1.35; color: var(--text-3); }
 .atlas-room .at-tab[aria-selected="true"] .at-tab-pair { color: var(--text-2); }
 
@@ -206,18 +209,20 @@
   gap: clamp(40px, 5vw, 72px); align-items: start;
   margin-top: clamp(48px, 5vw, 72px);
 }
-.atlas-room .pl-tabs { display: grid; gap: 2px; margin-bottom: 28px; }
+.atlas-room .pl-tabs { display: grid; gap: 4px; margin-bottom: 28px; }
 .atlas-room .pl-tab {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  width: 100%; min-height: 44px; padding: 10px 14px 10px 16px; margin: 0;
+  width: 100%; min-height: 44px; padding: 9px 14px; margin: 0;
   background: transparent; color: var(--text-2); cursor: pointer; text-align: left;
-  border: 0; border-left: 2px solid var(--line); border-radius: 0 3px 3px 0;
+  border: 1px solid transparent; border-radius: 3px;
+  box-shadow: inset 0 -1px 0 var(--line);
   font: inherit;
-  transition: background-color .2s, border-color .2s;
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
 }
-.atlas-room .pl-tab:hover { border-left-color: var(--line-2); background: color-mix(in srgb, var(--text) 4%, transparent); }
-.atlas-room .pl-tab[aria-selected="true"] { border-left-color: var(--accent); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.atlas-room .pl-tab:hover { background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 -1px 0 var(--line-2); }
+.atlas-room .pl-tab[aria-selected="true"] { border-color: var(--accent); box-shadow: none; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .atlas-room .pl-tab-name { font: 400 19px/1.2 var(--serif); color: var(--text); }
+.atlas-room .pl-tab[aria-selected="true"] .pl-tab-name { font-weight: 520; }
 .atlas-room .pl-tab-line { font-size: 13px; color: var(--text-3); white-space: nowrap; }
 .atlas-room .pl-tab[aria-selected="true"] .pl-tab-line { color: var(--text-2); }
 
@@ -365,9 +370,7 @@
   .atlas-room .at-copy { grid-column: 1 / -1; padding-top: 0; margin-bottom: 36px; }
   .atlas-room .at-lede { margin-bottom: 24px; }
   .atlas-room .at-views { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: none; }
-  .atlas-room .at-tab { border-left: 0; border-bottom: 2px solid var(--line); border-radius: 3px 3px 0 0; padding: 10px 12px; }
-  .atlas-room .at-tab:hover { border-bottom-color: var(--line-2); }
-  .atlas-room .at-tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+  .atlas-room .at-tab { padding: 9px 12px; }
   .atlas-room .at-info { padding-top: 0; }
   .atlas-room .at-planes { grid-template-columns: 200px minmax(0, 1fr); }
   .atlas-room .pl-stage { width: 150px; }
@@ -385,6 +388,7 @@
   .atlas-room .at-hero-in { grid-template-columns: minmax(0, 1fr); }
   .atlas-room .at-hero h1 { font-size: clamp(34px, 9vw, 44px); }
   .atlas-room .at-views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atlas-room .at-tab { padding: 9px 10px; }
   .atlas-room .at-tab-pair { display: none; }
   .atlas-room .at-tab-name { font-size: 17px; }
   .atlas-room .at-info { margin-top: 32px; }
@@ -417,5 +421,6 @@
   .atlas-room .at-pin.is-hot, .atlas-room .pl-pin.is-hot { background: Highlight; color: HighlightText; }
   .atlas-room .at-links .ink { stroke: Highlight; }
   .atlas-room .at-cutline { background: linear-gradient(90deg, transparent 13px, CanvasText 13px, CanvasText 15px, transparent 15px); forced-color-adjust: none; }
+  .atlas-room .at-tab, .atlas-room .pl-tab { border-color: Canvas; }
   .atlas-room .at-tab[aria-selected="true"], .atlas-room .pl-tab[aria-selected="true"] { border-color: Highlight; }
 }

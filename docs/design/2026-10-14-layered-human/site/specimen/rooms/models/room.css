@@ -216,6 +216,17 @@
 @media (max-width: 999px) { .mr-frame { height: clamp(280px, 70vw, 480px); } }
 
 .mr-viewcap { font-size: 14px; line-height: 1.45; color: var(--text-3); text-align: center; margin: 4px auto 0; max-width: 52ch; min-height: 2.9em; }
+/* The pinned part, named right under the heart on narrow screens, where the legend and its caption sit below the
+   fold. Wide screens keep the view's caption: the legend is in view beside it. */
+.mr-viewcap-pin { display: none; }
+.mr-viewcap-pin .mr-key-n { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 999px) {
+  .mr-fig.is-pinned .mr-viewcap-v { display: none; }
+  .mr-fig.is-pinned .mr-viewcap-pin {
+    display: inline-flex; align-items: center; gap: 10px; text-align: left;
+    font: 460 16px/1.3 var(--serif); color: var(--text); letter-spacing: -0.004em;
+  }
+}
 .mr-views {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
   margin: 12px 0 0;
@@ -271,7 +282,9 @@
 }
 .mr-key-btn[aria-pressed="true"] .mr-key-n { background: var(--accent); color: var(--on-accent); }
 .mr-key-cap {
-  margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 2px solid var(--accent);
+  margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid var(--line-2); border-radius: 3px;
+  background: color-mix(in srgb, var(--spot) 38%, transparent);
   font-size: 15px; line-height: 1.55; color: var(--text-2); max-width: 60ch;
 }
 .mr-key-cap:empty { display: none; }
@@ -364,6 +377,6 @@ li.mr-note { list-style: none; margin-left: -1.1em; }
 }
 @media (forced-colors: active) {
   .mr-pin, .mr-key-n { forced-color-adjust: none; background: Canvas; color: CanvasText; border-color: Highlight; }
-  .mr-pin[aria-pressed="true"], .mr-key-btn[aria-pressed="true"] .mr-key-n { background: Highlight; color: HighlightText; }
+  .mr-pin[aria-pressed="true"], .mr-key-btn[aria-pressed="true"] .mr-key-n, .mr-viewcap-pin .mr-key-n { background: Highlight; color: HighlightText; }
   .mr-card[aria-current="true"]::after { background: Highlight; }
 }
