@@ -17,7 +17,7 @@ A free desktop 3D anatomy atlas for Windows and Apple silicon Mac. Peel back lay
 
 ### Updating from 3.1.1 through 4.0.11
 
-1. Quit the app. Run the one-time **Update to 4.0.12** utility for [Windows](https://github.com/ethanprince4/AnatomyExplorer/releases/download/v4.1.1/Update-to-4.0.12-Windows.exe) or [Apple silicon Mac](https://github.com/ethanprince4/AnatomyExplorer/releases/download/v4.1.1/Update-to-4.0.12-Mac.dmg). Confirm the installation, then reopen your usual copy. The utility stages 4.0.12 alongside your existing files.
+1. Quit the app. Run the one-time **Update to 4.0.12** utility for [Windows](https://downloads.layeredhuman.com/installers/upgrade-to-4.0.12/v1/Update-to-4.0.12-Windows.exe) or [Apple silicon Mac](https://downloads.layeredhuman.com/installers/upgrade-to-4.0.12/v1/Update-to-4.0.12-Mac.dmg). Confirm the installation, then reopen your usual copy. The utility stages 4.0.12 alongside your existing files.
 2. In 4.0.12 choose **Updates → Check for updates** and **Restart to apply**. This second update comes directly from Cloudflare. Future updates use the same channel.
 
 The original updater in older copies only knows GitHub's “Latest” endpoint. The one-time utility requests the exact 4.0.12 files from Cloudflare instead. [Upgrade and recovery details](docs/updates.md)

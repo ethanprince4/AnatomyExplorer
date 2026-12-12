@@ -11,7 +11,7 @@ as a fallback. Mac Intel builds are not distributed by this project.
 On versions **3.1.1 through 4.0.11** the original updater checks GitHub's
 moving “Latest” address. Instead of using that menu for the first step:
 
-1. Quit the app. Run **Update to 4.0.12** from the [4.1.1 downloads](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1).
+1. Quit the app. Run **Update to 4.0.12** from the [update page](https://layeredhuman.com/download/#update).
    Confirm the installed copy. For a custom installation, select its folder on
    Windows or its `.app` bundle on Mac. Open the same app again to activate 4.0.12.
 2. Choose **Updates → Check for updates**, then **Restart to apply**. From
