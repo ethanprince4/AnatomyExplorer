@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "layeredhuman",
+  "account_id": "63951a6d44c8000a94f081af5733ba9f",
+  "compatibility_date": "2026-10-20",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "layeredhuman.com", "custom_domain": true },
+    { "pattern": "www.layeredhuman.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}

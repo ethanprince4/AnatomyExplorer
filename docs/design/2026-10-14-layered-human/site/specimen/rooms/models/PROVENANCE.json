@@ -1,0 +1,411 @@
+{
+  "purpose": "Rasters added for the /models/ room. Every one is a render of the app's own models made with the app's renderer; no photographs or third-party images.",
+  "paths": "source paths are relative to the named repository",
+  "files": [
+    {
+      "file": "img/card-whole_heart.webp",
+      "model": "whole_heart",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/heart_home_clean.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "b34fe2ebb5698d8693ed2f574dea9c5c30b4291c31608c1d9f0697f05225ecf5",
+      "operation": "Downscaled with Lanczos to 228 x 320, WebP quality 84, alpha kept",
+      "sha256": "5da0305b6b70a0d76d674d764c0f242cc98a99e3c3cfff7a3706b1d9763bb077"
+    },
+    {
+      "file": "img/card-kidney_nephron.webp",
+      "model": "kidney_nephron",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/kidney_v_kidney.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "6aa06861dcbfe3329b94d577841a013bca2267a500d5157f30bbb41f32768b9f",
+      "operation": "Downscaled with Lanczos to 297 x 320, WebP quality 84, alpha kept",
+      "sha256": "5646707dfd5e43fe47a4588f0958f414de5e211f7b44c4c409ccb759d5d138fc"
+    },
+    {
+      "file": "img/card-cardiac_muscle.webp",
+      "model": "cardiac_muscle",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/cardiac_muscle.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "c01187f03ca034fc0ed29306dea9835128ae49325d2adafe894eba90020ab756",
+      "operation": "Downscaled with Lanczos to 440 x 304, WebP quality 84, alpha kept",
+      "sha256": "cebbab29d33454a9365c6d2b867c4580beb550337636ae240992268e00744395"
+    },
+    {
+      "file": "img/card-elastic_artery.webp",
+      "model": "elastic_artery",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_elastic_artery.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "268b104d7e83a5c999cb5c0df1cb6d0e15bbeccac9955eea34735692555e9857",
+      "operation": "Downscaled with Lanczos to 426 x 320, WebP quality 84, alpha kept",
+      "sha256": "d923d4362c07af507a26942c5bafc83c03e37fb333cc3bc91741f03fe3c51146"
+    },
+    {
+      "file": "img/card-muscular_artery.webp",
+      "model": "muscular_artery",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_muscular_artery.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "d77e13fbfc099130b65ed6fa3ae92ad7ebddf86132ce2523346ef66872370600",
+      "operation": "Downscaled with Lanczos to 440 x 295, WebP quality 84, alpha kept",
+      "sha256": "eccad3757269eccdccd6d1f8be515fef33317b7a104c021c60700c2075ea182b"
+    },
+    {
+      "file": "img/card-vein_wall.webp",
+      "model": "vein_wall",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_vein_wall.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "c89faa1bb13b1206828af0d25a0af0d76bad53ed2cb7eba85b6400817b959a23",
+      "operation": "Downscaled with Lanczos to 440 x 252, WebP quality 84, alpha kept",
+      "sha256": "5063676e65d99fe50162409b0c33283b70daee32c68b2369d342405c1c42145a"
+    },
+    {
+      "file": "img/card-capillary_bed.webp",
+      "model": "capillary_bed",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_capillary_bed.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "d313b7a19253f70f9d7d64f03a964f7ddbb9ebf30ca5917cba0dddc10e9d37aa",
+      "operation": "Downscaled with Lanczos to 440 x 204, WebP quality 84, alpha kept",
+      "sha256": "171c6ee2db877dfedcb0f39784810b63f6d637b8b1739158e6c8c8df2c1a36fd"
+    },
+    {
+      "file": "img/card-blood_cells.webp",
+      "model": "blood_cells",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_blood_cells.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "9246741169201d84f7151b5df39493ae3814f8be6351509e75ca03d66ceb8a77",
+      "operation": "Downscaled with Lanczos to 440 x 190, WebP quality 84, alpha kept",
+      "sha256": "7bdae6bccf7a62c1e256026c5c541c65442b9d0b28e5ea53f5ad1589d02b0e55"
+    },
+    {
+      "file": "img/card-lymph_node.webp",
+      "model": "lymph_node",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_lymph_node.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "f3c78ce4bd07e340ae6b25a5353d6a6433f4fe8936fb8f0f059e5c081f1cb813",
+      "operation": "Downscaled with Lanczos to 338 x 320, WebP quality 84, alpha kept",
+      "sha256": "9ae3bd1599df76d88ddd614bc318e4de821018dca46204ba56fc92a6bba677ad"
+    },
+    {
+      "file": "img/card-spleen.webp",
+      "model": "spleen",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_spleen.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "fa318fbe6a563ca9df765402c137cba870f8aabc9936e2aa751d397383a328d2",
+      "operation": "Downscaled with Lanczos to 440 x 242, WebP quality 84, alpha kept",
+      "sha256": "4e1c062ebd87a25c5c7b5609c59106e9923724335889adfbfcfc2e8918f022f4"
+    },
+    {
+      "file": "img/card-lymph_drainage.webp",
+      "model": "lymph_drainage",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_lymph_drainage.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "ba95d630c89808b7538ef79a7135c145901e287af3b21a29513f19ffae974ad9",
+      "operation": "Downscaled with Lanczos to 202 x 320, WebP quality 84, alpha kept",
+      "sha256": "44734c7cc366fa8b0740e993ee84e6a1d974c09920cfdc8a2981b4d69555b8a8"
+    },
+    {
+      "file": "img/card-tooth.webp",
+      "model": "tooth",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_tooth.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "5a67998cab4199ef2057a9330b47fc466c7206105ffc6382d74819b9b38af799",
+      "operation": "Downscaled with Lanczos to 440 x 316, WebP quality 84, alpha kept",
+      "sha256": "b8e7fd736ac6f9a93edb5a7300b3804914bc6ca5612f4b6786c8503f92d9dfdb"
+    },
+    {
+      "file": "img/card-tongue_papillae.webp",
+      "model": "tongue_papillae",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_tongue_papillae.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "6b4a9f190f6fe8a0177e85d0f72ace6967d9c3668f8b3356ca7aa99f1a56a5d0",
+      "operation": "Downscaled with Lanczos to 440 x 307, WebP quality 84, alpha kept",
+      "sha256": "022beda5002fca9fe37cce695dbe8728458dd0b66198ae2289923b7a8663d81d"
+    },
+    {
+      "file": "img/card-oesophagus_wall.webp",
+      "model": "oesophagus_wall",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_oesophagus_wall.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "8ba7a83fb8d1f971a6ea6f51a924af54bdf08649e6c97806b1e26ae7406ee6d4",
+      "operation": "Downscaled with Lanczos to 388 x 320, WebP quality 84, alpha kept",
+      "sha256": "22407a75ddfbca5755bc6dbb18be53662093829bca3544ca2d369a4f0b31a093"
+    },
+    {
+      "file": "img/card-stomach_wall.webp",
+      "model": "stomach_wall",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_stomach_wall.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "be5dd13828288b3fe3289b50c1541fbb1caff3e32e33d7ac165c533433d3bcfd",
+      "operation": "Downscaled with Lanczos to 344 x 320, WebP quality 84, alpha kept",
+      "sha256": "d45a5acaeacc1e454efe4b11cda9504cae4ca1935873b7a073c06d4cdbe16876"
+    },
+    {
+      "file": "img/card-duodenum.webp",
+      "model": "duodenum",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_duodenum.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "c97085af9cc966caa564bab38c153299223e5932903cd0679ba30c352d7ab35e",
+      "operation": "Downscaled with Lanczos to 262 x 320, WebP quality 84, alpha kept",
+      "sha256": "17998247ca30a0012230a58fd60b7bcfbc4f331793115175e9c5a7f07b131066"
+    },
+    {
+      "file": "img/card-jejunum.webp",
+      "model": "jejunum",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_jejunum.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "830d56d379f7603eedb7325da757fffe86610d60e2d72b5d7965ab1a506b0e44",
+      "operation": "Downscaled with Lanczos to 301 x 320, WebP quality 84, alpha kept",
+      "sha256": "e1991171d0acade27e807b3122ed7c066cd2163e60c2766ba3e056574c026eb9"
+    },
+    {
+      "file": "img/card-ileum.webp",
+      "model": "ileum",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_ileum.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "b0f5dcfce2a892f5f02be13abc0763c1cb8026c564572b31b5984c42ebe19ed4",
+      "operation": "Downscaled with Lanczos to 271 x 320, WebP quality 84, alpha kept",
+      "sha256": "2ea829da056b54d724b691241310196e69d9dfe9641e8ca961f1fc2afcf8aa21"
+    },
+    {
+      "file": "img/card-colon_wall.webp",
+      "model": "colon_wall",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_colon_wall.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "9a30271463b2fc2a55abe261d73664eb74deb38d5a4a914db1b3cf7f0d3b7b03",
+      "operation": "Downscaled with Lanczos to 388 x 320, WebP quality 84, alpha kept",
+      "sha256": "7d9eb656f505a4f1f6b7282c433aca04b6830f50be202cb8cb5f73208c36610b"
+    },
+    {
+      "file": "img/card-ileocecal_rectum.webp",
+      "model": "ileocecal_rectum",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_ileocecal_rectum.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "6039306f1fe8317029858aea61137e279410ffa85d7ec29106d0c3c84333bbb0",
+      "operation": "Downscaled with Lanczos to 362 x 320, WebP quality 84, alpha kept",
+      "sha256": "5afb1f3842ba905bd6b5dd43360a981032b4dd1e4fafc7882e10b22b466fe3a1"
+    },
+    {
+      "file": "img/card-liver_lobule.webp",
+      "model": "liver_lobule",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_liver_lobule.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "ff39d04816095c545375583407f7791674cdcd6cf41979b626d2f6962d9071f0",
+      "operation": "Downscaled with Lanczos to 440 x 255, WebP quality 84, alpha kept",
+      "sha256": "9515cbb66394071424f037012542df609c18f2ed27ff72cbc2b916985d2bc64c"
+    },
+    {
+      "file": "img/card-hepatobiliary.webp",
+      "model": "hepatobiliary",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_hepatobiliary.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "27079f0e9a490712f2a539f4bfae48467de3f31fe16a86390758b5e19c5c3d71",
+      "operation": "Downscaled with Lanczos to 341 x 320, WebP quality 84, alpha kept",
+      "sha256": "a7303842f671dde43564fd9ea5f1e941767203d0d81e82e3246b894ec04e2e94"
+    },
+    {
+      "file": "img/card-pancreas.webp",
+      "model": "pancreas",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_pancreas.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "fb9ae52b046a9d7a8bed828641c4ecdd8257afe0675acc8cd0ad53a05a0f6c4e",
+      "operation": "Downscaled with Lanczos to 440 x 263, WebP quality 84, alpha kept",
+      "sha256": "b0dfb78a7ee649ed5035941192ff7de739ed00d609552653a13091f6ac521861"
+    },
+    {
+      "file": "img/card-trachea_wall.webp",
+      "model": "trachea_wall",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_trachea_wall.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "ddd564621366e9da5f1fb1023739dfc97a8f6880964e749d863f8bfb9ee76a77",
+      "operation": "Downscaled with Lanczos to 440 x 244, WebP quality 84, alpha kept",
+      "sha256": "964b78478de86a694cf91d27023dce4a83ed1e43b1e70255fca5eb211c2061b9"
+    },
+    {
+      "file": "img/card-lung_acinus_review_v2.webp",
+      "model": "lung_acinus_review_v2",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_lung_acinus_review_v2.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "e8e2c5bb4a5e74dff3e913aeea73936ceec1c9fce92f1e80db3f0353d7542870",
+      "operation": "Downscaled with Lanczos to 440 x 286, WebP quality 84, alpha kept",
+      "sha256": "2ba7b6a4476d4becbf437f4451f02121c346999cd11d93d985942bece853979d"
+    },
+    {
+      "file": "img/card-bladder_wall.webp",
+      "model": "bladder_wall",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_bladder_wall.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "007ee44adfeeb4457fc1280902926b55b5d4b14848eb37d9a6dff12171822249",
+      "operation": "Downscaled with Lanczos to 440 x 307, WebP quality 84, alpha kept",
+      "sha256": "fa6b47a248c715b497718471b94048ce1e39cf18086a2a364ffdc238f544bb33"
+    },
+    {
+      "file": "img/card-male_reproductive.webp",
+      "model": "male_reproductive",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_male_reproductive.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "500b954f37810f7a69cc938c26a2e4cb0f8ad47b5c2bc04fab0e3313ea05f6d7",
+      "operation": "Downscaled with Lanczos to 272 x 320, WebP quality 84, alpha kept",
+      "sha256": "37ced779dece084865d8d05a73a782356d62aa98cc15e5705ac9bf07de334578"
+    },
+    {
+      "file": "img/card-female_reproductive.webp",
+      "model": "female_reproductive",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_female_reproductive.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "b31fca96b36cd91b2179bf9ce02a7adf65d0cdfe65602a7c2804fd1b50ad8a2e",
+      "operation": "Downscaled with Lanczos to 244 x 320, WebP quality 84, alpha kept",
+      "sha256": "eef2b7d20f4bb58c2fe2fe2d21357c1fd831953627c7bee98b5ed59b214f47ee"
+    },
+    {
+      "file": "img/card-neuron.webp",
+      "model": "neuron",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_neuron.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "930ea880045cff3d3d861217e68c4e9eb0598b0d99cab0b4a53567f7fa05bb3f",
+      "operation": "Downscaled with Lanczos to 440 x 315, WebP quality 84, alpha kept",
+      "sha256": "a7dfc983d5534fc539cd0eb66ca42b2888dc02a33afc01a31d30d02fefbabf80"
+    },
+    {
+      "file": "img/card-peripheral_nerve.webp",
+      "model": "peripheral_nerve",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_peripheral_nerve.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "65ec302a3a2e54eb5c182cfb9136118affed4583bbb66fbf35aa0350ceb18912",
+      "operation": "Downscaled with Lanczos to 387 x 320, WebP quality 84, alpha kept",
+      "sha256": "bef3077777acfa47d60e362e31304d1d46c320f55ad077849d944db4abebf11f"
+    },
+    {
+      "file": "img/card-retina.webp",
+      "model": "retina",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_retina.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "83ccff805cdc75b24404c854aedd703214287a5b658d99265aabef7fe0134bb9",
+      "operation": "Downscaled with Lanczos to 440 x 311, WebP quality 84, alpha kept",
+      "sha256": "33b0bf0ecd6d696c7697284b3682c8170a16267a65a098eff6ad7568b10c1819"
+    },
+    {
+      "file": "img/card-cornea.webp",
+      "model": "cornea",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_cornea.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "5e1d9e8fb83878c8667b3d32338a7b83c3954e3f3aaf20b2616d0d05406d3de1",
+      "operation": "Downscaled with Lanczos to 440 x 319, WebP quality 84, alpha kept",
+      "sha256": "e5f1dd96437da8a58347aa40c8ab88d42caea4b4f1afc1d78b5bcd12f6d2d103"
+    },
+    {
+      "file": "img/card-eyeball.webp",
+      "model": "eyeball",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_eyeball.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "d3d1507619674784352f0d0ebc9bc78300f43a51c71b484575c5ffda89a3b9d2",
+      "operation": "Downscaled with Lanczos to 288 x 320, WebP quality 84, alpha kept",
+      "sha256": "1530a6382c6ff9b2568eddc0a85cb157bdf9e0f5227fe501e6f845f00ddb0c95"
+    },
+    {
+      "file": "img/card-ear.webp",
+      "model": "ear",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_ear.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "4a8e19e9bf6e80d86ede2b79b78ddb024cc77233186512773248a939614d43c7",
+      "operation": "Downscaled with Lanczos to 426 x 320, WebP quality 84, alpha kept",
+      "sha256": "879f8b336e87482726ae9fc509cfbc060a943fc01f2b55cbdd72363c59707891"
+    },
+    {
+      "file": "img/card-thin_skin.webp",
+      "model": "thin_skin",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_thin_skin.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "4b69a64fb6b507fa3f6e8e2cb4d919b62f80ae2faeb4346bd64c06cfd1bdce18",
+      "operation": "Downscaled with Lanczos to 419 x 320, WebP quality 84, alpha kept",
+      "sha256": "1fb6e73058a3e4a15d3a9633537f4dbeb6cc25435d3ef696dd078ad7ca2f48da"
+    },
+    {
+      "file": "img/card-thick_skin.webp",
+      "model": "thick_skin",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_thick_skin.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "49524774b5fbb9cc899b9525d68243592b740634b8e49eebbe54409ae6813b53",
+      "operation": "Downscaled with Lanczos to 417 x 320, WebP quality 84, alpha kept",
+      "sha256": "bbafe1f8243664bb1e2319b9ecab154ea91c816c3c62ad73cf93651b9ff7dee4"
+    },
+    {
+      "file": "img/card-axillary_skin.webp",
+      "model": "axillary_skin",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_axillary_skin.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "7fdf326906bf4bca08c8e95ab6a95c61f13051264d2de9231a84e65e70965bb2",
+      "operation": "Downscaled with Lanczos to 418 x 320, WebP quality 84, alpha kept",
+      "sha256": "7b9749ef68ef550a564345314196daaa6da4a34af7826670ba8992d675381cdd"
+    },
+    {
+      "file": "img/card-skeletal_muscle.webp",
+      "model": "skeletal_muscle",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_skeletal_muscle.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "9866cb603806521fddb7681d5ef9a2cfbe230712d314d8d2098f9f409f7d982f",
+      "operation": "Downscaled with Lanczos to 432 x 320, WebP quality 84, alpha kept",
+      "sha256": "e58d99536caf8bc94870b93309aff1c94945b1f7fbf13d406d8092f198d5ed88"
+    },
+    {
+      "file": "img/card-compact_bone.webp",
+      "model": "compact_bone",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_compact_bone.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "6059b8a9254f563dec46be5f67d648eaadf37e106e416f852d4c8a4378f825a0",
+      "operation": "Downscaled with Lanczos to 440 x 301, WebP quality 84, alpha kept",
+      "sha256": "126764e009dd1436022b14da0cac0ec8ec107820a37ed9c57bb6455f47fd652d"
+    },
+    {
+      "file": "img/card-thyroid_parathyroid_review_v2.webp",
+      "model": "thyroid_parathyroid_review_v2",
+      "source": "docs/design/2026-10-14-layered-human/assets/plates/thumb_thyroid_parathyroid_review_v2.webp",
+      "source_repository": "LayeredHuman-Website",
+      "source_sha256": "c52f0160e52b92ea68b2e21e064cfcc16ecfde2cd053a07c8688ee32de0af2c9",
+      "operation": "Downscaled with Lanczos to 440 x 138, WebP quality 84, alpha kept",
+      "sha256": "8fb9d878fed5a4c82a6da18c91e64004844015935e0235c39f1172ddcf1fd22f"
+    },
+    {
+      "file": "img/jejunum.webp",
+      "model": "jejunum",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_jejunum.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "830d56d379f7603eedb7325da757fffe86610d60e2d72b5d7965ab1a506b0e44",
+      "operation": "Original application WebP image with embedded source credit",
+      "sha256": "830d56d379f7603eedb7325da757fffe86610d60e2d72b5d7965ab1a506b0e44"
+    },
+    {
+      "file": "img/duodenum.webp",
+      "model": "duodenum",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_duodenum.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "c97085af9cc966caa564bab38c153299223e5932903cd0679ba30c352d7ab35e",
+      "operation": "Original application WebP image with embedded source credit",
+      "sha256": "c97085af9cc966caa564bab38c153299223e5932903cd0679ba30c352d7ab35e"
+    },
+    {
+      "file": "img/colon_wall.webp",
+      "model": "colon_wall",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_colon_wall.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "9a30271463b2fc2a55abe261d73664eb74deb38d5a4a914db1b3cf7f0d3b7b03",
+      "operation": "Original application WebP image with embedded source credit",
+      "sha256": "9a30271463b2fc2a55abe261d73664eb74deb38d5a4a914db1b3cf7f0d3b7b03"
+    },
+    {
+      "file": "img/pancreas.webp",
+      "model": "pancreas",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_pancreas.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "fb9ae52b046a9d7a8bed828641c4ecdd8257afe0675acc8cd0ad53a05a0f6c4e",
+      "operation": "Original application WebP image with embedded source credit",
+      "sha256": "fb9ae52b046a9d7a8bed828641c4ecdd8257afe0675acc8cd0ad53a05a0f6c4e"
+    },
+    {
+      "file": "img/neuron.webp",
+      "model": "neuron",
+      "source": "app/ui/resources/studio/model-vitrines/thumb_neuron.webp",
+      "source_repository": "LayeredHuman-Performance (app 4.1.1)",
+      "source_sha256": "930ea880045cff3d3d861217e68c4e9eb0598b0d99cab0b4a53567f7fa05bb3f",
+      "operation": "Original application WebP image with embedded source credit",
+      "sha256": "930ea880045cff3d3d861217e68c4e9eb0598b0d99cab0b4a53567f7fa05bb3f"
+    }
+  ]
+}

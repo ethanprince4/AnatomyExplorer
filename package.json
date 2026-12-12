@@ -1,0 +1,19 @@
+{
+  "name": "layeredhuman-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Layered Human static website, based on the selected Specimen design",
+  "scripts": {
+    "build": "python build-website.py",
+    "dev": "python build-website.py --serve",
+    "preview": "python build-website.py --serve",
+    "build:draft": "python build-website.py --draft",
+    "auth:login": "wrangler login --use-keyring --scopes account:read user:read workers_scripts:write workers_routes:write zone:read workers:write",
+    "auth:status": "wrangler whoami",
+    "deploy:draft": "npm run build:draft && wrangler deploy --config wrangler.preview.jsonc",
+    "deploy": "npm run build && wrangler deploy --config wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "4.151.3"
+  }
+}

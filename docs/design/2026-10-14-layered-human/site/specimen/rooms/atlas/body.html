@@ -1,0 +1,259 @@
+<div class="atlas-room" id="atlas-room">
+
+<!-- ======================= Explore: four views, one movable line ======================= -->
+<section class="at-hero" id="explore" aria-labelledby="at-h">
+  <div class="at-hero-in">
+    <div class="at-copy">
+      <h1 id="at-h">Open the body, one system at a&nbsp;time.</h1>
+      <p class="at-lede">Choose a view, drag the line to see what lies beside it, and select a numbered structure to read what it does and what it connects to. Every figure here is rendered from the atlas inside Layered Human.</p>
+      <div class="at-views" role="tablist" aria-label="Atlas views" aria-orientation="vertical">
+        <button class="at-tab" type="button" role="tab" id="at-tab-muscles" data-view="muscles" aria-selected="true" aria-controls="at-panel">
+          <span class="at-tab-name">Muscles on bone</span><span class="at-tab-pair">Muscles beside the skeleton</span>
+        </button>
+        <button class="at-tab" type="button" role="tab" id="at-tab-organs" data-view="organs" aria-selected="false" aria-controls="at-panel" tabindex="-1">
+          <span class="at-tab-name">Organs in the cage</span><span class="at-tab-pair">Organs beside the skeleton</span>
+        </button>
+        <button class="at-tab" type="button" role="tab" id="at-tab-vessels" data-view="vessels" aria-selected="false" aria-controls="at-panel" tabindex="-1">
+          <span class="at-tab-name">Vessels and nerves</span><span class="at-tab-pair">Vessels beside the muscles</span>
+        </button>
+        <button class="at-tab" type="button" role="tab" id="at-tab-back" data-view="back" aria-selected="false" aria-controls="at-panel" tabindex="-1">
+          <span class="at-tab-name">From behind</span><span class="at-tab-pair">The muscles of the back</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="at-panel" id="at-panel" role="tabpanel" aria-labelledby="at-tab-muscles">
+      <figure class="at-figure" id="at-figure" aria-label="Muscles on bone, front view">
+        <div class="at-pool">
+          <div class="at-stage" id="at-stage" style="--cut:48%">
+            <div class="at-layer at-b" id="at-layer-b"><img class="at-plate" id="at-img-b" src="/assets/plates/body_skeleton.webp" width="915" height="2194" alt="" style="left:0%;top:0.544%;width:100%;height:99.456%"></div>
+            <div class="at-layer at-a" id="at-layer-a"><img class="at-plate" id="at-img-a" src="/assets/plates/body_muscles.webp" width="915" height="2198" alt="" fetchpriority="high" style="left:0%;top:0.363%;width:100%;height:99.637%"></div>
+            <svg class="at-links" id="at-links" viewBox="0 0 915 2206" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="at-cutline" id="at-cutline" aria-hidden="true"></div>
+            <p class="at-side at-side-a" id="at-side-a" aria-hidden="true">Muscles</p>
+            <p class="at-side at-side-b" id="at-side-b" aria-hidden="true">Skeleton</p>
+            <div class="at-pins" id="at-pins"></div>
+            <div class="at-knob" id="at-knob" role="slider" tabindex="0" aria-label="Dividing line between the two layers" aria-orientation="horizontal"
+                 aria-valuemin="2" aria-valuemax="98" aria-valuenow="48" aria-valuetext="48%: muscles to the left of the line, skeleton to the right"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></div>
+          </div>
+        </div>
+        <figcaption class="at-orient" id="at-fig-cap">
+          <span class="at-orient-l" id="at-orient-l">Patient’s right</span>
+          <span class="at-orient-c" id="at-fig-name">Front view</span>
+          <span class="at-orient-r" id="at-orient-r">Patient’s left</span>
+        </figcaption>
+      </figure>
+
+      <div class="at-info">
+        <div class="at-label" id="at-label">
+          <p class="at-l-title" id="at-l-title">Deltoid</p>
+          <p class="at-l-latin" id="at-l-latin">Musculus deltoideus</p>
+          <p class="at-l-detail" id="at-l-detail">Rounds the shoulder and abducts the arm. Its front fibres also flex the arm and its back fibres extend it.</p>
+          <p class="at-l-rel" id="at-l-rel">Arises from the lateral third of the clavicle, the acromion and the spine of the scapula, and inserts on the deltoid tuberosity of the humerus.</p>
+          <p class="at-l-jump" id="at-l-jump" hidden></p>
+          <dl class="at-l-facts" id="at-l-facts"><div><dt>Layer</dt><dd>Muscles</dd></div><div><dt>Nerve</dt><dd>Axillary nerve</dd></div></dl>
+          <p class="at-l-acc" id="at-l-acc">Atlas · TA2 2452 · Right side</p>
+        </div>
+        <div class="at-keys" id="at-keys"></div>
+        <p class="at-deeper" id="at-deeper"></p>
+      </div>
+    </div>
+  </div>
+  <p class="sr-only" id="at-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <noscript><p class="at-noscript">The numbered labels and the movable line need JavaScript. The figure shows the muscles on the left half and the skeleton on the right.</p></noscript>
+</section>
+
+<!-- ======================= Planes and sections ======================= -->
+<section class="at-room" id="planes" aria-labelledby="planes-h">
+  <div class="at-wrap at-split at-room-head">
+    <h2 id="planes-h">Three planes, three ways to&nbsp;cut</h2>
+    <div class="prose">
+      <p>A section is only readable once you know its plane and the side you are looking from. Pick a plane: the figure shows where it runs, and the panel beside it shows the cut the atlas makes there.</p>
+      <p><a class="more" href="/anatomical-planes-and-sections.html">Read the guide to planes and sections <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+    </div>
+  </div>
+
+  <div class="at-wrap at-planes" id="at-planes">
+    <div class="pl-side">
+      <div class="pl-tabs" role="tablist" aria-label="Plane">
+        <button class="pl-tab" type="button" role="tab" id="pl-tab-coronal" data-plane="coronal" aria-selected="true" aria-controls="pl-panel-coronal">
+          <span class="pl-tab-name">Coronal</span><span class="pl-tab-line">Front from back</span>
+        </button>
+        <button class="pl-tab" type="button" role="tab" id="pl-tab-transverse" data-plane="transverse" aria-selected="false" aria-controls="pl-panel-transverse" tabindex="-1">
+          <span class="pl-tab-name">Transverse</span><span class="pl-tab-line">Upper from lower</span>
+        </button>
+        <button class="pl-tab" type="button" role="tab" id="pl-tab-sagittal" data-plane="sagittal" aria-selected="false" aria-controls="pl-panel-sagittal" tabindex="-1">
+          <span class="pl-tab-name">Sagittal</span><span class="pl-tab-line">Right from left</span>
+        </button>
+      </div>
+      <figure class="pl-figure" data-plane="coronal" id="pl-figure">
+        <div class="pl-stage">
+          <img class="pl-plate" src="/assets/plates/body_skeleton.webp" width="915" height="2194" loading="lazy" alt="" style="top:0.544%;height:99.456%">
+          <svg class="pl-svg" viewBox="0 0 915 2206" preserveAspectRatio="none" aria-hidden="true">
+            <rect class="pl-cor" x="30" y="40" width="855" height="2130" rx="18"/>
+            <g class="pl-tra"><line x1="-40" y1="641" x2="955" y2="641"/></g>
+            <g class="pl-sag"><rect class="pl-sag-wash" x="457.5" y="-20" width="520" height="2246"/><line class="pl-sag-line" x1="457.5" y1="-20" x2="457.5" y2="2226"/></g>
+          </svg>
+          <div class="pl-mid" id="pl-mid"></div>
+        </div>
+        <figcaption class="pl-cap" id="pl-cap">The coronal plane faces you in this front view. Move it from the front of the body to the back.</figcaption>
+      </figure>
+    </div>
+
+    <div class="pl-panels">
+      <!-- Coronal: a scrub through 42 real cuts -->
+      <div class="pl-panel" id="pl-panel-coronal" role="tabpanel" aria-labelledby="pl-tab-coronal">
+        <div class="pl-cut">
+          <div class="cor-stage" id="cor-stage">
+            <img class="cor-img" id="cor-img" src="/img/interactive/section-depth-22.png" width="1200" height="1100" loading="lazy" decoding="async" alt="Coronal section of the trunk, 54% of the way from front to back">
+            <div class="cor-pins" id="cor-pins"></div>
+            <span class="cor-o cor-o-l" aria-hidden="true">Right</span><span class="cor-o cor-o-r" aria-hidden="true">Left</span>
+          </div>
+          <div class="cor-ctl">
+            <label class="cor-lab" for="cor-range">Position of the cut</label>
+            <input class="cor-range" id="cor-range" type="range" min="0" max="41" step="1" value="22" aria-valuetext="54% of the way from front to back">
+            <output class="cor-out tnum" id="cor-out" for="cor-range">54%</output>
+            <div class="cor-ends" aria-hidden="true"><span>Anterior · front</span><span>Posterior · back</span></div>
+          </div>
+        </div>
+        <div class="pl-read">
+          <h3 class="h3-serif">Coronal: watch organs come and go</h3>
+          <p>The cut moves through the trunk in 42 steps. Numbers 1 to 10 always mean the same ten organs, so you can follow each one as it appears, widens and disappears. Higher numbers name other structures this particular cut passes through.</p>
+          <ol class="pl-key" id="cor-key" aria-label="Structures in this cut"></ol>
+          <p class="pl-empty" id="cor-empty" hidden>Nothing left to cut here: the plane has passed behind the body. Move it towards the front.</p>
+          <p class="pl-note">Seen from the front, so the patient’s right is on your left.</p>
+        </div>
+      </div>
+
+      <!-- Transverse: one labelled slice -->
+      <div class="pl-panel" id="pl-panel-transverse" role="tabpanel" aria-labelledby="pl-tab-transverse" hidden>
+        <div class="pl-cut">
+          <div class="tra-frame">
+            <span class="tra-o tra-o-t" aria-hidden="true">Anterior</span>
+            <div class="tra-stage" id="tra-stage">
+              <img src="/assets/plates/section_inferior.webp" width="2030" height="1149" loading="lazy" decoding="async" alt="Transverse section of the thorax through the four chambers of the heart, seen from below, with the front of the chest at the top">
+              <div class="tra-pins" id="tra-pins"></div>
+            </div>
+            <span class="tra-o tra-o-b" aria-hidden="true">Posterior</span>
+            <span class="tra-o tra-o-l" aria-hidden="true">Patient’s right</span>
+            <span class="tra-o tra-o-r" aria-hidden="true">Patient’s left</span>
+          </div>
+        </div>
+        <div class="pl-read">
+          <h3 class="h3-serif">Transverse: read it from below</h3>
+          <p>This slice crosses the chest through all four chambers of the heart and just grazes the dome of the liver. It is shown the way CT and MRI slices are displayed: looking up from the feet, front of the body at the top. The patient’s right is on your left, which is why the liver is on the left of the picture.</p>
+          <ol class="pl-key" id="tra-key" aria-label="Structures in the transverse section"></ol>
+        </div>
+      </div>
+
+      <!-- Sagittal: median against parasagittal -->
+      <div class="pl-panel" id="pl-panel-sagittal" role="tabpanel" aria-labelledby="pl-tab-sagittal" hidden>
+        <div class="pl-read pl-read-wide">
+          <h3 class="h3-serif">Sagittal: on the midline or beside it</h3>
+          <p>A sagittal plane runs from front to back and divides the body into right and left parts. Only one of them, the median plane, runs down the midline and makes the two halves mirror images; every plane parallel to it is parasagittal.</p>
+          <div class="sag-ctl">
+            <label class="cor-lab" for="sag-range">Position of the plane</label>
+            <input class="cor-range" id="sag-range" type="range" min="-40" max="40" step="1" value="0" aria-valuetext="On the midline: median plane">
+            <output class="cor-out" id="sag-out" for="sag-range">Median plane</output>
+            <div class="cor-ends" aria-hidden="true"><span>Patient’s right</span><span>Patient’s left</span></div>
+          </div>
+          <p class="sag-now" id="sag-now">On the midline, the plane passes through the sternum, the bodies of the vertebrae and the pubic symphysis. They are marked on the figure.</p>
+          <p class="pl-note">In Layered Human each of the three planes can be moved through the whole body, and the structures on the cut are labelled as you go.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= Orientation self-check ======================= -->
+<section class="at-room" id="words" aria-labelledby="words-h">
+  <div class="at-wrap at-split">
+    <div>
+      <h2 id="words-h">Say where it is, the way a practical&nbsp;asks</h2>
+      <div class="prose">
+        <p>Lab practicals mark directions, not just names. Answer each one from the figures above before you open it.</p>
+        <p><a class="more" href="/anatomical-directional-terms.html">Read the guide to directional terms <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+      </div>
+    </div>
+    <div class="at-check">
+      <details><summary>In the front view, which side of the picture is the patient’s right?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Your left. Right and left always mean the patient’s, who stands in the anatomical position facing you. In the view from behind they swap back.</p></details>
+      <details><summary>Is the sternum medial or lateral to the humerus?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Medial: it lies nearer the midline. The humerus is lateral to it.</p></details>
+      <details><summary>Is the deltoid superficial or deep to the humerus?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Superficial: it lies nearer the surface and covers the upper end of the bone. Drag the line across the shoulder to check.</p></details>
+      <details><summary>Is the liver superior or inferior to the diaphragm?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Inferior: it sits under the right dome of the diaphragm, which is why the transverse slice through the heart only grazes it.</p></details>
+      <details><summary>Is the knee proximal or distal to the hip?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Distal: further from where the limb joins the trunk. Proximal and distal are used for the limbs; superior and inferior for the trunk and head.</p></details>
+      <details><summary>Which plane would show both kidneys and both lungs in one cut?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>A coronal plane, about halfway from front to back. Set the coronal cut above to 54% and find numbers 2, 3, 6 and 7.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= Go deeper: models and guides ======================= -->
+<section class="at-room" id="deeper" aria-labelledby="deeper-h">
+  <div class="at-wrap at-split at-room-head">
+    <h2 id="deeper-h">Zoom from the atlas into a&nbsp;model</h2>
+    <div class="prose">
+      <p>The atlas holds 3,922 structures and 1,109 landmarks. When a structure needs more than the whole body can show, 40 interactive models open in the same viewer with the same controls and labels.</p>
+    </div>
+  </div>
+  <ul class="at-wrap at-models">
+    <li class="at-model at-model-lead">
+      <a href="/models/#whole_heart">
+        <span class="at-model-pool"><img src="/assets/plates/heart_home_clean.webp" width="1056" height="1483" loading="lazy" alt="The whole heart model from the front: the aorta and pulmonary trunk above the ventricles, with the coronary vessels on its surface"></span>
+        <span class="at-model-name">Heart</span>
+        <span class="at-model-line">Four chambers, valves, coronary vessels and the conduction system, with views that open the chambers. Follow it from the organs view above.</span>
+      </a>
+    </li>
+    <li class="at-model">
+      <a href="/models/#kidney_nephron">
+        <span class="at-model-pool"><img src="/assets/plates/kidney_v_kidney.webp" width="981" height="1057" loading="lazy" alt="The kidney model: the whole organ"></span>
+        <span class="at-model-name">Kidney</span>
+        <span class="at-model-line">The whole organ, a section through it and the nephron enlarged.</span>
+      </a>
+    </li>
+    <li class="at-model">
+      <a href="/models/#skeletal_muscle">
+        <span class="at-model-pool"><img src="/assets/plates/thumb_skeletal_muscle.webp" width="900" height="666" loading="lazy" alt="The skeletal muscle model: bundles of fibres inside their connective tissue sheaths"></span>
+        <span class="at-model-name">Skeletal muscle</span>
+        <span class="at-model-line">What the deltoid is made of: fascicles, fibres and the sheaths around them.</span>
+      </a>
+    </li>
+    <li class="at-model">
+      <a href="/models/#peripheral_nerve">
+        <span class="at-model-pool"><img src="/assets/plates/thumb_peripheral_nerve.webp" width="847" height="701" loading="lazy" alt="The peripheral nerve model: three fascicles inside the nerve’s outer sheath"></span>
+        <span class="at-model-name">Peripheral nerve</span>
+        <span class="at-model-line">Three fascicles in their sheaths, the inside of the yellow lines in the vessels view.</span>
+      </a>
+    </li>
+    <li class="at-model">
+      <a href="/models/#hepatobiliary">
+        <span class="at-model-pool"><img src="/assets/plates/thumb_hepatobiliary.webp" width="700" height="657" loading="lazy" alt="The hepatobiliary model: liver, gallbladder, bile ducts, pancreas and duodenum"></span>
+        <span class="at-model-name">Liver and bile ducts</span>
+        <span class="at-model-line">Liver, gallbladder, biliary tree, pancreas and duodenum with their vessels.</span>
+      </a>
+    </li>
+  </ul>
+
+  <div class="at-wrap at-guides">
+    <h3 class="h3-serif" id="guides-h">Guides for this room</h3>
+    <ul class="at-guide-list" aria-labelledby="guides-h">
+      <li><a href="/anatomical-directional-terms.html">Anatomical directional terms</a><span>Anterior, medial, proximal and the rest, in pairs.</span></li>
+      <li><a href="/anatomical-planes-and-sections.html">Anatomical planes and sections</a><span>How to read a cut step by step.</span></li>
+      <li><a href="/study-muscle-anatomy.html">Studying muscle anatomy</a><span>Attachments, actions and nerves, learnt together.</span></li>
+      <li><a href="/study-anatomy-in-3d.html">Studying anatomy in 3D</a><span>Turning a 3D atlas into practical marks.</span></li>
+    </ul>
+  </div>
+
+  <div class="at-wrap at-close">
+    <p class="at-close-text">Every view on this page is one click in the app, with all 3,922 structures to select, hide and peel.</p>
+    <div class="at-close-actions">
+      <a class="btn btn-primary" href="/download/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Download Layered Human</a>
+      <a class="btn btn-quiet" href="/#sections">Try the section dial on the home page</a>
+    </div>
+  </div>
+
+  <div class="at-wrap at-credits" id="atlas-credits">
+    <h3 class="at-credits-h">Image credits</h3>
+    <p>Every figure on this page is rendered in Layered Human from its anatomy dataset, adapted from <a href="https://www.z-anatomy.com/">Z-Anatomy</a>, “The libre 3D atlas of anatomy” (Gauthier Kervyn et al., <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), and <a href="https://lifesciencedb.jp/bp3d/">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 Japan</a>). The heart, kidney, muscle, nerve and hepatobiliary models were built for Layered Human. Labels, numbers and the dividing line are an overlay; the renders are unchanged. Layered Human is a study aid, not a medical device.</p>
+  </div>
+</section>
+
+</div>

@@ -1,0 +1,51 @@
+.directory {
+  --left: 49%;
+  max-width: calc(1312px + 2 * var(--gutter));
+  padding: clamp(48px, 7vw, 112px) var(--gutter) 28px;
+  margin-inline: auto;
+}
+.directory h2 { margin-bottom: 44px; }
+.directory-list { position: relative; }
+.directory-list a {
+  width: var(--left);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+  font: 380 clamp(24px, 2.1vw, 32px)/1.22 var(--serif);
+  letter-spacing: -.015em;
+  text-decoration: none;
+}
+.directory-list a:last-child { border-bottom: 1px solid var(--line); }
+.directory-list small {
+  display: block; margin-top: 6px;
+  font: 400 16px/1.45 var(--sans); letter-spacing: normal; color: var(--text-2);
+}
+.directory-list a::after {
+  content: ''; flex: none; width: 14px; height: 14px; margin-right: 10px;
+  border: solid currentColor; border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg); transition: transform .35s var(--ease);
+}
+.directory-list a:is(:hover, :focus-visible) { color: var(--accent); }
+.directory-list a:is(:hover, :focus-visible)::after { transform: translateX(5px) rotate(45deg); }
+.directory-list figure {
+  position: absolute; inset: 0 0 0 calc(var(--left) + 5%); margin: 0; pointer-events: none;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 24px;
+  background: radial-gradient(ellipse closest-side, var(--spot), transparent);
+  opacity: 0; transform: translateY(8px); transition: opacity .28s, transform .45s var(--ease);
+}
+.directory-list img { width: 100%; height: 100%; object-fit: contain; }
+.directory-list figcaption { color: var(--text-2); text-align: center; font: 400 15px/1.45 var(--sans); letter-spacing: normal; }
+.directory-list:not(:has(:is(:hover, :focus-visible))) .initial-plate figure,
+.directory-list a:is(:hover, :focus-visible) figure { opacity: 1; transform: none; }
+@media (max-width: 760px), (hover: none) {
+  .directory h2 { margin-bottom: 28px; }
+  .directory-list a { width: 100%; padding-block: 18px; gap: 14px; }
+  .directory-list span { flex: 1; }
+  .directory-list small { font-size: 15px; }
+  .directory-list figure { position: static; order: -1; opacity: 1; transform: none; display: block; flex: none; width: clamp(66px, 16vw, 100px); height: 88px; }
+  .directory-list figcaption { display: none; }
+  .directory-list a::after { width: 11px; height: 11px; margin-right: 5px; }
+}

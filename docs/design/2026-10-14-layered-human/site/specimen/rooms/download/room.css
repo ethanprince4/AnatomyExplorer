@@ -1,0 +1,37 @@
+.install { max-width: calc(1220px + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
+.install-opening, .install-band { display: grid; gap: clamp(32px,6vw,88px); padding-block: clamp(44px, 6vw, 96px); }
+.install-opening { align-items: center; grid-template-columns: 1.1fr 1fr; }
+.install-copy { min-width: 0; overflow-wrap: anywhere; }
+.install-copy h1 { margin-bottom: 24px; }
+.install-lede { font-size: clamp(18px,1.45vw,21px); max-width: 44ch; }
+.install .os-choice { display: none; margin-top: 28px; border-bottom: 1px solid var(--line); }
+.js .install .os-choice { display: flex; gap: 32px; }
+.os-choice button { font-weight: 500; background: none; color: var(--text-2); border: 0; border-bottom: 2px solid transparent; padding: 12px 0; }
+.os-choice button:hover { color: var(--text); }
+.os-choice [aria-pressed=true] { color: var(--accent); border-bottom-color: currentColor; }
+.install-os { margin-block: 24px; max-width: 57ch; font-size: 16px; }
+.install-os h2 { font: 500 18px/1.4 var(--sans); letter-spacing: 0; margin-bottom: 20px; }
+.install-os h2 span { font-weight: 400; color: var(--text-2); }
+.install-size { font-size: 15px; color: var(--text-2); margin: 12px 0 18px; font-variant-numeric: tabular-nums; }
+.install-eye { margin: 0; text-align: center; background: radial-gradient(closest-side, var(--spot), transparent); }
+.install-eye img { width: 100%; height: min(56svh, 540px); object-fit: contain; }
+.install-eye figcaption { font: 400 20px/1.45 var(--serif); margin: 24px auto 0; }
+.install-eye span { display: block; font: 400 15px/1.5 var(--sans); margin-top: 6px; }
+.install-band { grid-template-columns: minmax(0, .8fr) minmax(0, 1.3fr); border-top: 1px solid var(--line); }
+.install-band h3 { font: 400 24px/1.3 var(--serif); margin-block: 36px 12px; }
+.install-band ol { padding-left: 1.25em; }
+.install-band li { padding-left: .35em; margin-bottom: 12px; }
+.install-band li::marker, .install-band dt { color: var(--accent); }
+.install-band dd { margin: 4px 0 16px; }
+.transition-files { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-block: 24px; font-weight: 500; }
+.install .phone-note { display: none; }
+[data-device=mobile] .install .phone-note { display: block; }
+[data-device=mobile] .install [data-installer], [data-device=mobile] .install .transition-files { display: none; }
+@media (max-width: 800px) {
+  .install-opening, .install-band { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .install-opening { padding-top: 32px; }
+  .install-eye img { height: clamp(190px,55vw,320px); }
+  .install-eye figcaption { font-size: 18px; }
+  .install-band h2 { margin-bottom: 0; }
+  .install-os .btn { width: min(100%, 360px); }
+}

@@ -1,0 +1,1117 @@
+{
+  "note": "Clinical images retain their source, author and licence. Atlas illustrations are application renders, not registered to a patient. Labels, notes and questions come from the Layered Human 4.1.1 radiology case files.",
+  "assets": [
+    {
+      "file": "img/cxr_pa-1280.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pa.jpg",
+        "source_sha256": "52505891bb2339c0721780669988be92b11fe0353d849b89d7f02bb54f5d2163"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 1280,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 1280,
+      "height": 1464,
+      "bytes": 159290,
+      "sha256": "898fa3b3d3731c4ec8e616eb30c547c9040df413a81df47861b2b2f94887e4cc",
+      "credit": {
+        "author": "Mikael Häggström",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg"
+      }
+    },
+    {
+      "file": "img/cxr_pa-640.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pa.jpg",
+        "source_sha256": "52505891bb2339c0721780669988be92b11fe0353d849b89d7f02bb54f5d2163"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 640,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 640,
+      "height": 732,
+      "bytes": 24624,
+      "sha256": "bb049fb122c8dea80bb753f485736944d70f642ea3b25fd95d1b26f3f81959fe",
+      "credit": {
+        "author": "Mikael Häggström",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg"
+      }
+    },
+    {
+      "file": "img/cxr_pa-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pa.jpg",
+        "source_sha256": "52505891bb2339c0721780669988be92b11fe0353d849b89d7f02bb54f5d2163"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1738,
+      "sha256": "8985e95ad2278991f0a7c8864a4401f42b50bb94fb00e24961731944d5ed3ac7",
+      "credit": {
+        "author": "Mikael Häggström",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg"
+      }
+    },
+    {
+      "file": "img/atlas-cxr-1000.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/cxr_model.webp",
+        "source_sha256": "644ef820915d8f7e34d459b312607282f924cf4e20ef4ba20053c2aa46987909"
+      },
+      "transform": {
+        "resize_width": 1000,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 1000,
+      "height": 1254,
+      "bytes": 207770,
+      "sha256": "990f12b87c6014ba55dce9c14b780e784197592883fd12aaa2cdcba293c1bba7",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/atlas-cxr-620.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/cxr_model.webp",
+        "source_sha256": "644ef820915d8f7e34d459b312607282f924cf4e20ef4ba20053c2aa46987909"
+      },
+      "transform": {
+        "resize_width": 620,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 620,
+      "height": 777,
+      "bytes": 100638,
+      "sha256": "cc4e090b30c92f0fb851c5e74309cae9c8ec74b6a65eb84e8b02eb598f2e011a",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/cxr_pneumothorax-1280.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pneumothorax.jpg",
+        "source_sha256": "0a8714164bf965fa4154c8a39a21db2fe0d9880b3cc529e7825db9117e4937ae"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 1280,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 1280,
+      "height": 1288,
+      "bytes": 279972,
+      "sha256": "274e191763278e82094ee15fc6d4e56a6dd0ec4d09c04878b62f31ff5ef64597",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Expired_X-ray_of_pneumothorax.jpg"
+      }
+    },
+    {
+      "file": "img/cxr_pneumothorax-640.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pneumothorax.jpg",
+        "source_sha256": "0a8714164bf965fa4154c8a39a21db2fe0d9880b3cc529e7825db9117e4937ae"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 640,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 640,
+      "height": 644,
+      "bytes": 38044,
+      "sha256": "1fb849ea3c2ed545b6bf9863bf6d4114b840eb9c3a141424660ac86ae468fb99",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Expired_X-ray_of_pneumothorax.jpg"
+      }
+    },
+    {
+      "file": "img/cxr_pneumothorax-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cxr_pneumothorax.jpg",
+        "source_sha256": "0a8714164bf965fa4154c8a39a21db2fe0d9880b3cc529e7825db9117e4937ae"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1614,
+      "sha256": "0b2ad7375c1cd56be3eba8303c134a011a3cbaa1de8c84dc877aa090571d2389",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Expired_X-ray_of_pneumothorax.jpg"
+      }
+    },
+    {
+      "file": "img/ct_abdo_upper-507.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_abdo_upper.png",
+        "source_sha256": "16d2d052808eefb588ad54d02bad9ffe1dcf49e8258106093459842cd6dcc897"
+      },
+      "transform": {
+        "crop": [
+          0.0,
+          0.0,
+          0.645,
+          1.0
+        ],
+        "resize_width": 507,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 507,
+      "height": 346,
+      "bytes": 13416,
+      "sha256": "814114a580ff218e74d3968fac9f7b4eacdc8085dc7dab2f3f6f312d4888f9ab",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:CT_of_a_normal_abdomen_and_pelvis,_axial_plane_26.png"
+      }
+    },
+    {
+      "file": "img/ct_abdo_upper-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_abdo_upper.png",
+        "source_sha256": "16d2d052808eefb588ad54d02bad9ffe1dcf49e8258106093459842cd6dcc897"
+      },
+      "transform": {
+        "crop": [
+          0.0,
+          0.0,
+          0.645,
+          1.0
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 2940,
+      "sha256": "01b965e67ca473c418a046a64de72cdedd11d87acf27fd68e8689bd8d5dde189",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:CT_of_a_normal_abdomen_and_pelvis,_axial_plane_26.png"
+      }
+    },
+    {
+      "file": "img/atlas-thorax-1400.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/section_inferior.webp",
+        "source_sha256": "4c6337847fcbc7ca296b3afef0e835510cb0bbc8f1d945e7033b9287ceb8e3c3"
+      },
+      "transform": {
+        "resize_width": 1400,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 1400,
+      "height": 792,
+      "bytes": 128916,
+      "sha256": "112546f232c08f18c60f3b5ae5ecf030a4cf47a9fea215e6c2f69c39e9032d95",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/atlas-thorax-800.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/section_inferior.webp",
+        "source_sha256": "4c6337847fcbc7ca296b3afef0e835510cb0bbc8f1d945e7033b9287ceb8e3c3"
+      },
+      "transform": {
+        "resize_width": 800,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 800,
+      "height": 453,
+      "bytes": 62974,
+      "sha256": "744c0091f31bb3740c211972ef62d29bf1ede5370ac993998407250c4771d763",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/angio_coronary_stenosis-716.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/angio_coronary_stenosis.png",
+        "source_sha256": "61d9401fd5449b9f4e32127136af532a6875cd54b88a4e13145221d455a36ebe"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 716,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 716,
+      "height": 716,
+      "bytes": 29366,
+      "sha256": "7c43efe89ac63e456009a82d961e1b5f65eb0443c705815afde56aa6dbe6d851",
+      "credit": {
+        "author": "Maria A. Pantaleo, Anna Mandrioli, Maristella Saponara, Margherita Nannini, Giovanna Erente, Cristian Lolli and Guido Biasco",
+        "licence": "CC BY 2.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Angiography_coronary_stenosis_01.jpg"
+      }
+    },
+    {
+      "file": "img/angio_coronary_stenosis-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/angio_coronary_stenosis.png",
+        "source_sha256": "61d9401fd5449b9f4e32127136af532a6875cd54b88a4e13145221d455a36ebe"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 3126,
+      "sha256": "9967b06534c0a00d96aafa419847aaff0cc52c9399096583b4e7ed6f2c4cc09b",
+      "credit": {
+        "author": "Maria A. Pantaleo, Anna Mandrioli, Maristella Saponara, Margherita Nannini, Giovanna Erente, Cristian Lolli and Guido Biasco",
+        "licence": "CC BY 2.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Angiography_coronary_stenosis_01.jpg"
+      }
+    },
+    {
+      "file": "img/atlas-heart-1000.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/heart_anterior.webp",
+        "source_sha256": "ee0bb8ca9addb7edaf0fd1a7afd9d3116685103695cd410fa9d72a44c6b876e3"
+      },
+      "transform": {
+        "resize_width": 1000,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 1000,
+      "height": 1409,
+      "bytes": 90156,
+      "sha256": "727c8587fdaf75f70be6744c37aea3624f259d2cea437fb37bc84e01eeafff8e",
+      "credit": {
+        "credit": "Rendered from the Layered Human whole-heart model"
+      }
+    },
+    {
+      "file": "img/atlas-heart-600.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: assets/plates/heart_anterior.webp",
+        "source_sha256": "ee0bb8ca9addb7edaf0fd1a7afd9d3116685103695cd410fa9d72a44c6b876e3"
+      },
+      "transform": {
+        "resize_width": 600,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 600,
+      "height": 845,
+      "bytes": 46916,
+      "sha256": "c7e22ef2e53b7245cded946f1ca67109f57b4725415982daea99fd86dadb548a",
+      "credit": {
+        "credit": "Rendered from the Layered Human whole-heart model"
+      }
+    },
+    {
+      "file": "img/mri_dilated_cardiomyopathy_comparison-500.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_dilated_cardiomyopathy_comparison.png",
+        "source_sha256": "692a3b2d852a29a7749d60b189e9aa5d3157225d6122a25635e0b72834be313f"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 500,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 500,
+      "height": 234,
+      "bytes": 11918,
+      "sha256": "f485272c7d9bc778a153fe1941fabe9fe13de35cfec50e47d0978b080c326642",
+      "credit": {
+        "author": "MBq",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Cardiomr_dcm.jpg"
+      }
+    },
+    {
+      "file": "img/mri_dilated_cardiomyopathy_comparison-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_dilated_cardiomyopathy_comparison.png",
+        "source_sha256": "692a3b2d852a29a7749d60b189e9aa5d3157225d6122a25635e0b72834be313f"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 2560,
+      "sha256": "7f4b7d51aadd57afa79b889ca4c97471790376c30f5b06358aca51974ae5c93e",
+      "credit": {
+        "author": "MBq",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Cardiomr_dcm.jpg"
+      }
+    },
+    {
+      "file": "img/ct_bilateral_renal_calculi-482.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_bilateral_renal_calculi.png",
+        "source_sha256": "ed47377d4085f7755152dc9f2cf62d3429688791f2117d2684e787c2fcf5f1f2"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 482,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 482,
+      "height": 442,
+      "bytes": 28742,
+      "sha256": "e5f3f2edb9cbb6dd982e46d5fc7cff9b4bb2cfaa958a69dc0408085c73829047",
+      "credit": {
+        "author": "Kristie Guite, Louis Hinshaw and Fred Lee",
+        "licence": "CC BY 3.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Non-contrast_CT_of_multiple_bilateral_renal_calculi.jpg"
+      }
+    },
+    {
+      "file": "img/ct_bilateral_renal_calculi-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_bilateral_renal_calculi.png",
+        "source_sha256": "ed47377d4085f7755152dc9f2cf62d3429688791f2117d2684e787c2fcf5f1f2"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 5012,
+      "sha256": "b466368dc568ab258a190b33b312676666b82949e050347b9809c6daa771cf1d",
+      "credit": {
+        "author": "Kristie Guite, Louis Hinshaw and Fred Lee",
+        "licence": "CC BY 3.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Non-contrast_CT_of_multiple_bilateral_renal_calculi.jpg"
+      }
+    },
+    {
+      "file": "img/atlas-kidney-1200.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: site/specimen/img/interactive/kidney-coronal.png",
+        "source_sha256": "338d265838ae32ce0e4329314a1ef07066ab16c5470c790c800da5fc498020d8"
+      },
+      "transform": {
+        "resize_width": 1200,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 1200,
+      "height": 1100,
+      "bytes": 32044,
+      "sha256": "513d7c47d869414406ad54a3a571ee4909930ffedfa42ea92c3c5d1166826bab",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/atlas-kidney-700.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: site/specimen/img/interactive/kidney-coronal.png",
+        "source_sha256": "338d265838ae32ce0e4329314a1ef07066ab16c5470c790c800da5fc498020d8"
+      },
+      "transform": {
+        "resize_width": 700,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 700,
+      "height": 642,
+      "bytes": 26308,
+      "sha256": "03ceb513a83cc2763d1eb466c8635831f8957d88c10a82e7a60ff2c8256e5e1d",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/us_aaa_axial-330.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/us_aaa_axial.png",
+        "source_sha256": "2332f295392271fe8a57558ca2d5e91547c513fe999da55aa97af0459f258424"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 330,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 330,
+      "height": 385,
+      "bytes": 18242,
+      "sha256": "26515292943249f467fad6cf0447a22eb0a885414b688aefbcebbabf7d1f8295",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Ultrasonography_of_abdominal_aortic_aneurysm_in_axial_plane.jpg"
+      }
+    },
+    {
+      "file": "img/us_aaa_axial-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/us_aaa_axial.png",
+        "source_sha256": "2332f295392271fe8a57558ca2d5e91547c513fe999da55aa97af0459f258424"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 4046,
+      "sha256": "6b21c194ff9b97ca5bfd370022c7d726c52d1ddd0cb0220dbc6f9ee29a701206",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Ultrasonography_of_abdominal_aortic_aneurysm_in_axial_plane.jpg"
+      }
+    },
+    {
+      "file": "img/ct_brain-342.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_brain.png",
+        "source_sha256": "6f447a46a9a6bc7798ce239116a1951dd5a681574fc056784d2d9ebf1258dd60"
+      },
+      "transform": {
+        "crop": [
+          0.0,
+          0.0,
+          0.53,
+          1.0
+        ],
+        "resize_width": 342,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 342,
+      "height": 468,
+      "bytes": 19444,
+      "sha256": "16874f45b1960f09a30d6a721d2f5360a8cb203f63fe7c3223fdb0d30190a554",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:CT_of_a_normal_brain,_axial_21.png"
+      }
+    },
+    {
+      "file": "img/ct_brain-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/ct_brain.png",
+        "source_sha256": "6f447a46a9a6bc7798ce239116a1951dd5a681574fc056784d2d9ebf1258dd60"
+      },
+      "transform": {
+        "crop": [
+          0.0,
+          0.0,
+          0.53,
+          1.0
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 4772,
+      "sha256": "37b81443e5af4770fb2b298921fd9e2fcd33cd52a9cb4f4ac0454a5cf938b2ba",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:CT_of_a_normal_brain,_axial_21.png"
+      }
+    },
+    {
+      "file": "img/mri_hyperacute_basal_ganglia_infarct-209.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_hyperacute_basal_ganglia_infarct.png",
+        "source_sha256": "69bbb6337548e36389ad79999dfdbbaaa0191341dd6bb29313d09f671c1f3b98"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 209,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 209,
+      "height": 225,
+      "bytes": 2954,
+      "sha256": "9656296635979aac46701055596bb99f7e9de80b51c5895d0758f9cd3fb361a6",
+      "credit": {
+        "author": "Jian-Min Shen, Xian-Wu Xia, Wu-Gen Kang, Jian-Jun Yuan and Liang Sheng",
+        "licence": "CC BY 2.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Cerebral_infarction_after_4_hours_on_DWI_MRI.jpg"
+      }
+    },
+    {
+      "file": "img/mri_hyperacute_basal_ganglia_infarct-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_hyperacute_basal_ganglia_infarct.png",
+        "source_sha256": "69bbb6337548e36389ad79999dfdbbaaa0191341dd6bb29313d09f671c1f3b98"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1624,
+      "sha256": "b3d447fb824d6b9cba00e50b5808aeb375d91ccf3b437a216ce978ecb210b821",
+      "credit": {
+        "author": "Jian-Min Shen, Xian-Wu Xia, Wu-Gen Kang, Jian-Jun Yuan and Liang Sheng",
+        "licence": "CC BY 2.0",
+        "page": "https://commons.wikimedia.org/wiki/File:Cerebral_infarction_after_4_hours_on_DWI_MRI.jpg"
+      }
+    },
+    {
+      "file": "img/atlas-brain-1000.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: site/specimen/img/current/brain-model.png",
+        "source_sha256": "460203ee59f2bdd22733b6246b0e5ae2e987f1eb2bd2d8d18df46c8792812b55"
+      },
+      "transform": {
+        "resize_width": 1000,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": false
+      },
+      "width": 1000,
+      "height": 1099,
+      "bytes": 49944,
+      "sha256": "142efd6ff4972eea221e1fb7744b9472f69a0c1003494fc5ac69554439d911c8",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/atlas-brain-600.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: site/specimen/img/current/brain-model.png",
+        "source_sha256": "460203ee59f2bdd22733b6246b0e5ae2e987f1eb2bd2d8d18df46c8792812b55"
+      },
+      "transform": {
+        "resize_width": 600,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": false
+      },
+      "width": 600,
+      "height": 660,
+      "bytes": 28078,
+      "sha256": "907bb86ec41ad288138448bebb24ca715dff7e9d88231dcb05754a1c64afed4c",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/cspine_lat-1014.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cspine_lat.jpg",
+        "source_sha256": "0a71d38a0ec23719dce8487f476ea17803d72d19155389ccb08d0ec8b70c5b8a"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 1014,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 1014,
+      "height": 1600,
+      "bytes": 61584,
+      "sha256": "6330a15de49bbeb1fb7d81a5cf112b88648406115050b76fd5628c2ff62add69",
+      "credit": {
+        "author": "Staff at the Department of Radiology, UC San Diego Health",
+        "licence": "Public domain",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_the_cervical_spine_of_a_20_year_old_male_-_lateral.jpg"
+      }
+    },
+    {
+      "file": "img/cspine_lat-640.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cspine_lat.jpg",
+        "source_sha256": "0a71d38a0ec23719dce8487f476ea17803d72d19155389ccb08d0ec8b70c5b8a"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 640,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 640,
+      "height": 1010,
+      "bytes": 26780,
+      "sha256": "548a2889655b2e6eb9902db48bb2169aa35e51248a621c2f4b9828373fee1167",
+      "credit": {
+        "author": "Staff at the Department of Radiology, UC San Diego Health",
+        "licence": "Public domain",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_the_cervical_spine_of_a_20_year_old_male_-_lateral.jpg"
+      }
+    },
+    {
+      "file": "img/cspine_lat-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/cspine_lat.jpg",
+        "source_sha256": "0a71d38a0ec23719dce8487f476ea17803d72d19155389ccb08d0ec8b70c5b8a"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1170,
+      "sha256": "62d81e1fb253cd6ae575b1895c5a995e5e1133667e74bb7036c5dd5d1d2a413f",
+      "credit": {
+        "author": "Staff at the Department of Radiology, UC San Diego Health",
+        "licence": "Public domain",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_the_cervical_spine_of_a_20_year_old_male_-_lateral.jpg"
+      }
+    },
+    {
+      "file": "img/atlas-cervical-760.webp",
+      "kind": "atlas illustration (application render, not a patient)",
+      "derived_from": {
+        "source": "Layered Human website: site/specimen/img/interactive/cervical-lateral.png",
+        "source_sha256": "f38ba590ad06a413d13c38f5b016d62db26266647974192a59b0f579545167a8"
+      },
+      "transform": {
+        "resize_width": 760,
+        "format": "WebP",
+        "quality": 84,
+        "alpha": true
+      },
+      "width": 760,
+      "height": 1200,
+      "bytes": 145598,
+      "sha256": "079272498f972814381fedcea176ec0b911e5172be16fcb80d7e00c500e377c7",
+      "credit": {
+        "credit": "Rendered in Layered Human from the Z-Anatomy atlas (CC BY-SA 4.0) and BodyParts3D (CC BY-SA 2.1 Japan)"
+      }
+    },
+    {
+      "file": "img/mri_l4_l5_disc_herniation-500.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_l4_l5_disc_herniation.png",
+        "source_sha256": "25b224387a98d4cfc23a355c751aba11a137f60aba7685f36cad22a3c57fe6a5"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 500,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 500,
+      "height": 762,
+      "bytes": 30832,
+      "sha256": "fc17cafb2d6951d41ebc8a2b3e3e334486b8d6d95e371e6fe18ecfe509104155",
+      "credit": {
+        "author": "Miguel Tremblay",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Hernie_discale_L4_L5.png"
+      }
+    },
+    {
+      "file": "img/mri_l4_l5_disc_herniation-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/mri_l4_l5_disc_herniation.png",
+        "source_sha256": "25b224387a98d4cfc23a355c751aba11a137f60aba7685f36cad22a3c57fe6a5"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 4474,
+      "sha256": "48fe42f605e141abf93206d5c30f7e34d62f540d1c2322f6973ef500f771c184",
+      "credit": {
+        "author": "Miguel Tremblay",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:Hernie_discale_L4_L5.png"
+      }
+    },
+    {
+      "file": "img/hand_pa-1126.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/hand_pa.jpg",
+        "source_sha256": "7c3c6a1a72dde8ab45754d87d70b87cde1272d1c1d72a615789664c6276442ca"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 1126,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 1126,
+      "height": 1600,
+      "bytes": 62018,
+      "sha256": "7dd3941177cfb92c87c33410dcbf2da103a18c3382d4da72d109d30269236547",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_hand_by_dorsoplantar_projection.jpg"
+      }
+    },
+    {
+      "file": "img/hand_pa-640.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/hand_pa.jpg",
+        "source_sha256": "7c3c6a1a72dde8ab45754d87d70b87cde1272d1c1d72a615789664c6276442ca"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 640,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 640,
+      "height": 909,
+      "bytes": 26848,
+      "sha256": "a02fbf9797a2f50c39be8efac305b0292b70f91f13e4b857d0148b431ffd7786",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_hand_by_dorsoplantar_projection.jpg"
+      }
+    },
+    {
+      "file": "img/hand_pa-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/hand_pa.jpg",
+        "source_sha256": "7c3c6a1a72dde8ab45754d87d70b87cde1272d1c1d72a615789664c6276442ca"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1802,
+      "sha256": "09eb7e76b5403dbebb1a8cf3f8899dbc02adbea013fda4114efdf4d5b99ebe4c",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_hand_by_dorsoplantar_projection.jpg"
+      }
+    },
+    {
+      "file": "img/foot_lat-1280.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/foot_lat.jpg",
+        "source_sha256": "14e3e3eae38e2d1869b37492d18a3ca727b2f18b4b9640e8e1e2a522d08b999c"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 1280,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 1280,
+      "height": 641,
+      "bytes": 78330,
+      "sha256": "47a650b5193eda650fbc8b56b6e665f8b007cb110bc4233fe61cd86b06c234b1",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_right_foot_by_lateral_projection.jpg"
+      }
+    },
+    {
+      "file": "img/foot_lat-640.webp",
+      "kind": "patient image (clinical, Wikimedia Commons)",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/foot_lat.jpg",
+        "source_sha256": "14e3e3eae38e2d1869b37492d18a3ca727b2f18b4b9640e8e1e2a522d08b999c"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "resize_width": 640,
+        "format": "WebP",
+        "quality": 82
+      },
+      "width": 640,
+      "height": 320,
+      "bytes": 14252,
+      "sha256": "dd144de37ee12d5b939c69cf9900c054537b2eb465bfc0213fb3948c32e6899a",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_right_foot_by_lateral_projection.jpg"
+      }
+    },
+    {
+      "file": "img/foot_lat-thumb.webp",
+      "kind": "thumbnail of patient image",
+      "derived_from": {
+        "source": "Layered Human 4.1.1 app data: data/radiology/images/foot_lat.jpg",
+        "source_sha256": "14e3e3eae38e2d1869b37492d18a3ca727b2f18b4b9640e8e1e2a522d08b999c"
+      },
+      "transform": {
+        "crop": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "centre_square": true,
+        "size": 160,
+        "format": "WebP",
+        "quality": 72
+      },
+      "width": 160,
+      "height": 160,
+      "bytes": 1194,
+      "sha256": "e61789c20f5ed0c9cc91c885d4be3fe56b3592e7e1e6259252586d82638c8316",
+      "credit": {
+        "author": "Mikael Häggström, M.D.",
+        "licence": "CC0",
+        "page": "https://commons.wikimedia.org/wiki/File:X-ray_of_normal_right_foot_by_lateral_projection.jpg"
+      }
+    }
+  ]
+}

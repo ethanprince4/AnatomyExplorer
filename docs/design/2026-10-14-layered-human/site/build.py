@@ -10,6 +10,7 @@ design folder through ../../, so it opens straight from the folder. A host wants
 folder, so the build lays it out like this, with nothing else in it:
 
     index.html  404.html  robots.txt  sitemap.xml   from site/specimen/
+    <subject>/index.html and four .html guides      wrapped in the same navigation, wall and footer
     img/                                            from site/specimen/img/
     assets/  identity/  renders/  system/           the files the pages use, at the same paths as here
     favicon.ico                                     identity/specimen/favicon.ico again, for whatever asks the root
@@ -25,8 +26,10 @@ full size and in the lighter copies in img/. A file the pages name that is not h
 link in a built page that does not land on a built file."""
 import argparse
 import functools
+import html
 import http.server
 import json
+import posixpath
 import re
 import shutil
 import sys
@@ -36,7 +39,22 @@ HERE = Path(__file__).resolve().parent                  # site/
 DESIGN = HERE.parent                                    # the design folder: every path below is relative to it
 SITE = "site/specimen"
 DOMAIN = "https://layeredhuman.com/"
-PAGES = ("index.html", "404.html")
+ROOMS = {
+    "atlas": ("Human body atlas and cross-sections", "Explore the body by system, compare views and read a labelled cross-section."),
+    "models": ("3D anatomy model library", "Browse all 40 teaching models, from the whole heart and kidney to the cells of the retina."),
+    "radiology": ("The film room", "Practise reading real scans and radiographs alongside anatomical illustrations."),
+    "histology": ("Histology slide collection", "Magnify a slide, compare tissues and practise identifying microscopic anatomy."),
+    "study": ("Anatomy lessons and recall", "Follow a guided anatomy lesson, try recall questions and read practical study guides."),
+    "download": ("Download Layered Human", "Install the free desktop anatomy atlas on Windows or Apple silicon Mac, or update an older copy."),
+    "whats-new": ("What’s new in 4.1.1", "See how much space Layered Human uses, what changed in the viewer and how to get the latest release."),
+}
+GUIDES = {
+    "study-anatomy-in-3d.html": ("body_three_quarter", "Muscles in an anterior oblique view", "/atlas/"),
+    "anatomical-directional-terms.html": ("body_skeleton", "Skeleton in anatomical position", "/atlas/"),
+    "anatomical-planes-and-sections.html": ("section_inferior", "A transverse section seen from below", "/#sections"),
+    "study-muscle-anatomy.html": ("body_back", "Superficial muscles of the back", "/atlas/"),
+}
+PAGES = ("index.html", "404.html", *GUIDES, *(slug + "/index.html" for slug in ROOMS))
 ALSO = (SITE + "/robots.txt", SITE + "/sitemap.xml")
 AT_ROOT = {"favicon.ico": "identity/specimen/favicon.ico"}
 DEFAULT_OUT = HERE / "dist"
@@ -66,12 +84,19 @@ def read(rel):
 
 def out_path(rel):
     """Where a file of the design folder goes in the build."""
+    if rel.startswith(SITE + "/rooms/"):
+        return rel[len(SITE + "/rooms/"):]
     return rel[len(SITE) + 1:] if rel.startswith(SITE + "/") else rel
 
 
 def source_of(path):
     """The design-folder file a site address (the part after the domain) stands for: out_path the other way round."""
-    path = path or "index.html"
+    if not path or path.endswith("/"):
+        path += "index.html"
+    if path in PAGES:
+        return SITE + "/" + path
+    if path.partition("/")[0] in ROOMS:
+        return SITE + "/rooms/" + path
     return SITE + "/" + path if (DESIGN / SITE / path).is_file() else path
 
 
@@ -94,6 +119,8 @@ def resolve(ref, folder):
         return source_of(clean(ref[len(DOMAIN):]))
     if not ref or ref.startswith(LEAVE) or not clean(ref):
         return None
+    if ref.startswith("/"):
+        return source_of(clean(ref[1:]))
     parts = []
     for part in (folder + "/" + clean(ref)).split("/"):
         if part == "..":
@@ -141,15 +168,93 @@ def runtime(page):
     return need
 
 
+def chapters(home):
+    """Use the actual homepage masthead, SVG mark, first-paint script and footer on every subject page."""
+    header = home.split("<body>", 1)[1].split('<main id="main">', 1)[0]
+    footer = "<footer" + home.split("<footer", 1)[1].split("</footer>", 1)[0] + "</footer>"
+    init = home.split('<script src="../../assets/plates/plates.js"></script>', 1)[1].split("<style>", 1)[0]
+    def render(path, title, description, body, css, active, js=None, guide=False):
+        canonical = DOMAIN + path
+        name = html.escape(title)
+        desc = html.escape(description)
+        nav = header.replace(f'href="/{active}/"', f'aria-current="page" href="/{active}/"')
+        script = f'<script defer src="{js}"></script>' if js else ""
+        return f'''<!doctype html>
+<html lang="en" data-design="specimen" data-scheme="slate" data-mode="dark" data-device="unknown">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{name} | Layered Human</title>
+<meta name="description" content="{desc}">
+<meta name="theme-color" content="#2a3138">
+<link rel="canonical" href="{canonical}">
+<meta property="og:type" content="{'article' if guide else 'website'}">
+<meta property="og:site_name" content="Layered Human">
+<meta property="og:title" content="{name}">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="{canonical}">
+<meta property="og:image" content="{DOMAIN}img/layered-human-preview-20261021.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/identity/specimen/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/identity/specimen/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/system/schemes.css">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="{css}">
+<script src="/system/schemes.js"></script>{init}
+<script src="/site.js" defer></script>
+{script}
+</head>
+<body>{nav}<main id="main" class="chapter">
+{body}
+</main>
+{footer}
+</body>
+</html>'''
+
+    result = {}
+    for slug, (title, description) in ROOMS.items():
+        folder = SITE + "/rooms/" + slug
+        body = read(folder + "/body.html")
+        script = "room.js" if (DESIGN / folder / "room.js").is_file() else None
+        result[slug + "/index.html"] = render(slug + "/", title, description, body, "room.css", slug, script)
+    for path, (image, caption, link) in GUIDES.items():
+        article = read(SITE + "/" + path)
+        title = article.split("<title>", 1)[1].split(" | Layered Human</title>", 1)[0]
+        desc = re.search(r'<meta name="description" content="([^"]+)">', article).group(1)
+        text = "<h1>" + article.split("<h1>", 1)[1].split("</main>", 1)[0]
+        text = text.replace('href="/#download"', 'href="/download/"')
+        body = f'''<article class="guide"><div>{text}</div>
+<figure><a href="{link}"><img src="/assets/plates/{image}.webp" alt="{caption}"></a>
+<figcaption>{caption}. <a href="{link}">Explore this view</a></figcaption></figure></article>'''
+        result[path] = render(path, title, desc, body, "/study-guide.css", "study", guide=True)
+    return result
+
+
 def collect():
     """The pages' text and every other file the build needs, as design-folder paths."""
-    pages = {name: read(SITE + "/" + name) for name in PAGES}
+    pages = {name: read(SITE + "/" + name) for name in ("index.html", "404.html")}
+    pages.update(chapters(pages["index.html"]))
     need = set(ALSO) | set(AT_ROOT.values()) | runtime(pages["index.html"])
-    for text in pages.values():
-        need |= {r for r in (resolve(ref, SITE) for ref in refs(text)) if r}
+    for name, text in pages.items():
+        folder = SITE if "/" not in name else SITE + "/rooms/" + name.partition("/")[0]
+        need |= {r for r in (resolve(ref, folder) for ref in refs(text)) if r}
+    # A room may load its own image list or contour data at interaction time.
+    for slug in ROOMS:
+        for item in (DESIGN / SITE / "rooms" / slug).rglob("*"):
+            if not item.is_file() or item.name == "body.html":
+                continue
+            rel = item.relative_to(DESIGN).as_posix()
+            need.add(rel)
+            if item.suffix in (".js", ".json"):
+                for ref in re.findall(r'''["'](/(?:assets|img|renders)/[\w./-]+\.[a-z0-9]+)["']''', read(rel)):
+                    need.add(source_of(ref[1:]))
     for css in [n for n in need if n.endswith(".css") and (DESIGN / n).is_file()]:
         folder = css.rpartition("/")[0]
         need |= {r for r in (resolve(u, folder) for u in CSS_URL.findall(read(css))) if r}
+    # WebP credits live beside their images. Keep them when a room reuses a shared plate.
+    need |= {name + ".json" for name in need
+             if name.endswith(".webp") and (DESIGN / (name + ".json")).is_file()}
     need -= {SITE + "/" + name for name in PAGES}
     missing = [n for n in need if n.startswith("..") or not (DESIGN / n).is_file()]
     if missing:
@@ -163,10 +268,13 @@ def collect():
 
 def page_for_host(name, text, base):
     if name == "index.html":
-        return text.replace("../../", "")
-    # 404.html: absolute links, since the host serves it at any depth
-    text = text.replace("../../", base)
-    return re.sub(r'(\s(?:href|src)=")index\.html(#[^"]*)?"', lambda m: m.group(1) + base + (m.group(2) or "") + '"', text)
+        text = text.replace("../../", "")
+    elif name == "404.html":
+        text = text.replace("../../", "/")
+        text = re.sub(r'(\s(?:href|src)=")index\.html(#[^"]*)?"', r'\1/\2"', text)
+    if base != "/":
+        text = re.sub(r'(\s(?:href|src|poster)=")/(?!/)', r'\1' + base, text)
+    return text
 
 
 def check(out, base):
@@ -187,13 +295,13 @@ def check(out, base):
                 bad.append("404.html: %s is relative" % ref)
                 continue
             else:
-                path = ref
+                path = posixpath.join(posixpath.dirname(name), ref)
             path = clean(path)
             if not (out / (path if path and not path.endswith("/") else path + "index.html")).is_file():
                 bad.append("%s: %s" % (name, ref))
     for css in out.rglob("*.css"):
         for u in CSS_URL.findall(css.read_text(encoding="utf-8")):
-            target = (css.parent / clean(u)).resolve()
+            target = (out / clean(u).lstrip("/") if u.startswith("/") else css.parent / clean(u)).resolve()
             if not u.startswith(LEAVE) and not (target.is_file() and out in target.parents):
                 bad.append("%s: url(%s)" % (css.relative_to(out), u))
     if bad:
@@ -208,6 +316,7 @@ def build(out, base, wipe):
         shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in pages.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_text(page_for_host(name, text, base), encoding="utf-8")
     for n in sorted(need):
         (out / out_path(n)).parent.mkdir(parents=True, exist_ok=True)

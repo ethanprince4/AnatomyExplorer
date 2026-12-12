@@ -1,0 +1,35 @@
+{
+  "note": "Rasters and data made for the study room (/study/). Shared plates under /assets/plates/ keep their own records.",
+  "files": [
+    {
+      "file": "artery-wall-1000.webp",
+      "width": 1000,
+      "height": 855,
+      "kind": "photomicrograph",
+      "title": "Muscular artery in cross section, trichrome-type stain",
+      "author": "Lord of Konrad",
+      "licence": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:Artery.png",
+      "via": "Layered Human app, Histology workspace, tissue 'muscular_artery' (data/histology/images/Artery_da7427.webp)",
+      "changes": "Resized from 1280 x 1095 and re-encoded as WebP (quality 82). No crop or retouching; the three study labels are HTML over the image at the app's own label positions."
+    },
+    {
+      "file": "artery-wall-640.webp",
+      "width": 640,
+      "height": 548,
+      "kind": "photomicrograph",
+      "title": "Muscular artery in cross section, trichrome-type stain",
+      "author": "Lord of Konrad",
+      "licence": "CC0",
+      "source": "https://commons.wikimedia.org/wiki/File:Artery.png",
+      "via": "Layered Human app, Histology workspace, tissue 'muscular_artery' (data/histology/images/Artery_da7427.webp)",
+      "changes": "Resized from 1280 x 1095 and re-encoded as WebP (quality 82). No crop or retouching; the three study labels are HTML over the image at the app's own label positions."
+    },
+    {
+      "file": "heart-hits.json",
+      "kind": "data (click areas)",
+      "derived_from": "/assets/plates/heart_plain_anchors.webp and heart_plain_anchors.anchors.json (anterior render of the in-house whole-heart model, MIT)",
+      "changes": "Outlines of the anterior interventricular artery, great cardiac vein and right coronary artery traced from the plate's own pixels at the renderer's anchors; no image is altered."
+    }
+  ]
+}

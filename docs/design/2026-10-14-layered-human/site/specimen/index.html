@@ -1,37 +1,45 @@
 <!doctype html>
-<html lang="en" data-design="specimen" data-scheme="slate" data-mode="dark">
+<html lang="en" data-design="specimen" data-scheme="slate" data-mode="dark" data-device="unknown">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Layered Human: a free 3D anatomy atlas</title>
-<meta name="description" content="Peel the body from skin to bone. Free 3D anatomy for Windows and Mac. Works offline.">
+<title>Layered Human | Free 3D Anatomy Atlas for Windows and Mac</title>
+<meta name="description" content="Explore human anatomy in 3D with a free, offline atlas for Windows and Apple silicon Mac. Study structures, cross-sections, histology and radiology.">
 <meta name="theme-color" content="#2a3138">
 <link rel="canonical" href="https://layeredhuman.com/">
-<!-- Link previews. The card is img/og-card.jpg, made from the site's own peel plates. -->
+<!-- Static link preview; source composition is ../social-card.html. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Layered Human">
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://layeredhuman.com/">
-<meta property="og:title" content="Layered Human: a free 3D anatomy atlas">
-<meta property="og:description" content="Peel the body from skin to bone. Free 3D anatomy for Windows and Mac. Works offline.">
-<meta property="og:image" content="https://layeredhuman.com/img/og-card.jpg">
+<meta property="og:title" content="Layered Human">
+<meta property="og:description" content="Explore the body from superficial to deep. Free 3D anatomy for Windows and Mac. Works offline.">
+<meta property="og:image" content="https://layeredhuman.com/img/layered-human-preview-20261021.jpg">
+<meta property="og:image:secure_url" content="https://layeredhuman.com/img/layered-human-preview-20261021.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The same body at 0%, 26% and 55% deep: skin, then muscle, then bone and organs, beside the words Peel the body back, layer by layer.">
+<meta property="og:image:alt" content="Layered Human: Peel the body back, layer by layer. A free interactive 3D anatomy atlas, alongside a detailed muscle model.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Layered Human">
+<meta name="twitter:description" content="Explore the body from superficial to deep. Free 3D anatomy for Windows and Mac. Works offline.">
+<meta name="twitter:image" content="https://layeredhuman.com/img/layered-human-preview-20261021.jpg">
+<meta name="twitter:image:alt" content="Layered Human: Peel the body back, layer by layer. A free interactive 3D anatomy atlas, alongside a detailed muscle model.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Layered Human",
   "url": "https://layeredhuman.com/",
-  "image": "https://layeredhuman.com/img/og-card.jpg",
-  "description": "A free 3D anatomy atlas for your computer. Slide from skin to bone, cut a section that names itself, and study for your lab practical offline.",
+  "image": "https://layeredhuman.com/img/layered-human-preview-20261021.jpg",
+  "description": "A free 3D anatomy atlas for your computer. Explore the body from superficial to deep, name what a section reveals, and study anatomy offline.",
   "applicationCategory": "EducationalApplication",
+  "softwareVersion": "4.1.1",
   "operatingSystem": "macOS 13 or later on Apple silicon, Windows",
-  "fileSize": "3.4 GB",
-  "downloadUrl": "https://github.com/ethanprince4/AnatomyExplorer/releases/latest",
+  "downloadUrl": [
+    "https://downloads.layeredhuman.com/installers/windows/v1/Install-Layered-Human-Windows.exe",
+    "https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg"
+  ],
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -40,10 +48,12 @@
 <link rel="icon" href="../../identity/specimen/favicon.ico" sizes="32x32">
 <link rel="icon" href="../../identity/specimen/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../identity/specimen/apple-touch-icon.png">
-<link rel="preload" as="image" href="img/peel_00_skin-m.webp" imagesrcset="img/peel_00_skin-m.webp 669w, ../../assets/plates/peel_00_skin.webp 929w" imagesizes="(max-width: 899px) 216px, (max-width: 1099px) 290px, (max-height: 720px) 256px, calc(41.5vh - 43px)" fetchpriority="high">
+<link rel="preload" as="image" href="../../assets/plates/peel_08_supfascia.webp" fetchpriority="high">
 <link rel="stylesheet" href="../../assets/fonts/fonts.css">
 <link rel="stylesheet" href="../../system/schemes.css">
 <script src="../../system/schemes.js"></script>
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
 <script src="../../assets/plates/plates.js"></script>
 <script>
   /* Pick the wall colour before first paint: ?scheme= or #wall-<name> first, then the saved choice, then slate. */
@@ -58,248 +68,16 @@
     var tc = document.querySelector('meta[name="theme-color"]');
     if (tc && S[k]) tc.setAttribute('content', S[k].stage_top);
     d.classList.add('js');
+    // Check mobile first: iPads can report a Mac platform, and Android includes Linux.
+    var ua = navigator.userAgent || '', hints = navigator.userAgentData;
+    var platform = (hints && hints.platform) || navigator.platform || ua;
+    var mobile = /Android|iPhone|iPad|iPod|IEMobile|Windows Phone|Opera Mini/i.test(ua) ||
+      (hints && hints.mobile) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1);
+    d.dataset.device = mobile ? 'mobile' : /Win/i.test(platform) ? 'windows' :
+      /Mac/i.test(platform) ? 'mac' : 'unknown';
   })();
 </script>
 <style>
-/* ---------- Base ---------- */
-:root {
-  /* vw counts the window's scrollbar, which the page does not get: where one shows (most of Windows, a Mac with a mouse)
-     the script at the top of the body sets --sbw to its width, so --pw is the page's own width. The gutter, the
-     headline and the hero's figure, which is fitted between the headline and the label, are measured by it: a scrollbar
-     then lays the hero out as a window that much narrower would. */
-  --sbw: 0px;
-  --pw: calc(100vw - var(--sbw));
-  --gutter: clamp(16px, .044 * var(--pw), 64px);
-  --h1: clamp(42px, .049 * var(--pw), 72px);
-  --maxw: 1312px;
-  --head-h: 72px;
-  --serif: 'Literata', Georgia, serif;
-  --sans: 'Fira Sans', system-ui, sans-serif;
-  --mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
-  --ease: cubic-bezier(.16, 1, .3, 1);
-  --slow: 1.1s;
-  --shadow-card: 0 1px 1px color-mix(in srgb, var(--stage-bottom) 70%, transparent),
-                 0 18px 36px -12px color-mix(in srgb, var(--stage-bottom) 95%, transparent);
-  --shadow-print: 0 2px 4px color-mix(in srgb, var(--stage-bottom) 60%, transparent),
-                  0 30px 60px -24px color-mix(in srgb, var(--stage-bottom) 100%, transparent);
-  --edge: color-mix(in srgb, var(--text) 41%, transparent);       /* ghost button outline: at least 3:1 on the wall */
-}
-*, *::before, *::after { box-sizing: border-box; }
-html {
-  background: var(--stage-bottom);
-  scrollbar-color: var(--line-2) var(--stage-bottom);
-  -webkit-text-size-adjust: 100%;
-}
-body {
-  margin: 0;
-  font: 400 17px/1.6 var(--sans);
-  color: var(--text-2);
-  caret-color: var(--accent);
-  font-variant-numeric: lining-nums;
-}
-/* The wall: one fixed wash of the stage colour, lit from above. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bottom) 100%);
-}
-::selection { background: var(--accent); color: var(--on-accent); }
-::-webkit-scrollbar { width: 12px; height: 10px; }
-::-webkit-scrollbar-track { background: var(--stage-bottom); }
-::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; border: 3px solid var(--stage-bottom); }
-img { display: block; max-width: 100%; }
-a {
-  color: var(--text);
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
-  text-underline-offset: .24em;
-  transition: text-decoration-color .2s, color .2s;
-}
-a:hover { text-decoration-color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tnum, .num { font-variant-numeric: tabular-nums lining-nums; }
-.nowrap { white-space: nowrap; }
-.sr-only {
-  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
-  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-}
-.skip {
-  position: absolute; left: max(var(--gutter), (100% - var(--maxw)) / 2); top: -60px; z-index: 100;   /* where the brand starts */
-  background: var(--accent); color: var(--on-accent); padding: 10px 16px; border-radius: 4px;
-  font-weight: 600; text-decoration: none;
-}
-.skip:focus { top: 12px; }
-p { margin: 0 0 1em; text-wrap: pretty; }
-strong { color: var(--text); font-weight: 600; }
-.i {
-  width: 20px; height: 20px; flex: none;
-  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
-}
-section[id], [id="mac"], [id="windows"] { scroll-margin-top: calc(var(--head-h) + 16px); }
-
-/* ---------- Type ---------- */
-h1, h2, .h-serif {
-  font-family: var(--serif);
-  font-optical-sizing: auto;
-  font-variation-settings: "opsz" 72;
-  color: var(--text);
-  text-wrap: balance;
-  margin: 0;
-}
-h1 {
-  font-weight: 340;
-  font-size: var(--h1);
-  line-height: 1.03;
-  letter-spacing: -0.024em;
-}
-h2 {
-  font-weight: 340;
-  font-size: clamp(32px, 3.5vw, 52px);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  margin-bottom: 24px;
-}
-h3 { font: 600 17px/1.4 var(--sans); color: var(--text); margin: 0 0 10px; }
-.h3-serif {
-  font: 380 clamp(24px, 2.2vw, 30px)/1.15 var(--serif);
-  letter-spacing: -0.012em;
-  color: var(--text);
-  text-wrap: balance;
-  margin: 0 0 14px;
-}
-.prose { max-width: 62ch; }
-.prose p:last-child { margin-bottom: 0; }
-.more {
-  display: inline-flex; align-items: center; gap: 8px;
-  font-weight: 500; text-decoration: none; color: var(--text);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
-  padding-bottom: 2px;
-}
-.more:hover { border-bottom-color: var(--accent); }
-.more .i { width: 18px; height: 18px; color: var(--accent); transition: transform .3s var(--ease); }
-.more:hover .i { transform: translateX(3px); }
-.small-note { font-size: 14px; color: var(--text-3); }
-
-/* ---------- Buttons ---------- */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 48px; padding: 0 22px 0 18px;
-  border-radius: 4px; border: 1px solid transparent;
-  font: 600 16px/1 var(--sans); letter-spacing: .005em;
-  text-decoration: none; cursor: pointer;
-  transition: background-color .2s, border-color .2s, color .2s, transform .2s var(--ease);
-}
-.btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--accent); color: var(--on-accent); }
-.btn-primary:hover { background: var(--accent-2); }
-.btn-quiet { background: transparent; color: var(--text); border-color: var(--line-2); }
-.btn-quiet:hover { border-color: var(--text-3); background: color-mix(in srgb, var(--text) 6%, transparent); }
-
-/* ---------- Header ---------- */
-.site-head {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 50;
-  height: var(--head-h);
-  display: flex; align-items: center; justify-content: space-between; gap: 24px;
-  padding-inline: var(--gutter);
-  transition: background-color .4s, box-shadow .4s;
-}
-.site-head.is-scrolled {
-  background: color-mix(in srgb, var(--stage-top) 96%, transparent);
-  box-shadow: 0 1px 0 var(--line);
-}
-/* The Specimen lockup in live text (identity/README.md, "Lockups with live text"): the mark is the identity's lockup
-   drawing (#lh-mark), skin in the text colour and muscle in the accent; its visible part is 2.2 cap heights, 0.45 cap
-   heights from the word, centred on the caps. */
-.brand {
-  display: inline-block; white-space: nowrap;
-  font: 450 22px/1 var(--serif); font-variation-settings: "opsz" 36; letter-spacing: -0.005em;
-  color: var(--text); text-decoration: none;
-}
-.brand .mark { width: 1.785em; height: 1.785em; margin-right: .149em; vertical-align: -.538em; }
-.site-foot .brand { display: block; line-height: 0; }
-.site-foot .mark { display: block; width: 30px; height: 30px; margin: 0; }
-.head-right { display: flex; align-items: center; gap: 28px; }
-.rooms-nav ul { display: flex; gap: 26px; list-style: none; margin: 0; padding: 0; }
-.rooms-nav a {
-  position: relative; display: block; padding: 8px 0;
-  font-size: 15px; color: var(--text-2); text-decoration: none;
-}
-.rooms-nav a::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px;
-  background: var(--accent); transform: scaleX(0); transform-origin: left;
-  transition: transform .45s var(--ease);
-}
-.rooms-nav a:hover { color: var(--text); }
-.rooms-nav a[aria-current="true"] { color: var(--text); }
-.rooms-nav a[aria-current="true"]::after { transform: scaleX(1); }
-.head-right > .menu-btn { display: none; }
-/* Pools spill past the edges by design; clip them here (overflow on body would pass to the viewport). Hidden first for
-   Safari before 16, which has no clip. */
-main { overflow-x: hidden; overflow-x: clip; }
-
-/* Scheme switcher */
-.scheme { position: relative; }
-.scheme-btn, .menu-btn {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 36px; padding: 0 12px 0 10px;
-  border: 1px solid var(--line); border-radius: 4px;
-  background: transparent; color: var(--text-2);
-  font: 400 14px/1 var(--sans); cursor: pointer;
-  transition: border-color .2s, color .2s;
-}
-.scheme-btn:hover, .menu-btn:hover { border-color: var(--line-2); color: var(--text); }
-.swatch {
-  width: 16px; height: 16px; border-radius: 50%; flex: none;
-  background: linear-gradient(135deg, var(--sw-wall, var(--stage-top)) 50%, var(--sw-accent, var(--accent)) 50%);
-  box-shadow: 0 0 0 1px var(--line-2);
-}
-.scheme-panel {
-  position: absolute; right: 0; top: calc(100% + 10px);
-  width: 248px; padding: 8px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
-  box-shadow: var(--shadow-card);
-}
-.scheme-panel[hidden] { display: none; }
-.scheme-panel fieldset { border: 0; margin: 0; padding: 0; }
-.scheme-panel legend { padding: 6px 10px 8px; font-size: 13px; color: var(--text-3); }
-.scheme-opt {
-  position: relative; display: flex; align-items: center; gap: 12px;
-  padding: 8px 10px; border-radius: 4px; cursor: pointer;
-  font-size: 15px; color: var(--text);
-}
-.scheme-opt:hover { background: var(--surface-2); }
-.scheme-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.scheme-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 0; }
-.scheme-opt .tick { margin-left: auto; width: 16px; height: 16px; color: var(--accent); visibility: hidden; }
-.scheme-opt:has(input:checked) .tick { visibility: visible; }
-
-/* Mobile sheet */
-.sheet {
-  position: fixed; inset: 0; z-index: 70;
-  display: flex; flex-direction: column;
-  padding: 0 16px 32px;
-  overflow-y: auto; overscroll-behavior: contain;   /* the page behind is held still; a short screen scrolls the sheet */
-  background: linear-gradient(180deg, var(--stage-top), var(--stage-bottom));
-}
-.sheet[hidden] { display: none; }
-.sheet-top { flex: none; height: 64px; display: flex; align-items: center; justify-content: space-between; }
-.sheet ul { list-style: none; margin: 24px 0 0; padding: 0; }
-.sheet li + li { border-top: 1px solid var(--line); }
-.sheet ul a {
-  display: block; padding: 16px 0;
-  font: 360 30px/1.15 var(--serif); letter-spacing: -0.015em;
-  color: var(--text); text-decoration: none;
-}
-.sheet .sheet-meta { margin-top: auto; padding-top: 16px; font-size: 14px; color: var(--text-3); }
-/* A phone held sideways has room for three rooms down, not six: they stand in two columns, read down, so the last,
-   Download, is in view without a scroll. */
-@media (max-height: 500px) and (min-width: 560px) {
-  .sheet ul { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 4px; }
-  .sheet li:nth-child(3n + 1) { border-top: 0; }
-}
 
 /* ---------- Spotlight: the signature ---------- */
 /* Every specimen sits in its own pool of --spot light. Lit is the default; JS dims what is out of focus. */
@@ -386,18 +164,10 @@ main { overflow-x: hidden; overflow-x: clip; }
    relative to the skin plate, which is the largest and sizes the stage. */
 .peel-stage { position: relative; height: 100%; }
 .peel-stage .plate { position: absolute; max-width: none; }
-.peel-stage #hero-img { position: relative; height: 100%; width: auto; z-index: 20; }
+.peel-stage #hero-frame { position: relative; height: 100%; width: auto; aspect-ratio: 929 / 2240; pointer-events: none; }
 .peel-stage img.lift, .spot-on .exhibit:not(.is-lit) .peel-stage img.lift { filter: url(#lift-shadows); }   /* as in the layers gallery */
 .hero-label { position: absolute; z-index: 4; right: var(--gutter); top: calc(var(--by) - 13px - var(--lift)); width: 340px; }
 .hero-label .wl-acc { color: var(--text-2); }   /* it sits in the spotlight, where the muted colour drops below 4.5:1 */
-.hl-body { display: grid; }
-.hl-body > * { grid-area: 1 / 1; transition: opacity .35s var(--ease), visibility .35s; }
-.hl-note { visibility: hidden; opacity: 0; }
-.hero-label.is-hidden .hl-shown { visibility: hidden; opacity: 0; }
-.hero-label.is-hidden .hl-note { visibility: visible; opacity: 1; }
-.hero-label .wl-title, .hero-label .wl-latin { transition: color .35s; }
-.hero-label.is-hidden .wl-title { color: var(--text-2); }
-.hero-label.is-hidden .wl-latin { color: var(--text-3); }
 #hero-leaders { transition: opacity .35s; }
 
 /* The dissection gauge: the app's Rule (app/specimen .gauge) at the app's own sizes, set beside the figure. A 1 px
@@ -738,29 +508,6 @@ main { overflow-x: hidden; overflow-x: clip; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 8px; margin: 0 0 12px; font-size: 15px; line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
 .steps li::before { content: counter(s); font: 400 15px/1.55 var(--serif); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .steps strong, .desk-card strong { color: var(--text); }
-.warn {
-  margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line);
-  font-size: 14px; line-height: 1.55; color: var(--text-2);
-}
-.fallback { margin-top: 18px; font-size: 14px; color: var(--text-2); }
-.fallback p { margin-bottom: 8px; }
-.code-row { display: flex; align-items: stretch; gap: 8px; }
-.code-row code {
-  flex: 1; min-width: 0; display: block; overflow-x: auto;
-  padding: 10px 12px; border-radius: 3px;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  font: 400 13px/1.5 var(--mono); color: var(--text); white-space: normal; overflow-wrap: break-word;
-  scrollbar-color: color-mix(in srgb, var(--text) 30%, transparent) transparent;
-}
-/* One statement per line; a statement that wraps hangs under its first word. Parameters are kept whole in the markup:
-   a break after the dash of -Force would read as a stray dash. */
-.code-row code .ln { display: block; padding-left: 2ch; text-indent: -2ch; }
-.copy-btn {
-  flex: none; padding: 0 12px; border-radius: 3px; cursor: pointer;
-  border: 1px solid var(--edge);
-  background: transparent; color: var(--text); font: 500 13px/1 var(--sans);
-}
-.copy-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .desk-after { margin-top: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; font-size: 16px; }
 
 /* Questions */
@@ -779,20 +526,9 @@ main { overflow-x: hidden; overflow-x: clip; }
 .faq details[open] summary .i { transform: rotate(180deg); }
 .faq details p { margin: -4px 0 22px; max-width: 64ch; }
 
-/* Footer */
-.site-foot { padding: 56px var(--gutter) 64px; border-top: 1px solid var(--line); }
-.foot-inner { max-width: var(--maxw); margin-inline: auto; display: grid; grid-template-columns: auto 1fr auto auto; gap: 24px 48px; align-items: start; }
-.site-foot .scheme { margin-top: -9px; }   /* the 36 px button centred on the first line of the footer text */
-.site-foot .scheme-panel { top: auto; bottom: calc(100% + 10px); }
-.site-foot p { margin: 0; font-size: 14px; color: var(--text-3); max-width: 64ch; }
-.foot-links { display: flex; gap: 24px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
-/* links on a line of their own get a 25 px target; the negative margin keeps the lines where they were */
-.foot-links a, .hero-copy .meta a, .wl-detail > a:first-child:last-child { display: inline-block; padding-block: 4px; margin-block: -4px; }
+.hero-copy .meta a, .wl-detail > a:first-child:last-child { display: inline-block; padding-block: 4px; margin-block: -4px; }
 
 /* ---------- Mid widths ---------- */
-@media (max-width: 1180px) {
-  .rooms-nav ul { gap: 18px; }
-}
 @media (max-width: 1099px) {
   /* The figure between its label and its gauge, under the copy. The gauge's column never narrows below the gauge (near
      900 px wide it ran off the screen); the label's gives way. */
@@ -827,11 +563,6 @@ main { overflow-x: hidden; overflow-x: clip; }
   .g-now { display: block; font: italic 400 15px/20px var(--serif); font-variation-settings: "opsz" 14; color: var(--text); }
   .gauge.is-sel .g-sel { display: block; }
   .g-sel { font: 400 13px/18px var(--sans); color: var(--text-2); }
-}
-@media (max-width: 960px) {
-  .rooms-nav { display: none; }
-  .head-right > .menu-btn { display: inline-flex; }
-  .head-right { gap: 10px; }
 }
 @media (max-width: 899px) {
   /* Phones: the body under the light comes first, its legs fading under the headline; the gauge beside it. */
@@ -882,9 +613,6 @@ main { overflow-x: hidden; overflow-x: clip; }
   .micro-key { order: 2; }
   .micro .wall-label { order: 3; }
   .otc-label { margin-left: 0; }
-  .foot-inner { grid-template-columns: minmax(0, 1fr); }
-  .site-foot .scheme { margin-top: 0; justify-self: start; }
-  .site-foot .scheme-panel { right: auto; left: 0; }
 }
 @media (min-width: 600px) and (max-width: 899px) {
   /* the names show here: a little more rule (about 350 px), so stops 8 % apart clear the current name's 26 px line */
@@ -975,10 +703,6 @@ main { overflow-x: hidden; overflow-x: clip; }
   .otc-pool img { width: auto; }
 }
 @media (max-width: 760px) {
-  :root { --head-h: 64px; }
-  body { font-size: 16.5px; }
-  .brand { font-size: 20px; }
-  .site-foot .mark { width: 26px; height: 26px; }
   .hero h1 { margin-bottom: 20px; }
   .lede { font-size: 17px; margin-bottom: 28px; }
   .actions { flex-direction: column; }
@@ -1008,8 +732,6 @@ main { overflow-x: hidden; overflow-x: clip; }
 
 /* ---------- Reduced motion: end state, no transitions ---------- */
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; animation: none !important; }
   .spot-on .exhibit:not(.is-lit) { --pool-op: 1; --pool-scale: 1; }
   .spot-on .exhibit:not(.is-lit) .pool img { filter: none; }
   .spot-on .exhibit:not(.is-lit) .wall-label,
@@ -1027,8 +749,6 @@ main { overflow-x: hidden; overflow-x: clip; }
    given, so the leaders and the icons with a colour of their own take the theme's too. The wall swatches are colour
    samples, so they keep their own colours. */
 @media (forced-colors: active) {
-  .sheet { background: Canvas; }
-  .rooms-nav a::after { background: LinkText; }
   .g-line, .g-fine i, .g-stop i { background: CanvasText; }
   .g-fill { background: Highlight; }
   .g-knob { forced-color-adjust: none; background: Highlight; box-shadow: 0 0 0 2px Canvas; }
@@ -1039,21 +759,23 @@ main { overflow-x: hidden; overflow-x: clip; }
   .leaders .ink { stroke: CanvasText; }
   .leaders .halo { stroke: Canvas; }
   .leaders .dot { fill: CanvasText; stroke: Canvas; }
-  .scheme-opt .tick, .more .i, .gallery-cue .i, .faq summary .i { color: inherit; }
-  .swatch { forced-color-adjust: none; }
+  .gallery-cue .i, .faq summary .i { color: inherit; }
 }
 
 /* ---------- Without JavaScript (the head script sets .js) ---------- */
-/* Nothing would move the gauge, answer the menu, copy or wall buttons, or draw the leaders to the biceps and to the
-   names of the cut. The controls that need the script are left out, with the biceps' label, which asks for a peel; the
-   names stand under the cut as a list, without the numbers, which only the script ties to the picture. */
-html:not(.js) .gauge, html:not(.js) .hero-label, html:not(.js) .head-right > .menu-btn,
-html:not(.js) .copy-btn, html:not(.js) .scheme { display: none !important; }
+/* The anatomy controls and leaders require JavaScript. */
+html:not(.js) .gauge, html:not(.js) .hero-label { display: none !important; }
 html:not(.js) .edge-labels { margin-top: 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
 html:not(.js) .edge-labels li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
 html:not(.js) .edge-labels .n { display: none; }
 @media (max-width: 599px) { html:not(.js) .edge-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.g-stop.cur span { font-size:16px; line-height:22px; }
+
 </style>
+<link rel="stylesheet" href="anatomy-demos.css">
+<link rel="stylesheet" href="histology-demo.css">
+<link rel="stylesheet" href="directory.css">
 </head>
 <body>
 <script>
@@ -1084,19 +806,20 @@ html:not(.js) .edge-labels .n { display: none; }
 </svg>
 
 <header class="site-head" id="top">
-  <a class="brand" href="#main" aria-label="Layered Human, back to the top">
+  <a class="brand" href="/" aria-label="Layered Human home">
     <svg class="mark" aria-hidden="true"><use href="#lh-mark"/></svg>
     <span>Layered Human</span>
   </a>
   <div class="head-right">
-    <nav class="rooms-nav" aria-label="Rooms">
+    <nav class="rooms-nav" aria-label="Main">
       <ul>
-        <li><a href="#layers">Layers</a></li>
-        <li><a href="#sections">Sections</a></li>
-        <li><a href="#organ-to-cell">Organ to cell</a></li>
-        <li><a href="#films">Films</a></li>
-        <li><a href="#study">Study</a></li>
-        <li><a href="#download">Download</a></li>
+        <li><a href="/atlas/">Atlas</a></li>
+        <li><a href="/models/">3D models</a></li>
+        <li><a href="/radiology/">Radiology</a></li>
+        <li><a href="/histology/">Histology</a></li>
+        <li><a href="/study/">Study</a></li>
+        <li><a href="/whats-new/">What’s new</a></li>
+        <li><a class="get-app" href="/download/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg>Download</a></li>
       </ul>
     </nav>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="sheet">
@@ -1118,14 +841,16 @@ html:not(.js) .edge-labels .n { display: none; }
     </button>
   </div>
   <ul>
-    <li><a href="#layers">Layers</a></li>
-    <li><a href="#sections">Sections</a></li>
-    <li><a href="#organ-to-cell">Organ to cell</a></li>
-    <li><a href="#films">Films</a></li>
-    <li><a href="#study">Study</a></li>
-    <li><a href="#download">Download</a></li>
+    <li><a href="/">Home</a></li>
+    <li><a href="/atlas/">Atlas</a></li>
+    <li><a href="/models/">3D models</a></li>
+    <li><a href="/radiology/">Radiology</a></li>
+    <li><a href="/histology/">Histology</a></li>
+    <li><a href="/study/">Study</a></li>
+    <li><a href="/whats-new/">What’s new</a></li>
+    <li><a href="/download/">Download</a></li>
   </ul>
-  <p class="sheet-meta">Free · about 3.4 GB · Apple silicon Mac (macOS 13 or later) or Windows</p>
+  <p class="sheet-meta">Free · Apple silicon Mac (macOS 13 or later) or Windows</p>
 </div>
 
 <main id="main">
@@ -1134,71 +859,93 @@ html:not(.js) .edge-labels .n { display: none; }
 <section class="hero exhibit" aria-labelledby="hero-h">
   <div class="hero-copy">
     <h1 id="hero-h">Peel the body back,<br><span class="nowrap">layer by layer.</span></h1>
-    <p class="lede">A free 3D anatomy atlas for your computer. Slide from skin to bone, cut a section that names itself, and study for your lab practical offline.</p>
+    <p class="lede">A free 3D anatomy atlas for Windows and Mac. Dissect the body, compare a scan with a model and follow an organ down to its cells. Study offline after installation.</p>
     <div class="actions">
-      <a class="btn btn-primary" data-desk="mac" href="https://github.com/ethanprince4/AnatomyExplorer/releases/latest/download/Install-Layered-Human-Mac.dmg">
+      <a class="btn btn-primary device-download-info" href="#explore">Explore the atlas</a>
+      <a class="btn btn-primary" data-desk="mac" data-installer href="https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
         Download for Mac
       </a>
-      <a class="btn btn-quiet" data-desk="windows" href="https://github.com/ethanprince4/AnatomyExplorer/releases/latest/download/Download-Windows-Installer.ps1">
+      <a class="btn btn-quiet" data-desk="windows" data-installer href="https://downloads.layeredhuman.com/installers/windows/v1/Install-Layered-Human-Windows.exe">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
         Download for Windows
       </a>
     </div>
-    <p class="meta"><span class="tnum">Free · about 3.4 GB · Apple silicon Mac (macOS 13 or later) or Windows</span><br><a href="#download">What to expect when installing</a></p>
+    <p class="meta"><a href="/whats-new/">What’s new in 4.1.1</a> · <a href="/download/">Installation and updates</a></p>
   </div>
 
-  <figure class="hero-spec pool" id="hero-spec" role="img" aria-label="The whole body from the front at the skin surface, nothing removed">
+  <figure class="hero-spec pool" id="hero-spec" role="img" aria-label="The whole body from the front at 8% dissection depth: superficial fascia; right rectus femoris identified">
     <div class="peel-stage" id="peel-stage">
-      <img class="plate lift" id="hero-img" src="img/peel_00_skin-m.webp" srcset="img/peel_00_skin-m.webp 669w, ../../assets/plates/peel_00_skin.webp 929w"
-           sizes="(max-width: 899px) 216px, (max-width: 1099px) 290px, (max-height: 720px) 256px, calc(41.5vh - 43px)" width="929" height="2240" fetchpriority="high" alt="">
+      <div id="hero-frame" aria-hidden="true"></div>
+      <img class="plate" id="hero-img" src="../../assets/plates/peel_08_supfascia.webp"
+           style="left:calc(700% / 929);top:1.5625%;width:calc(91500% / 929);height:98.125%;z-index:18" width="915" height="2198" fetchpriority="high" alt="">
     </div>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-      <!-- Both biceps on the 8% selection render. At 16% they are unchanged, so that render is shown through this outline. -->
-      <clipPath id="clip-biceps" clipPathUnits="objectBoundingBox"><path d="M0.1880 0.3874 0.1765 0.3831 0.1765 0.3785 0.1776 0.3781 0.1765 0.3767 0.1765 0.3744 0.1776 0.3740 0.1765 0.3735 0.1798 0.3717 0.1787 0.3712 0.1809 0.3703 0.1798 0.3699 0.1809 0.3685 0.1842 0.3667 0.1842 0.3631 0.1874 0.3612 0.1896 0.3576 0.1863 0.3558 0.1896 0.3544 0.1874 0.3535 0.1907 0.3517 0.1896 0.3512 0.1907 0.3476 0.1885 0.3444 0.1896 0.3430 0.1885 0.3339 0.1842 0.3276 0.1852 0.3267 0.1852 0.3217 0.1831 0.3198 0.1842 0.3153 0.1820 0.3135 0.1831 0.3121 0.1831 0.3062 0.1852 0.3053 0.1852 0.2912 0.1918 0.2889 0.1918 0.2880 0.1940 0.2871 0.1940 0.2766 0.2005 0.2743 0.2005 0.2698 0.2027 0.2689 0.2027 0.2675 0.2049 0.2666 0.2060 0.2648 0.2027 0.2634 0.2027 0.2611 0.2071 0.2593 0.2082 0.2575 0.2115 0.2561 0.2126 0.2543 0.2115 0.2539 0.2213 0.2484 0.2202 0.2470 0.2257 0.2448 0.2290 0.2429 0.2279 0.2425 0.2377 0.2375 0.2399 0.2338 0.2432 0.2320 0.2443 0.2197 0.2454 0.2193 0.2443 0.2188 0.2454 0.2166 0.2443 0.2152 0.2454 0.2020 0.2443 0.2006 0.2486 0.1929 0.2530 0.1902 0.2678 0.1845 0.2732 0.1836 0.2885 0.1836 0.3005 0.1859 0.3082 0.1886 0.3169 0.1895 0.3230 0.1920 0.3240 0.1943 0.3137 0.1990 0.3093 0.1995 0.3022 0.2034 0.3022 0.2047 0.2945 0.2088 0.2913 0.2120 0.2869 0.2193 0.2836 0.2225 0.2847 0.2238 0.2825 0.2266 0.2825 0.2302 0.2847 0.2311 0.2836 0.2316 0.2836 0.2361 0.2869 0.2407 0.2858 0.2416 0.2880 0.2452 0.2869 0.2457 0.2880 0.2470 0.2869 0.2484 0.2891 0.2511 0.2891 0.2621 0.2869 0.2648 0.2880 0.2652 0.2869 0.2716 0.2836 0.2775 0.2814 0.2866 0.2792 0.2889 0.2792 0.2916 0.2760 0.2953 0.2760 0.2980 0.2738 0.2998 0.2716 0.3044 0.2672 0.3080 0.2661 0.3107 0.2628 0.3130 0.2617 0.3153 0.2563 0.3185 0.2552 0.3207 0.2486 0.3239 0.2410 0.3298 0.2410 0.3308 0.2366 0.3326 0.2355 0.3348 0.2322 0.3362 0.2268 0.3403 0.2268 0.3426 0.2257 0.3430 0.2268 0.3435 0.2246 0.3449 0.2246 0.3467 0.2224 0.3490 0.2202 0.3562 0.2158 0.3612 0.2158 0.3631 0.2104 0.3699 0.2104 0.3712 0.2082 0.3722 0.2071 0.3753 0.2005 0.3813 0.1984 0.3822 0.1984 0.3831 0.1880 0.3874Z M0.8142 0.3869 0.8109 0.3869 0.8005 0.3826 0.7973 0.3781 0.7918 0.3749 0.7885 0.3699 0.7885 0.3676 0.7863 0.3667 0.7863 0.3649 0.7831 0.3626 0.7831 0.3612 0.7809 0.3594 0.7809 0.3571 0.7787 0.3544 0.7798 0.3535 0.7776 0.3517 0.7765 0.3476 0.7743 0.3467 0.7743 0.3435 0.7710 0.3389 0.7645 0.3348 0.7601 0.3303 0.7525 0.3262 0.7546 0.3235 0.7536 0.3226 0.7508 0.3214 0.7486 0.3223 0.7470 0.3221 0.7448 0.3212 0.7437 0.3185 0.7383 0.3162 0.7350 0.3107 0.7251 0.3012 0.7240 0.2953 0.7219 0.2934 0.7219 0.2916 0.7197 0.2907 0.7197 0.2880 0.7164 0.2834 0.7164 0.2775 0.7131 0.2712 0.7142 0.2707 0.7120 0.2675 0.7120 0.2639 0.7098 0.2621 0.7098 0.2593 0.7087 0.2589 0.7098 0.2580 0.7098 0.2498 0.7120 0.2484 0.7109 0.2461 0.7131 0.2452 0.7131 0.2420 0.7142 0.2416 0.7131 0.2398 0.7153 0.2389 0.7164 0.2366 0.7164 0.2343 0.7153 0.2338 0.7175 0.2311 0.7175 0.2261 0.7153 0.2238 0.7164 0.2229 0.7142 0.2193 0.7109 0.2175 0.7066 0.2097 0.6967 0.2043 0.6978 0.2029 0.6907 0.1995 0.6885 0.1995 0.6770 0.1947 0.6760 0.1929 0.6842 0.1890 0.6896 0.1886 0.6907 0.1890 0.7005 0.1854 0.7115 0.1836 0.7268 0.1836 0.7322 0.1845 0.7377 0.1859 0.7448 0.1888 0.7514 0.1929 0.7514 0.1943 0.7536 0.1956 0.7536 0.2034 0.7557 0.2066 0.7557 0.2106 0.7536 0.2138 0.7536 0.2225 0.7546 0.2229 0.7536 0.2247 0.7568 0.2316 0.7623 0.2375 0.7721 0.2420 0.7732 0.2439 0.7798 0.2470 0.7787 0.2480 0.7885 0.2534 0.7874 0.2548 0.7962 0.2621 0.7962 0.2634 0.7940 0.2648 0.7951 0.2662 0.7995 0.2680 0.7995 0.2743 0.8016 0.2753 0.8016 0.2798 0.8082 0.2821 0.8082 0.2889 0.8104 0.2898 0.8104 0.2944 0.8158 0.2966 0.8148 0.2975 0.8158 0.2994 0.8148 0.2998 0.8169 0.3016 0.8158 0.3021 0.8169 0.3025 0.8158 0.3035 0.8169 0.3048 0.8169 0.3153 0.8158 0.3157 0.8169 0.3194 0.8148 0.3217 0.8148 0.3298 0.8115 0.3335 0.8115 0.3367 0.8093 0.3408 0.8093 0.3462 0.8082 0.3467 0.8093 0.3471 0.8082 0.3490 0.8093 0.3521 0.8082 0.3526 0.8093 0.3540 0.8137 0.3558 0.8104 0.3571 0.8104 0.3581 0.8126 0.3612 0.8158 0.3635 0.8148 0.3653 0.8224 0.3731 0.8235 0.3826 0.8142 0.3869Z"/></clipPath>
-    </svg>
   </figure>
-  <div class="hero-label wall-label is-hidden" id="hero-label">
-    <p class="wl-title">Biceps brachii</p>
-    <p class="wl-latin">Musculus biceps&nbsp;brachii</p>
+  <div class="hero-label wall-label" id="hero-label">
+    <p class="wl-title">Right rectus femoris</p>
+    <p class="wl-latin">Musculus rectus femoris</p>
     <div class="hl-body">
-      <div class="hl-shown">
-        <p class="wl-detail">Nerve: Musculocutaneous nerve<br>Action: Flexes the elbow and supinates the forearm</p>
-        <p class="wl-acc">TA2 2465, 2466 · Muscular system · Upper limb</p>
-      </div>
-      <p class="wl-detail hl-note" id="hl-note">Under the skin at this depth. Peel one layer to see it.</p>
+      <p class="wl-detail">Extends the knee and flexes the hip.</p>
+      <dl class="hero-facts"><div><dt>System</dt><dd>Muscular</dd></div><div><dt>Region</dt><dd>Right thigh</dd></div><div><dt>Nerve</dt><dd>Femoral nerve</dd></div></dl>
+      <p class="wl-acc">Atlas · TA2 2614 · Right side</p>
     </div>
   </div>
-  <div class="gauge" id="gauge" style="--d:0">
+  <div class="gauge" id="gauge" style="--d:.08">
     <div class="g-track" id="g-track">
       <div class="g-line"></div><div class="g-fine" id="g-fine"></div><div class="g-fill"></div>
       <span class="g-end top" aria-hidden="true">Superficial</span>
       <span class="g-end bot" aria-hidden="true">Deep</span>
       <div class="g-rail" aria-hidden="true"></div>
       <div class="g-knob" id="g-knob" role="slider" tabindex="0" aria-label="Dissection depth" aria-orientation="vertical"
-           aria-valuemin="0" aria-valuemax="85" aria-valuenow="0" aria-valuetext="Skin surface, 0% deep"></div>
-      <span class="g-pct" aria-hidden="true">0%</span>
-      <p class="g-ride" aria-hidden="true"><span class="g-now">Skin surface</span><span class="g-sel">Biceps brachii, selected</span><span class="g-cue">Drag to peel</span></p>
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="8" aria-valuetext="Superficial fascia, 8% deep; Right rectus femoris identified"></div>
+      <span class="g-pct" aria-hidden="true">8%</span>
+      <p class="g-ride" aria-hidden="true"><span class="g-now">Superficial fascia</span><span class="g-sel">Right rectus femoris, selected</span><span class="g-cue">Drag to peel</span></p>
       <ol class="g-stops" aria-hidden="true"></ol>
     </div>
   </div>
   <svg class="leaders" id="hero-leaders" aria-hidden="true"></svg>
 </section>
 
+<section class="directory" id="explore" aria-labelledby="explore-heading">
+  <h2 id="explore-heading">What are you studying?</h2>
+  <div class="directory-list">
+    <a href="/atlas/">
+      <span>Atlas<small>Follow a system through the body.</small></span>
+      <figure><img loading="lazy" src="../../assets/plates/body_three_quarter.webp" alt=""><figcaption>Superficial muscles · Anterior oblique view</figcaption></figure>
+    </a>
+    <a href="/models/" class="initial-plate">
+      <span>3D models<small>Look inside the heart or explore all 40 models.</small></span>
+      <figure><img loading="lazy" src="../../assets/plates/heart_open.webp" alt=""><figcaption>Heart · Open chambers</figcaption></figure>
+    </a>
+    <a href="/radiology/">
+      <span>Radiology<small>Find anatomical landmarks on a scan.</small></span>
+      <figure><img loading="lazy" src="img/current/cervical-xray.jpg" alt=""><figcaption>Cervical spine · UC San Diego Health · Public domain</figcaption></figure>
+    </a>
+    <a href="/histology/">
+      <span>Histology<small>Compare tissues under the microscope.</small></span>
+      <figure><img loading="lazy" src="img/current/ileum-villi.jpg" alt=""><figcaption>Ileum · Mikael Häggström, M.D. · CC0</figcaption></figure>
+    </a>
+    <a href="/study/">
+      <span>Study<small>Try a lesson, practise recall or open a study guide.</small></span>
+      <figure><img loading="lazy" src="img/current/eye.webp" alt=""><figcaption>Eye · Extraocular muscles</figcaption></figure>
+    </a>
+  </div>
+</section>
+
 <!-- ======================= Layers ======================= -->
 <section class="room" id="layers" aria-labelledby="layers-h">
   <div class="wrap split room-head">
-    <h2 id="layers-h">Skin to bone, one layer at a time</h2>
+    <h2 id="layers-h">Superficial to deep, one layer at a time</h2>
     <div class="prose">
-      <p>Drag the knob down the depth scale and the body comes apart from the skin inwards. Depth is measured against how thick the body is at each point, so the hand and the thigh are uncovered together. Want one layer on its own? Show only that slab.</p>
-      <p><a class="more" href="#study">See how a lesson uses it <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+      <p>Drag the knob down the depth scale and superficial structures give way to deeper anatomy. Depth is measured against how thick the body is at each point, so the hand and the thigh are uncovered together. Want one layer on its own? Show only that slab.</p>
+      <p><a class="more" href="/atlas/">Explore the body systems <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
     </div>
   </div>
   <div class="wrap">
     <ol class="gallery" id="gallery" aria-label="The same body at six dissection depths">
       <li><figure class="exhibit" tabindex="0">
-        <div class="pool peel-pool"><img class="lift" src="../../assets/plates/peel_00_skin.webp" srcset="img/peel_00_skin-420.webp 420w, img/peel_00_skin-m.webp 669w, ../../assets/plates/peel_00_skin.webp 929w" sizes="auto, (max-width: 760px) 62vw, 200px" width="929" height="2240" loading="lazy" alt="The body at 0% dissection depth: the skin surface, nothing removed"></div>
-        <figcaption class="lit-fade"><span class="pl-name">Skin surface</span><span class="pl-depth">0% deep</span><span class="pl-line">The body as you first see it, nothing taken away.</span></figcaption>
+        <div class="pool peel-pool"><img class="lift" src="../../assets/plates/peel_00_skin.webp" srcset="img/peel_00_skin-420.webp 420w, img/peel_00_skin-m.webp 669w, ../../assets/plates/peel_00_skin.webp 929w" sizes="auto, (max-width: 760px) 62vw, 200px" width="929" height="2240" loading="lazy" alt="The body at 0% dissection depth: the intact anatomy, nothing removed"></div>
+        <figcaption class="lit-fade"><span class="pl-name">Intact anatomy</span><span class="pl-depth">0% deep</span><span class="pl-line">The body as you first see it, nothing taken away.</span></figcaption>
       </figure></li>
       <li><figure class="exhibit" tabindex="0">
         <div class="pool peel-pool"><img src="../../assets/plates/peel_16_fascia.webp" srcset="img/peel_16_fascia-420.webp 420w, img/peel_16_fascia-m.webp 654w, ../../assets/plates/peel_16_fascia.webp 909w" sizes="auto, (max-width: 760px) 62vw, 200px" width="909" height="2194" loading="lazy" alt="The body at 16% dissection depth: the deep fascia over the muscles of the trunk and limbs"></div>
@@ -1232,44 +979,23 @@ html:not(.js) .edge-labels .n { display: none; }
 <section class="room" id="sections" aria-labelledby="sections-h">
   <div class="center-head">
     <h2 id="sections-h">Cut anywhere.<br>The cut names itself.</h2>
-    <div class="prose"><p>Section the body sagittally, coronally or transversely. Every structure the plane passes through is named around the edge of the view. Click a name to select it.</p></div>
+    <div class="prose"><p>Move the cut from front to back. Follow the numbered markers to identify the structures it passes through. <a href="/anatomical-planes-and-sections.html">Learn the three section planes.</a></p></div>
   </div>
-  <figure class="exhibit" style="margin:0">
-    <div class="section-stage" id="section-stage">
-      <div class="pool section-pool">
-        <img id="section-img" src="../../assets/plates/section_inferior.webp" srcset="img/section_inferior-1000.webp 1000w, ../../assets/plates/section_inferior.webp 2030w" sizes="auto, (max-width: 899px) 92vw, 912px" width="2030" height="1149" loading="lazy"
-             alt="Transverse section through the thorax seen from below, with the heart, both lungs, the liver, a thoracic vertebra and the chest wall muscles named around the edge">
-      </div>
-      <ol class="edge-labels" id="edge-labels">
-        <li data-a="pec.vl" data-side="l"><span class="n">1</span>Pectoralis major</li>
-        <li data-a="lung_r.vl" data-side="l"><span class="n">2</span>Right lung</li>
-        <li data-a="liver.vl" data-side="l"><span class="n">3</span>Liver</li>
-        <li data-a="lat.vl" data-side="l"><span class="n">4</span>Latissimus dorsi</li>
-        <li data-a="sternum.vl" data-side="t"><span class="n">5</span>Sternum</li>
-        <li data-a="rv.vr" data-side="r"><span class="n">6</span>Right ventricle</li>
-        <li data-a="lv.vr" data-side="r"><span class="n">7</span>Left ventricle</li>
-        <li data-a="lung_l.vr" data-side="r"><span class="n">8</span>Left lung</li>
-        <li data-a="vert.vl" data-side="b"><span class="n">9</span>Thoracic vertebra</li>
-      </ol>
-      <svg class="leaders" id="section-leaders" aria-hidden="true"></svg>
-    </div>
-    <div class="section-foot">
-      <figcaption class="wall-label">
-        <p class="wl-title">Transverse section of the thorax</p>
-        <p class="wl-latin">Seen from below, as on a CT</p>
-        <p class="wl-detail">Nine structures named on this cut, from the sternum to a thoracic vertebra.</p>
-        <p class="wl-acc">Atlas · Sections · sagittal, coronal, transverse</p>
-      </figcaption>
-    </div>
-  </figure>
+  <div class="wrap anatomy-demo" id="section-demo">
+    <div class="demo-stage section-demo-stage" id="section-stage"></div>
+    <div class="demo-range"><label for="section-depth">Coronal position</label><input id="section-depth" type="range" min="0" max="6" step="1" value="3"><output for="section-depth">54%</output><div class="range-endpoints"><span>Anterior · front</span><span>Posterior · back</span></div></div><p class="section-empty" hidden>The cut has passed through the body. Move it toward the front to see the anatomy.</p>
+
+    <ol class="anatomy-key" aria-label="Structures in the coronal section"></ol>
+    <noscript><p>Enable JavaScript to move the section and select its labels.</p></noscript>
+  </div>
 </section>
 
 <!-- ======================= Organ to cell ======================= -->
 <section class="room" id="organ-to-cell" aria-labelledby="otc-h">
   <div class="wrap otc">
     <div class="otc-copy">
-      <h2 id="otc-h">From the kidney to a podocyte, in one zoom</h2>
-      <div class="prose"><p>41 interactive 3D models open in the same viewer, with the same controls and labels as the atlas. Step the kidney from the whole organ down to the podocytes. Hide the heart’s wall panels one at a time to look inside a <span class="nowrap">true-scale</span> heart in 119 parts.</p></div>
+      <h2 id="otc-h">From the kidney to a podocyte</h2>
+      <div class="prose"><p>Follow the kidney’s branching vessels down to a single filter. The desktop viewer uses the same controls and labels for all 40 models.</p><p><a class="more" href="/models/#kidney_nephron">Explore the kidney and nephron <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p></div>
     </div>
     <div class="exhibit">
       <ol class="otc-row" aria-label="Three stored views of the kidney model, from organ to cell">
@@ -1291,8 +1017,8 @@ html:not(.js) .edge-labels .n { display: none; }
       <div class="wall-label otc-label">
         <p class="wl-title">Kidney with the nephron</p>
         <p class="wl-latin">Ren, nephron, podocytus</p>
-        <p class="wl-detail">The kidney, adrenal, vessels and ureter with a nephron in place, at true scale. Eight stored views zoom from one scale to the next.</p>
-        <p class="wl-acc">Models · 41 models · one viewer</p>
+        <p class="wl-detail">Follow the kidney from the whole organ to the renal corpuscle and the podocytes around its capillaries. Stored teaching views bring each scale into focus, so you can rotate the model, identify its structures and see how the smaller parts fit into the organ.</p>
+        <p class="wl-acc">Models · 40 models · one viewer</p>
       </div>
     </div>
   </div>
@@ -1302,199 +1028,148 @@ html:not(.js) .edge-labels .n { display: none; }
 <section class="room" id="films" aria-labelledby="films-h">
   <div class="wrap split">
     <h2 id="films-h">Read the film with the body beside it</h2>
-    <div class="prose">
-      <p>104 radiology cases put a real radiograph, CT, MR or ultrasound next to the live model, labelled on both sides. Click a number on the film and the model selects the same structure. In five chest cases, the model shows the disease itself.</p>
-      <p class="small-note">The model is set up to match each film. It is not a scan of that patient.</p>
-    </div>
+    <div class="prose"><p>Compare real medical images with the anatomy they show in 52 radiology cases. The numbered labels match the scan to its 3D reference.</p><p class="small-note">The model illustrates the anatomy. It is not a reconstruction of the patient.</p><p><a class="more" href="/radiology/">Read a case <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p></div>
   </div>
-
-  <div class="wrap exhibit">
-    <div class="film-pair" id="film-pair">
-      <figure>
-        <div class="lightbox">
-          <div class="pin-stage" id="film-stage">
-            <img src="../../assets/images/cxr_pa.jpg" srcset="img/cxr_pa-720.webp 720w, img/cxr_pa-1080.webp 1080w, img/cxr_pa-1280.webp 1280w" sizes="auto, (max-width: 899px) 92vw, 503px" width="1280" height="1464" loading="lazy"
-                 alt="Chest radiograph, posteroanterior view, with eight numbered labels: trachea, right clavicle, right humeral head, superior vena cava, right atrium, left ventricle, right hemidiaphragm and left lung">
-          </div>
-        </div>
-        <figcaption class="sr-only">Chest radiograph, PA, labelled with numbers that match the model.</figcaption>
-      </figure>
-      <div>
-        <p class="film-key-title">Chest radiograph, PA</p>
-        <ol class="film-key" id="film-key">
-          <li data-n="1" data-film="0.465,0.1" data-a="c1.vl" tabindex="0"><span class="key-n">1</span>Trachea</li>
-          <li data-n="2" data-film="0.2,0.13" data-a="c2.vl" tabindex="0"><span class="key-n">2</span>Right clavicle</li>
-          <li data-n="3" data-film="0.085,0.115" data-a="c4.vl" tabindex="0"><span class="key-n">3</span>Right humeral head</li>
-          <li data-n="4" data-film="0.43,0.215" data-a="c5.vl" tabindex="0"><span class="key-n">4</span>Superior vena cava</li>
-          <li data-n="5" data-film="0.435,0.62" data-a="c7.vl" tabindex="0"><span class="key-n">5</span>Right atrium</li>
-          <li data-n="6" data-film="0.715,0.68" data-a="c8.vr" tabindex="0"><span class="key-n">6</span>Left ventricle</li>
-          <li data-n="7" data-film="0.275,0.785" data-a="c12.vl" tabindex="0"><span class="key-n">7</span>Right hemidiaphragm</li>
-          <li data-n="8" data-film="0.775,0.6" data-a="c17.vr" tabindex="0"><span class="key-n">8</span>Left lung</li>
-        </ol>
-      </div>
-      <figure>
-        <div class="pool model-pool">
-          <div class="pin-stage" id="model-stage">
-            <img src="../../assets/plates/cxr_model.webp" srcset="img/cxr_model-1000.webp 1000w, img/cxr_model-1300.webp 1300w, ../../assets/plates/cxr_model.webp 1852w" sizes="auto, (max-width: 899px) 92vw, 503px" width="1852" height="2322" loading="lazy"
-                 alt="The thorax model set up like the PA film: lungs, heart and great vessels solid, ribcage translucent, with the same eight numbers">
-          </div>
-        </div>
-        <figcaption class="sr-only">The live model, set up like the film, with the same numbers.</figcaption>
-      </figure>
-    </div>
-    <div class="film-labels">
-      <div class="wall-label small">
-        <p class="wl-title">Normal posteroanterior (PA) chest radiograph</p>
-        <p class="wl-latin">Mikael Häggström · CC0</p>
-        <p class="wl-detail"><a href="https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg">Wikimedia Commons</a></p>
-      </div>
-      <div class="wall-label small">
-        <p class="wl-title">The model, set up like the film</p>
-        <p class="wl-latin">Thorax · anterior view</p>
-        <p class="wl-detail">The model shows the related anatomy. It isn’t fitted to this image, so shape, level and pathology can differ.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="wrap eff exhibit">
-    <div class="eff-text">
-      <h3 class="h3-serif">Chest, massive pleural effusion</h3>
-      <p class="prose">A massive right pleural effusion. The fluid is shown in the model.</p>
-      <div class="wall-label small">
-        <p class="wl-title">Unilateral pleural effusion</p>
-        <p class="wl-latin">Sara Nabih · <span class="nowrap">CC BY-SA 4.0</span></p>
-        <p class="wl-detail"><a href="https://commons.wikimedia.org/wiki/File:Unilateral_Pleural_Effusion.jpg">Wikimedia Commons</a></p>
-      </div>
-    </div>
-    <div class="eff-pair">
-      <figure>
-        <div class="lightbox"><img src="../../assets/images/cxr_effusion.jpg" srcset="img/cxr_effusion-920.webp 920w, ../../assets/images/cxr_effusion.jpg 1280w" sizes="auto, (max-width: 899px) 56vw, 450px" width="1280" height="1117" loading="lazy" style="width:100%;height:auto"
-             alt="Chest radiograph with a massive right pleural effusion: the right side of the chest is white with fluid"></div>
-      </figure>
-      <figure>
-        <div class="pool model-pool"><img src="../../assets/plates/cxr_effusion_model.webp" srcset="img/cxr_effusion_model-560.webp 560w, ../../assets/plates/cxr_effusion_model.webp 1287w" sizes="auto, (max-width: 899px) 30vw, 242px" width="1287" height="2178" loading="lazy" style="width:100%;height:auto"
-             alt="The thorax model with the right pleural effusion shown as fluid around the right lung"></div>
-      </figure>
-    </div>
-  </div>
+<article class="wrap case-example" id="case-kidney" aria-labelledby="case-kidney-h">
+  <div class="radiology-pair">
+    <figure><div class="demo-stage radiology-stage scan-stage"></div></figure>
+    <figure><div class="demo-stage radiology-stage model-stage"></div></figure>
+  </div><ol class="anatomy-key" aria-label="Matching image and anatomy labels"></ol>
+<div class="wall-label case-caption"><h3 class="wl-title" id="case-kidney-h">CT kidneys — bilateral renal calculi</h3><p class="wl-latin">Coronal section · calculi in both kidneys</p><p class="wl-detail">Kristie Guite, Louis Hinshaw and Fred Lee · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> · <a href="https://commons.wikimedia.org/wiki/File:Non-contrast_CT_of_multiple_bilateral_renal_calculi.jpg">Wikimedia Commons</a>. Coronal panel from the original comparison; cropped as in the app.</p><p class="wl-acc">Radiology · 52 cases</p></div>
+</article>
+<article class="wrap case-example" id="case-cervical" aria-labelledby="case-cervical-h">
+  <div class="radiology-pair">
+    <figure><div class="demo-stage radiology-stage scan-stage"></div></figure>
+    <figure><div class="demo-stage radiology-stage model-stage"></div></figure>
+  </div><ol class="anatomy-key" aria-label="Matching image and anatomy labels"></ol>
+<div class="wall-label case-caption"><h3 class="wl-title" id="case-cervical-h">Cervical spine</h3><p class="wl-latin">Lateral X-ray · vertebrae and surrounding landmarks</p><p class="wl-detail">UC San Diego Health radiology staff · Public domain · <a href="https://commons.wikimedia.org/wiki/File:X-ray_of_the_cervical_spine_of_a_20_year_old_male_-_lateral.jpg">Wikimedia Commons</a>.</p><p class="wl-acc">Radiology · 52 cases</p></div>
+</article>
 </section>
 
 <!-- ======================= Study ======================= -->
 <section class="room" id="study" aria-labelledby="study-h">
   <div class="wrap split">
-    <h2 id="study-h">Find it. Name it. Read the film.</h2>
+    <h2 id="study-h">Study the anatomy, step by step.</h2>
     <div class="prose">
-      <p>The lab course covers Labs 1–9 and two lab practicals in 109 mini lessons, with 1,824 graded practice items. Find a structure in 3D, name the one that’s highlighted, or put the steps in order. Then sit a practice exam of 20, 40 or 60 questions, or everything.</p>
+      <p>Follow a guided lesson with the relevant anatomy beside the explanation. Move through the structures in sequence, then use the recall questions to check what you remember.</p>
       <p>In <strong>Hunt</strong>, nothing is labelled. Peel structures away one at a time and find the one you’re asked for, in three tries.</p>
-      <p>What you miss comes back a day later, then after four days, then less often as you get it right.</p>
+      <p><a class="more" href="/study/">Try a lesson and test your recall <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
     </div>
   </div>
 
-  <figure class="wrap scene exhibit" id="scene">
-    <div class="pool scene-pool">
-      <div class="scene-crop">
-        <img data-render="lesson" data-2x src="../../renders/specimen/specimen_slate_lesson.webp"
-             srcset="../../renders/specimen/specimen_slate_lesson.webp 1x, ../../renders/specimen/specimen_slate_lesson@2x.webp 2x"
-             width="1920" height="1080" loading="lazy"
-             onerror="this.parentNode.classList.add('is-missing')" onload="this.parentNode.classList.remove('is-missing')"
-             alt="A lesson in Layered Human: the step text and a recall question on the left, and the heart in the 3D view on the right with the left coronary artery, its circumflex and anterior interventricular branches lit and labelled">
-        <span class="missing" aria-hidden="true">A lesson step, with the 3D view set up beside it</span>
+  <div class="wrap lesson-demo" id="lesson-demo">
+    <div class="lesson-layout">
+      <div class="lesson-reading">
+        <p class="lesson-context"><span>Lesson preview</span><span class="lesson-level">Core</span></p>
+        <p class="lesson-title">The aortic arch and the great vessels</p>
+        <label class="sr-only" for="lesson-step">Lesson step</label>
+        <select class="lesson-step-select" id="lesson-step"></select>
+        <p class="lesson-step-count"></p>
+        <div class="lesson-objectives"></div>
+        <h3>The three parts of the thoracic aorta</h3><div class="lesson-body"></div>
+        <div class="lesson-recall"><p>Recall before you reveal</p><p class="lesson-question"></p><details><summary>Show answer</summary><p class="lesson-answer"></p></details></div>
+        <div class="lesson-nav"></div>
       </div>
-      <div class="pin-stage heart-stage sc-heart">
-        <img data-render="lesson-heart" src="../../renders/specimen/specimen_slate_lesson-heart.webp" width="960" height="1020" loading="lazy"
-             alt="The heart from the same step, with the left coronary artery and its two branches lit and numbered 1 to 3">
-        <span class="pin" data-n="1" style="left:86.7%;top:8.7%" aria-hidden="true">1</span>
-        <span class="pin" data-n="2" style="left:86.7%;top:23.3%" aria-hidden="true">2</span>
-        <span class="pin" data-n="3" style="left:86.7%;top:36.4%" aria-hidden="true">3</span>
-      </div>
+      <div class="lesson-visual"><div class="demo-stage lesson-stage"></div><ol class="anatomy-key" aria-label="Structures in this lesson step"></ol></div>
     </div>
-    <ol class="micro-key heart-key sc-heart" id="heart-key" aria-label="The numbers on the heart">
-      <li data-n="1" tabindex="0"><span class="key-n">1</span>Left coronary artery</li>
-      <li data-n="2" tabindex="0"><span class="key-n">2</span>Circumflex artery</li>
-      <li data-n="3" tabindex="0"><span class="key-n">3</span>Anterior interventricular artery</li>
-    </ol>
-    <figcaption class="wall-label">
-      <p class="wl-title">Every lesson sets up the view for you</p>
-      <p class="wl-latin">A lesson step</p>
-      <p class="wl-detail">303 lessons in 1,614 steps. Each step switches systems, dissects to a depth, sections or opens a micrograph, so you’re always looking at the right thing. 1,525 of the steps ask you a question before you move on.</p>
-      <p class="wl-acc">Lessons · 303 lessons · 1,614 steps</p>
-    </figcaption>
-  </figure>
-
-  <div class="wrap course">
-    <div>
-      <h3 class="h3-serif">The lab course</h3>
-      <p>109 mini lessons, each a few short steps on one topic. <strong>Learn</strong> walks through the steps with the 3D view set up. <strong>Practice</strong> runs a short graded session beside the model.</p>
-      <p class="note">Your course may be organised differently. Search finds any structure, lesson or case by name.</p>
-    </div>
-    <ol class="labs" aria-label="Labs and their topics">
-      <li><span class="lab-n">Lab 1</span><span class="lab-t">Nerve physiology, reflexes and general senses</span></li>
-      <li><span class="lab-n">Lab 2</span><span class="lab-t">Eye, ear, hearing and balance</span></li>
-      <li><span class="lab-n">Lab 3</span><span class="lab-t">Blood and heart structure</span></li>
-      <li><span class="lab-n">Lab 4</span><span class="lab-t">ECG and heart function</span></li>
-      <li><span class="lab-n">Lab 5</span><span class="lab-t">Blood vessels and circulation</span></li>
-      <li><span class="lab-n">Practical 1</span><span class="lab-t">Review of Labs <span class="nowrap">1–5</span>, with a practice exam</span></li>
-      <li><span class="lab-n">Lab 6</span><span class="lab-t">Respiratory structure and ventilation</span></li>
-      <li><span class="lab-n">Lab 7</span><span class="lab-t">Exercise physiology and pulmonary health</span></li>
-      <li><span class="lab-n">Lab 8</span><span class="lab-t">Digestive and urinary anatomy</span></li>
-      <li><span class="lab-n">Lab 9</span><span class="lab-t">Reproductive systems and early development</span></li>
-      <li><span class="lab-n">Practical 2</span><span class="lab-t">Review of Labs <span class="nowrap">6–9</span>, with a practice exam</span></li>
-    </ol>
   </div>
+
 </section>
 
 <!-- ======================= Under the microscope ======================= -->
 <section class="room" id="microscope" aria-labelledby="micro-h">
-  <div class="wrap micro exhibit">
-    <figure>
-      <div class="lightbox">
-        <div class="pin-stage" id="micro-stage">
-          <img src="../../assets/images/histo_simple_columnar.jpg" srcset="img/histo_simple_columnar-720.webp 720w, img/histo_simple_columnar-1080.webp 1080w, img/histo_simple_columnar-1280.webp 1280w" sizes="auto, (max-width: 899px) 92vw, 697px" width="1280" height="960" loading="lazy"
-               alt="Micrograph of simple columnar epithelium around a round lumen, with five numbered labels: lumen, apical surface, columnar cell, nucleus and connective tissue">
-          <span class="pin" data-n="1" style="left:50%;top:30%" aria-hidden="true">1</span>
-          <span class="pin" data-n="2" style="left:50%;top:58.5%" aria-hidden="true">2</span>
-          <span class="pin" data-n="3" style="left:38%;top:66%" aria-hidden="true">3</span>
-          <span class="pin" data-n="4" style="left:57.4%;top:78.4%" aria-hidden="true">4</span>
-          <span class="pin" data-n="5" style="left:16.5%;top:85.5%" aria-hidden="true">5</span>
-        </div>
-      </div>
-    </figure>
-    <div>
-      <h2 id="micro-h">Tissue, slide and model together</h2>
-      <div class="prose"><p>101 tissues, with 857 micrographs and 121 diagrams. The 3D models show the same layers in depth, and you can select, hide or cut through each one: the gut wall, the liver lobule, the osteon, the retina.</p></div>
-      <ol class="micro-key" id="micro-key">
-        <li data-n="1" tabindex="0"><span class="key-n">1</span>Lumen</li>
-        <li data-n="2" tabindex="0"><span class="key-n">2</span>Apical surface</li>
-        <li data-n="3" tabindex="0"><span class="key-n">3</span>Columnar cell</li>
-        <li data-n="4" tabindex="0"><span class="key-n">4</span>Nucleus</li>
-        <li data-n="5" tabindex="0"><span class="key-n">5</span>Connective tissue</li>
-      </ol>
-      <div class="wall-label">
-        <p class="wl-title">Simple columnar epithelium</p>
-        <p class="wl-latin">Epithelium simplex columnare</p>
-        <p class="wl-detail">Echinaceapallida · <span class="nowrap">CC BY-SA 4.0</span> · <a href="https://commons.wikimedia.org/wiki/File:Epith_simple_columnar1.jpg">Wikimedia Commons</a></p>
-        <p class="wl-acc">Histology · 101 tissues · 857 micrographs</p>
-      </div>
+  <div class="wrap split"><h2 id="micro-h">Tissue, slide and model together</h2><div class="prose"><p>Explore 101 tissue topics with 368 micrographs and 83 diagrams. The models let you examine tissue in depth, from the gut wall and cardiac muscle to compact bone and the eye.</p><p><a class="more" href="/histology/">Compare tissue samples <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p></div></div>
+<figure class="wrap exhibit ileum-figure histology-demo" data-histology-demo aria-labelledby="histo-title">
+  <div class="histo-toolbar">
+    <p class="histo-instruction">Point to a marker or choose a label to name the tissue.</p>
+    <div class="histo-tools">
+      <label class="histo-zoom" for="histo-zoom">Zoom <input id="histo-zoom" type="range" min="100" max="250" step="10" value="100" data-histo-zoom aria-controls="histo-viewport" aria-valuetext="1 times magnification"><output for="histo-zoom" data-histo-zoom-value>1.0×</output></label>
+      <button class="histo-reset" type="button" data-histo-reset disabled>Full slide</button>
     </div>
   </div>
-  <ol class="wrap micro-models" aria-label="Micro models with the same layers in 3D">
-    <li><figure class="exhibit">
-      <div class="pool thumb-pool"><img src="../../assets/plates/thumb_oesophagus_wall.webp" srcset="img/thumb_oesophagus_wall-640.webp 640w, ../../assets/plates/thumb_oesophagus_wall.webp 900w" sizes="auto, (max-width: 699px) 45vw, (max-width: 899px) 22vw, 310px" width="567" height="629" loading="lazy" alt="3D model of the oesophagus wall with its layers cut open"></div>
-      <figcaption class="lit-fade"><span class="pl-name">Oesophagus wall</span></figcaption>
-    </figure></li>
-    <li><figure class="exhibit">
-      <div class="pool thumb-pool"><img src="../../assets/plates/thumb_liver_lobule.webp" srcset="img/thumb_liver_lobule-640.webp 640w, ../../assets/plates/thumb_liver_lobule.webp 846w" sizes="auto, (max-width: 699px) 45vw, (max-width: 899px) 22vw, 310px" width="567" height="629" loading="lazy" alt="3D model of a liver lobule"></div>
-      <figcaption class="lit-fade"><span class="pl-name">Liver lobule</span></figcaption>
-    </figure></li>
-    <li><figure class="exhibit">
-      <div class="pool thumb-pool"><img src="../../assets/plates/thumb_compact_bone.webp" srcset="img/thumb_compact_bone-640.webp 640w, ../../assets/plates/thumb_compact_bone.webp 892w" sizes="auto, (max-width: 699px) 45vw, (max-width: 899px) 22vw, 310px" width="567" height="629" loading="lazy" alt="3D model of compact bone with its osteons"></div>
-      <figcaption class="lit-fade"><span class="pl-name">Osteon</span></figcaption>
-    </figure></li>
-    <li><figure class="exhibit">
-      <div class="pool thumb-pool"><img src="../../assets/plates/thumb_retina.webp" srcset="img/thumb_retina-640.webp 640w, ../../assets/plates/thumb_retina.webp 900w" sizes="auto, (max-width: 699px) 45vw, (max-width: 899px) 22vw, 310px" width="567" height="629" loading="lazy" alt="3D model of the layers of the retina"></div>
-      <figcaption class="lit-fade"><span class="pl-name">Retina</span></figcaption>
-    </figure></li>
+  <div class="histo-stage">
+    <div class="histo-viewport" id="histo-viewport">
+      <div class="histo-image-plane">
+        <img src="img/current/ileum-villi.jpg" width="1280" height="958" loading="lazy" decoding="async" draggable="false" alt="H&amp;E-stained transverse profiles of terminal ileal villi. Pale goblet cells interrupt the columnar epithelium around each villus; its lamina propria forms the core.">
+      </div>
+      <button class="histo-pin" type="button" data-histo-feature="1" aria-label="1. Intestinal villus" aria-pressed="false" aria-controls="histo-caption"><span class="histo-marker" aria-hidden="true">1</span></button>
+      <button class="histo-pin" type="button" data-histo-feature="2" aria-label="2. Goblet cell" aria-pressed="false" aria-controls="histo-caption"><span class="histo-marker" aria-hidden="true">2</span></button>
+      <button class="histo-pin" type="button" data-histo-feature="3" aria-label="3. Lamina propria" aria-pressed="false" aria-controls="histo-caption"><span class="histo-marker" aria-hidden="true">3</span></button>
+      <button class="histo-pin" type="button" data-histo-feature="4" aria-label="4. Columnar epithelium" aria-pressed="false" aria-controls="histo-caption"><span class="histo-marker" aria-hidden="true">4</span></button>
+      <button class="histo-pin" type="button" data-histo-feature="5" aria-label="5. Lumen between villi" aria-pressed="false" aria-controls="histo-caption"><span class="histo-marker" aria-hidden="true">5</span></button>
+    </div>
+    <svg class="histo-leaders" aria-hidden="true" hidden><path class="histo-leader-case"/><path class="histo-leader-line"/></svg>
+    <p class="histo-caption" id="histo-caption" hidden></p>
+  </div>
+  <ol class="histo-key" aria-label="Slide features">
+    <li><button class="histo-key-button" type="button" data-histo-feature="1" data-histo-name="Intestinal villus" data-histo-x="282" data-histo-y="345" aria-pressed="false" aria-controls="histo-caption"><span class="histo-key-number" aria-hidden="true">1</span><span>Intestinal villus</span></button></li>
+    <li><button class="histo-key-button" type="button" data-histo-feature="2" data-histo-name="Goblet cell" data-histo-x="475" data-histo-y="420" aria-pressed="false" aria-controls="histo-caption"><span class="histo-key-number" aria-hidden="true">2</span><span>Goblet cell</span></button></li>
+    <li><button class="histo-key-button" type="button" data-histo-feature="3" data-histo-name="Lamina propria" data-histo-x="602" data-histo-y="565" aria-pressed="false" aria-controls="histo-caption"><span class="histo-key-number" aria-hidden="true">3</span><span>Lamina propria</span></button></li>
+    <li><button class="histo-key-button" type="button" data-histo-feature="4" data-histo-name="Columnar epithelium" data-histo-x="550" data-histo-y="383" aria-pressed="false" aria-controls="histo-caption"><span class="histo-key-number" aria-hidden="true">4</span><span>Columnar epithelium</span></button></li>
+    <li><button class="histo-key-button" type="button" data-histo-feature="5" data-histo-name="Lumen between villi" data-histo-x="610" data-histo-y="430" aria-pressed="false" aria-controls="histo-caption"><span class="histo-key-number" aria-hidden="true">5</span><span>Lumen between villi</span></button></li>
   </ol>
+  <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-histo-status></p>
+  <p class="histo-error" hidden>The slide could not load. <a href="https://commons.wikimedia.org/wiki/File:Cross-section_histology_of_small_intestinal_villi_of_the_terminal_ileum.jpg">View the original image on Wikimedia Commons.</a></p>
+  <figcaption class="wall-label">
+    <p class="wl-title" id="histo-title">Terminal ileum villi in section</p>
+    <p class="wl-latin">H&amp;E · goblet cells and the villus core</p>
+    <p class="wl-detail">Mikael Häggström, M.D. · CC0 · <a href="https://commons.wikimedia.org/wiki/File:Cross-section_histology_of_small_intestinal_villi_of_the_terminal_ileum.jpg">Wikimedia Commons</a>. Study labels are a separate overlay; the source image is unchanged.</p>
+    <p class="wl-acc">Histology · 101 tissue topics</p>
+  </figcaption>
+</figure>
+
+  <ol class="wrap micro-models" aria-label="Four models from the app’s catalog">
+<li><figure class="exhibit"><div class="pool thumb-pool"><img src="img/current/cardiac-muscle.webp" width="923" height="585" loading="lazy" alt="Cardiac muscle, in the same view shown in the app’s model catalog"></div><figcaption class="lit-fade"><span class="pl-name">Cardiac muscle</span></figcaption></figure></li>
+<li><figure class="exhibit"><div class="pool thumb-pool"><img src="img/current/compact-bone.webp" width="923" height="839" loading="lazy" alt="Compact bone, in the same view shown in the app’s model catalog"></div><figcaption class="lit-fade"><span class="pl-name">Compact bone</span></figcaption></figure></li>
+<li><figure class="exhibit"><div class="pool thumb-pool"><img src="img/current/female-reproductive.webp" width="751" height="922" loading="lazy" alt="Female reproductive system, in the same view shown in the app’s model catalog"></div><figcaption class="lit-fade"><span class="pl-name">Female reproductive system</span></figcaption></figure></li>
+<li><figure class="exhibit"><div class="pool thumb-pool"><img src="img/current/eye.webp" width="567" height="629" loading="lazy" alt="Eye, in the same view shown in the app’s model catalog"></div><figcaption class="lit-fade"><span class="pl-name">Eye</span></figcaption></figure></li>
+  </ol>
+</section>
+
+<!-- ======================= Download desk ======================= -->
+<section class="room" id="download" aria-labelledby="download-h">
+  <div class="wrap">
+    <div class="desk-head">
+      <h2 id="download-h">Download Layered Human</h2>
+      <p class="prose desktop-install-info">Free for Windows and Apple silicon Mac. Connect to the internet to install the atlas and its anatomy library. After that you can study offline.</p>
+      <p class="prose mobile-install-info">To install the desktop app, open <strong>layeredhuman.com/download/</strong> on a Windows PC or Apple silicon Mac. You can explore the online examples on this device.</p>
+      <p>Already have the app? <a href="/download/#update">Find the update instructions for your version.</a></p>
+    </div>
+    <div class="desk-cards" id="desk-cards">
+      <article class="wall-label desk-card" id="mac" tabindex="-1" aria-labelledby="mac-h">
+        <h3 id="mac-h">Mac</h3>
+        <p class="wl-latin">Apple silicon (M1 or newer), macOS 13 or later</p>
+        <a class="btn btn-primary" data-installer href="https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
+          Download for Mac
+        </a>
+        <p class="req">4.1.1 · 1.11 GB of active app files, plus the original installation and caches</p>
+        <ol class="steps">
+          <li><span>Open the disk image and <span class="nowrap">double-click</span> the&nbsp;installer.</span></li>
+          <li><span>If macOS blocks the installer, confirm the download came from this site before choosing <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</span></li>
+          <li><span>The installer downloads a larger 4.0.12 base. In the app, choose <strong>Updates → Check for updates</strong>, then <strong>Restart to apply</strong> for 4.1.1.</span></li>
+        </ol>
+      </article>
+      <article class="wall-label desk-card" id="windows" tabindex="-1" aria-labelledby="win-h">
+        <h3 id="win-h">Windows</h3>
+        <p class="wl-latin">64-bit Windows (x64)</p>
+        <a class="btn btn-primary" data-installer href="https://downloads.layeredhuman.com/installers/windows/v1/Install-Layered-Human-Windows.exe">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
+          Download for Windows
+        </a>
+        <p class="req">4.1.1 · 1.17 GB of active app files, plus caches and recovery files</p>
+        <ol class="steps">
+          <li><span>Open <strong>Install-Layered-Human-Windows.exe</strong> from your Downloads folder.</span></li>
+          <li><span>If Windows shows a reputation warning, choose <strong>More info</strong>. Only continue if the publisher is <strong>Ethan Prince</strong>.</span></li>
+          <li><span>The installer downloads and verifies the current release. Open Layered Human from the Start menu.</span></li>
+        </ol>
+      </article>
+    </div>
+    <div class="desk-after">
+      <p><strong>After installing.</strong> Your progress, quiz history and notes stay on your computer, separately from the application files. <a href="#questions">Find and back up your study files.</a> Changed parts download in the background and open on your next launch. Some updates are large.</p>
+      <p>Using Linux, or want to run it from source? <a href="https://github.com/ethanprince4/AnatomyExplorer">Instructions on GitHub</a>.</p>
+    </div>
+  </div>
 </section>
 
 <!-- ======================= What the atlas knows ======================= -->
@@ -1502,91 +1177,13 @@ html:not(.js) .edge-labels .n { display: none; }
   <div class="wrap split">
     <h2 id="facts-h">What the atlas knows</h2>
     <ul class="facts">
-      <li><strong>3,922</strong> structures, from bones and ligaments to cranial nerves and skin&nbsp;regions</li>
-      <li><strong>1,109</strong> bony and organ&nbsp;landmarks</li>
-      <li>Latin names and Terminologia Anatomica&nbsp;2&nbsp;IDs</li>
+      <li><strong>3,922</strong> structures, from bones and ligaments to cranial nerves and internal&nbsp;organs</li>
+      <li>Bony and organ landmarks to locate and&nbsp;explore</li>
+      <li>Latin names and Terminologia Anatomica&nbsp;2&nbsp;references</li>
       <li>Origins and insertions mapped on the&nbsp;bone</li>
-      <li>Innervation for <strong>468</strong> muscles, and the action of&nbsp;<strong>466</strong></li>
+      <li>Muscle attachments, actions and&nbsp;innervation</li>
       <li><strong>423</strong> clinical correlations, searchable by sign or&nbsp;syndrome</li>
     </ul>
-  </div>
-</section>
-
-<!-- ======================= Free. Offline. Yours. / Acknowledgements ======================= -->
-<section class="room" id="yours" aria-label="Free, offline and yours; acknowledgements">
-  <div class="wrap two-texts">
-    <div>
-      <h2>Free. Offline. Yours.</h2>
-      <div class="prose">
-        <p>Layered Human runs entirely on your computer. Your progress, quiz history and notes stay in your own user folder, and updating or reinstalling never loses them. Updates download in the background. The code is open source under the MIT licence.</p>
-        <p><a class="more" href="https://github.com/ethanprince4/AnatomyExplorer">Read the code on GitHub <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
-      </div>
-    </div>
-    <div id="credits">
-      <h2>Acknowledgements</h2>
-      <div class="prose">
-        <p>The 3D atlas is adapted from <strong class="nowrap">Z-Anatomy</strong> and <strong>BodyParts3D</strong>, shared under <span class="nowrap">CC BY-SA</span>. Terms follow <strong>Terminologia Anatomica&nbsp;2</strong>. Radiology and histology images come from <strong>Wikimedia Commons</strong> contributors, and each one shows its author and licence. Layered Human is a study aid, not a medical device.</p>
-      </div>
-      <dl class="credits-list">
-        <div><dt>Atlas</dt><dd><span class="nowrap">Z-Anatomy</span>, “The libre 3D atlas of anatomy”, <span class="nowrap">CC BY-SA 4.0</span> (Gauthier&nbsp;Kervyn et&nbsp;al.)</dd></div>
-        <div><dt>Models</dt><dd>BodyParts3D, © The Database Center for Life Science (DBCLS), <span class="nowrap">CC BY-SA 2.1 Japan</span></dd></div>
-        <div><dt>Terms</dt><dd>Terminologia Anatomica&nbsp;2 (FIPAT). Descriptions: Wikipedia, <span class="nowrap">CC BY-SA 3.0</span></dd></div>
-        <div><dt>Images</dt><dd>Wikimedia Commons contributors; each image shows its author, licence and source in the app. On this page: Mikael Häggström (CC0), Sara Nabih (<span class="nowrap">CC BY-SA 4.0</span>), Echinaceapallida (<span class="nowrap">CC BY-SA 4.0</span>)</dd></div>
-        <div><dt>Code</dt><dd>MIT, © 2026 Ethan Prince. Qt and PySide6 under&nbsp;<span class="nowrap">LGPL-3.0</span></dd></div>
-      </dl>
-      <p class="share-note">If you share the anatomy dataset or anything made from it, credit these sources and share it under the same licence.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ======================= Download desk ======================= -->
-<section class="room" id="download" aria-labelledby="download-h">
-  <div class="wrap">
-    <div class="desk-head">
-      <h2 id="download-h">Ready when you are</h2>
-      <p class="prose">About 3.4 GB. Free for Apple silicon Macs (macOS 13 or later) and Windows. The first time you open it, your computer may warn you. The app isn’t signed with a paid developer certificate, so your computer can’t check who made it. Only the installer needs the extra click, and the code is public on GitHub. Here’s what to click.</p>
-    </div>
-    <div class="desk-cards" id="desk-cards">
-      <article class="wall-label desk-card" id="mac" tabindex="-1" aria-labelledby="mac-h">
-        <h3 id="mac-h">Mac</h3>
-        <p class="wl-latin">Apple silicon (M1 or newer), macOS 13 or later</p>
-        <a class="btn btn-primary" href="https://github.com/ethanprince4/AnatomyExplorer/releases/latest/download/Install-Layered-Human-Mac.dmg">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
-          Download for Mac
-        </a>
-        <p class="req">Free · about 3.4 GB · about 8 GB free while installing</p>
-        <ol class="steps">
-          <li><span>Open the disk image and <span class="nowrap">double-click</span> the&nbsp;installer.</span></li>
-          <li><span>If macOS says it “cannot be opened”: <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>.</span></li>
-          <li><span>It downloads about 3.4 GB, checks each part, copies the app into Applications and opens it. If it stops, run it again.</span></li>
-        </ol>
-      </article>
-      <article class="wall-label desk-card" id="windows" tabindex="-1" aria-labelledby="win-h">
-        <h3 id="win-h">Windows</h3>
-        <p class="wl-latin">A small script fetches the full app in parts</p>
-        <a class="btn btn-primary" href="https://github.com/ethanprince4/AnatomyExplorer/releases/latest/download/Download-Windows-Installer.ps1">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
-          Download for Windows
-        </a>
-        <p class="req">Free · about 3.4 GB</p>
-        <ol class="steps">
-          <li><span>Right-click the downloaded file and choose <strong>Run with PowerShell</strong>. <span class="nowrap">Double-clicking</span> it opens Notepad&nbsp;instead.</span></li>
-          <li><span>It downloads the installer parts, joins them and starts the&nbsp;installer.</span></li>
-          <li><span>If “Windows protected your PC” appears: <strong>More info</strong>, then <strong>Run anyway</strong>.</span></li>
-        </ol>
-        <div class="fallback">
-          <p>If that doesn’t work, open PowerShell in your Downloads folder and run</p>
-          <div class="code-row">
-            <code id="ps-cmd"><span class="ln">Set-ExecutionPolicy <span class="nowrap">-Scope</span> Process Bypass <span class="nowrap">-Force;</span></span> <span class="ln">$ProgressPreference=<wbr>'SilentlyContinue';</span> <span class="ln">.\Download-Windows-Installer.ps1</span></code>
-            <button class="copy-btn" type="button" data-copy="ps-cmd">Copy</button>
-          </div>
-        </div>
-      </article>
-    </div>
-    <div class="desk-after">
-      <p><strong>After installing.</strong> Your progress, quiz history and notes are kept in your user folder, so updates and reinstalls never lose them. Changed parts download in the background and open on your next launch. Some updates are large.</p>
-      <p>Using Linux, or want to run it from source? <a href="https://github.com/ethanprince4/AnatomyExplorer">Instructions on GitHub</a>.</p>
-    </div>
   </div>
 </section>
 
@@ -1595,26 +1192,43 @@ html:not(.js) .edge-labels .n { display: none; }
   <div class="wrap split">
     <h2 id="faq-h">Questions</h2>
     <div class="faq">
-      <details><summary>Is it really free?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>Yes. Download it from GitHub releases. The code is&nbsp;<span class="nowrap">MIT-licensed</span>.</p></details>
-      <details><summary>Do I need the internet?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>Only to download it and to get updates. After that it runs entirely on your computer.</p></details>
-      <details><summary>Which computers does it run on?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>Windows, and Macs with Apple silicon (M1 or newer) on macOS 13 or later. On Linux you can run it from source.</p></details>
-      <details><summary>Why is it so big?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>About 3.4 GB: a whole-body atlas with 3,922 structures, 41 models and the radiology and histology images, all stored on your machine so it works offline.</p></details>
-      <details><summary>Why does my computer warn me?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>The app isn’t signed with a paid developer certificate. <a href="#download">What to click.</a></p></details>
-      <details><summary>Where is my progress?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>In your user folder. Updating or reinstalling never loses it.</p></details>
-      <details><summary>Will it match my course?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>It has a lab course for Labs 1–9 and two lab practicals, plus lessons by system, region and level. <a href="#study">See the topics.</a></p></details>
-      <details><summary>Can I use it to diagnose?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>No. It’s a study aid, not a medical device. Radiology models are set up to match each film, not fitted to it.</p></details>
-      <details><summary>Something went wrong.<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>The app writes an error log to the <code>logs</code> folder in your user folder. <a href="https://github.com/ethanprince4/AnatomyExplorer/issues">Report it on GitHub.</a></p></details>
-      <details><summary>I had Anatomy Explorer.<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <p>It’s the same app with a new name.</p></details>
+      <details><summary>Which computers can run Layered Human?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Windows, and Apple silicon Macs (M1 or newer) running macOS 13 or later. Linux users can <a href="https://github.com/ethanprince4/AnatomyExplorer">run it from source</a>.</p></details>
+      <details><summary>Where are my notes and study progress saved?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>They stay on your computer. On Windows, paste <code>%LOCALAPPDATA%\AnatomyExplorer\user</code> into File Explorer’s address bar. On macOS, choose Finder → Go → Go to Folder, then enter <code>~/Library/Application Support/AnatomyExplorer/user</code>. The folder contains your notes, lesson progress and quiz history. The folder name still uses the app’s previous name, Anatomy Explorer.</p></details>
+      <details><summary>How do I back up or move my study history?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Save any open note and quit the app, then copy the <code>user</code> folder from the location above somewhere safe. To restore it, quit the app on the destination computer, rename its existing <code>user</code> folder to keep a safety copy, and put your backed-up folder in its place. Saved views and display preferences are stored separately.</p></details>
+      <details><summary>How do I return to an atlas setup later?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Choose <strong>Saved views → Save current view</strong> and give it a name. Choose that name from Saved views to restore the setup. <strong>Manage saved views</strong> lets you find and organize saved setups.</p></details>
+      <details><summary>How do I install an update?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Choose <strong>Updates → Check for updates…</strong>, then <strong>Check and download now</strong>. When the download is ready, choose <strong>Restart to apply</strong>, or close and reopen the app. Ordinary updates retain your notes and study history.</p></details>
+      <details><summary>Why does Windows or macOS show a warning?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>On Windows, the installer and app are signed by their developer, Ethan Prince, but Windows can still show a warning for a newly signed download until enough people have run it. On Mac, the app does not yet have a paid Apple developer certificate. The <a href="#download">installation instructions</a> explain the prompts for each platform.</p></details>
+      <details><summary>What information helps with a bug report?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Include your operating system, the version shown in the Updates dialog, and the steps that caused the problem. If an error log exists, attach <code>errors.log</code> from <code>%LOCALAPPDATA%\AnatomyExplorer\logs</code> on Windows, or <code>~/Library/Application Support/AnatomyExplorer/logs</code> on macOS. <a href="https://github.com/ethanprince4/AnatomyExplorer/issues">Report a problem on GitHub</a>.</p></details>
+
+    </div>
+  </div>
+</section>
+
+<!-- ======================= Free. Offline. Yours. / Acknowledgements ======================= -->
+<section class="room" id="yours" aria-label="Free, offline and yours; acknowledgements">
+  <div class="wrap two-texts">
+    <div>
+<h2 id="yours-h">Free. Offline. Yours.</h2>
+    <div class="prose">
+        <p>Layered Human runs entirely on your computer. Your progress, quiz history and notes stay in your own user folder, and normal updates preserve them. Updates download in the background. The code is open source under the MIT licence.</p>
+        <p><a class="more" href="https://github.com/ethanprince4/AnatomyExplorer">Read the code on GitHub <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>
+    </div>
+    </div>
+    <div id="credits">
+<h2 id="credits-h">Acknowledgements</h2>
+    <div>
+      <div class="prose">
+        <p>The 3D atlas is adapted from <strong class="nowrap">Z-Anatomy</strong> and <strong>BodyParts3D</strong>, shared under <span class="nowrap">CC BY-SA</span>. Terms follow <strong>Terminologia Anatomica&nbsp;2</strong>. Radiology and histology images come from <strong>Wikimedia Commons</strong> contributors, and each one shows its author and licence. Layered Human is a study aid, not a medical device.</p>
+      </div>
+      <dl class="credits-list">
+        <div><dt>Atlas</dt><dd><span class="nowrap">Z-Anatomy</span>, “The libre 3D atlas of anatomy”, <span class="nowrap">CC BY-SA 4.0</span> (Gauthier&nbsp;Kervyn et&nbsp;al.)</dd></div>
+        <div><dt>Models</dt><dd>BodyParts3D, © The Database Center for Life Science (DBCLS), <span class="nowrap">CC BY-SA 2.1 Japan</span></dd></div>
+        <div><dt>Terms</dt><dd>Terminologia Anatomica&nbsp;2 (FIPAT). Descriptions: Wikipedia, <span class="nowrap">CC BY-SA 3.0</span></dd></div>
+        <div><dt>Images</dt><dd>Wikimedia Commons contributors; each image shows its author, licence and source in the app. On this page: Kristie Guite, Louis Hinshaw and Fred Lee (CC BY 3.0), UC San Diego Health radiology staff (public domain), and Mikael Häggström (CC0). Source links appear with each image</dd></div>
+        <div><dt>Code</dt><dd>MIT, © 2026 Ethan Prince. Qt and PySide6 under&nbsp;<span class="nowrap">LGPL-3.0</span></dd></div>
+      </dl>
+      <p class="share-note">If you share the anatomy dataset or anything made from it, credit these sources and share it under the same licence.</p>
+    </div>
     </div>
   </div>
 </section>
@@ -1623,15 +1237,30 @@ html:not(.js) .edge-labels .n { display: none; }
 
 <footer class="site-foot">
   <div class="foot-inner">
+    <div class="foot-brand">
     <span class="brand" aria-hidden="true">
-      <svg class="mark"><use href="#lh-mark"/></svg>
+      <svg class="mark"><use href="#lh-mark"/></svg> Layered Human
     </span>
-    <p>Layered Human is a free study aid, not a medical device. Anatomy data: <span class="nowrap">Z-Anatomy</span> and BodyParts3D (<span class="nowrap">CC BY-SA</span>). Images: Wikimedia Commons contributors. Code: MIT.</p>
-    <ul class="foot-links">
-      <li><a href="#credits">Credits &amp; licences</a></li>
+    <p>A free study aid, not a medical device. Anatomy adapted from Z-Anatomy and BodyParts3D under CC BY-SA. Code © 2026 Ethan Prince, MIT.</p>
+    </div>
+    <div><h2>Explore</h2><ul class="foot-links">
+      <li><a href="/atlas/">Atlas</a></li><li><a href="/models/">3D models</a></li>
+      <li><a href="/radiology/">Radiology</a></li><li><a href="/histology/">Histology</a></li>
+    </ul></div>
+    <div><h2>Study</h2><ul class="foot-links">
+      <li><a href="/study/">Lessons and recall</a></li>
+      <li><a href="/study-anatomy-in-3d.html">Studying in 3D</a></li>
+      <li><a href="/anatomical-directional-terms.html">Directions</a></li>
+      <li><a href="/anatomical-planes-and-sections.html">Section planes</a></li>
+      <li><a href="/study-muscle-anatomy.html">Muscles</a></li>
+    </ul></div>
+    <div><h2>Desktop app</h2><ul class="foot-links">
+      <li><a href="/download/">Get the app</a></li>
+      <li><a href="/whats-new/">What’s new</a></li>
+      <li><a href="/#questions">Help</a></li>
+      <li><a href="/#credits">Credits &amp; licences</a></li>
       <li><a href="https://github.com/ethanprince4/AnatomyExplorer">GitHub</a></li>
-      <li><a href="#questions">Help</a></li>
-    </ul>
+    </ul></div>
     <div class="scheme">
       <button class="scheme-btn" type="button" aria-expanded="false" aria-controls="scheme-panel" aria-label="Wall colour: Slate">
         <span class="swatch" aria-hidden="true"></span><span class="scheme-name">Slate</span>
@@ -1658,29 +1287,8 @@ html:not(.js) .edge-labels .n { display: none; }
   var reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
   var NS = 'http://www.w3.org/2000/svg';
 
-  /* ---------- Scheme switcher ---------- */
-  var schemeBtn = $('.scheme-btn'), schemePanel = $('#scheme-panel'), schemeList = $('.scheme-list');
-  Object.keys(SCHEMES).forEach(function (k) {
-    var s = SCHEMES[k];
-    var lab = document.createElement('label');
-    lab.className = 'scheme-opt';
-    lab.innerHTML = '<input type="radio" name="scheme" value="' + k + '">' +
-      '<span class="swatch" aria-hidden="true"></span><span class="nm"></span>' +
-      '<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
-    var sw = lab.querySelector('.swatch');
-    sw.style.setProperty('--sw-wall', s.stage_top);
-    sw.style.setProperty('--sw-accent', s.accent);
-    lab.querySelector('.nm').textContent = s.name;
-    schemeList.appendChild(lab);
-  });
-
-  function applyScheme(k, save) {
-    var s = SCHEMES[k];
-    if (!s) return;
-    root.setAttribute('data-scheme', k);
-    root.setAttribute('data-mode', s.mode);
-    var tc = $('meta[name="theme-color"]');
-    if (tc) tc.setAttribute('content', s.stage_top);
+  document.addEventListener('wallchange', function (event) {
+    var k = event.detail, s = SCHEMES[k];
     peel.setSelect((s.select || '#ffffff').replace('#', '').toLowerCase());
     $$('img[data-render]').forEach(function (img) {
       var base = '../../renders/specimen/specimen_' + k + '_' + img.getAttribute('data-render');
@@ -1690,67 +1298,8 @@ html:not(.js) .edge-labels .n { display: none; }
       if (img.hasAttribute('data-2x')) img.setAttribute('srcset', base + '.webp 1x, ' + base + '@2x.webp 2x');
       img.setAttribute('src', base + '.webp');
     });
-    $('.scheme-name').textContent = s.name;
-    schemeBtn.setAttribute('aria-label', 'Wall colour: ' + s.name);
-    $$('input[name="scheme"]').forEach(function (r) { r.checked = r.value === k; });
-    if (save) { try { localStorage.setItem('lh-specimen-scheme', k); } catch (e) {} }
     requestAnimationFrame(layoutAll);
-  }
-  function openPanel(open) {
-    schemePanel.hidden = !open;
-    schemeBtn.setAttribute('aria-expanded', String(open));
-    if (open) { var c = $('input[name="scheme"]:checked', schemePanel) || $('input', schemePanel); if (c) c.focus(); }
-  }
-  schemeBtn.addEventListener('click', function () { openPanel(schemePanel.hidden); });
-  schemeList.addEventListener('change', function (e) { if (e.target.name === 'scheme') applyScheme(e.target.value, true); });
-  schemeList.addEventListener('click', function (e) { if (e.target.name === 'scheme' && e.detail > 0) openPanel(false); });
-  schemePanel.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { openPanel(false); schemeBtn.focus(); }
-    if (e.key === 'Enter') { e.preventDefault(); openPanel(false); schemeBtn.focus(); }
   });
-  document.addEventListener('click', function (e) {
-    if (!schemePanel.hidden && !e.target.closest('.scheme')) openPanel(false);
-  });
-
-  /* ---------- Mobile sheet ---------- */
-  var sheet = $('#sheet'), menuBtn = $('.head-right .menu-btn'), closeBtn = $('.sheet-close');
-  function openSheet(open) {
-    sheet.hidden = !open;
-    menuBtn.setAttribute('aria-expanded', String(open));
-    document.body.style.overflow = open ? 'hidden' : '';
-    if (open) { $('a', sheet).focus(); } else { menuBtn.focus({ preventScroll: true }); }
-  }
-  menuBtn.addEventListener('click', function () { openSheet(true); });
-  closeBtn.addEventListener('click', function () { openSheet(false); });
-  $$('a', sheet).forEach(function (a) { a.addEventListener('click', function () { openSheet(false); }); });
-  sheet.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { openSheet(false); return; }
-    if (e.key !== 'Tab') return;
-    var f = $$('a, button', sheet), first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  });
-
-  /* ---------- Header state and current room ---------- */
-  var head = $('.site-head');
-  function onScroll() { head.classList.toggle('is-scrolled', window.scrollY > 24); }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-  var navLinks = $$('.rooms-nav a');
-  var roomFor = { layers: 'layers', sections: 'sections', 'organ-to-cell': 'organ-to-cell', films: 'films', study: 'study', download: 'download' };
-  if ('IntersectionObserver' in window) {
-    var roomIO = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        var id = roomFor[en.target.id] || null;
-        navLinks.forEach(function (a) {
-          if (id && a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'true');
-          else a.removeAttribute('aria-current');
-        });
-      });
-    }, { rootMargin: '-45% 0px -54% 0px' });
-    $$('main > section').forEach(function (s) { roomIO.observe(s); });
-  }
 
   /* ---------- The spotlight ---------- */
   var spotIO = null;
@@ -1773,35 +1322,36 @@ html:not(.js) .edge-labels .n { display: none; }
   /* ---------- The peel: the hero body and its dissection gauge ---------- */
   /* Eight real plates from the app's renderer. Each has its own crop of the same 3200 x 2322 frame (plates.js), so each
      is placed by its crop box relative to the skin plate. Between two stops the shallower plate fades out over the
-     deeper one; on release the knob settles on the nearest stop, so every resting view is a real render. The selected
-     biceps is shown with the selection renders at 8% and 26%, and at 16%, where it is unchanged, through its outline. */
+     deeper one; on release the knob settles on the nearest stop, so every resting view is a real render.
+     Each plate identifies exposed foreground anatomy; its callout stays until that plate finishes peeling away. */
+  // Native ID anchors checked against each published render; only the direct leader and point are drawn.
+  var HERO_LABELS = {"peel_00_skin":{"point":[0.32023681,0.5453125],"title":"Right anterior thigh","latin":"Regio anterior femoris","summary":"The surface region at the front of the right thigh.","facts":[{"label":"System","value":"Surface regions"},{"label":"Region","value":"Right thigh"}],"accession":"Atlas · TA2 318 · Right side","structureId":237},"peel_08_supfascia":{"point":[0.33423036,0.57477679],"title":"Right rectus femoris","latin":"Musculus rectus femoris","summary":"Extends the knee and flexes the hip.","facts":[{"label":"System","value":"Muscular"},{"label":"Region","value":"Right thigh"},{"label":"Nerve","value":"Femoral nerve"}],"accession":"Atlas · TA2 2614 · Right side","structureId":2728},"peel_16_fascia":{"point":[0.33423036,0.57477679],"title":"Right rectus femoris","latin":"Musculus rectus femoris","summary":"Extends the knee and flexes the hip.","facts":[{"label":"System","value":"Muscular"},{"label":"Region","value":"Right thigh"},{"label":"Nerve","value":"Femoral nerve"}],"accession":"Atlas · TA2 2614 · Right side","structureId":2728},"peel_26_superficial":{"point":[0.33423036,0.57477679],"title":"Right rectus femoris","latin":"Musculus rectus femoris","summary":"Extends the knee and flexes the hip.","facts":[{"label":"System","value":"Muscular"},{"label":"Region","value":"Right thigh"},{"label":"Nerve","value":"Femoral nerve"}],"accession":"Atlas · TA2 2614 · Right side","structureId":2728},"peel_40_deep":{"point":[0.3320775,0.56049107],"title":"Right rectus femoris","latin":"Musculus rectus femoris","summary":"Extends the knee and flexes the hip.","facts":[{"label":"System","value":"Muscular"},{"label":"Region","value":"Right thigh"},{"label":"Nerve","value":"Femoral nerve"}],"accession":"Atlas · TA2 2614 · Right side","structureId":2728},"peel_55_skeleton":{"point":[0.44402583,0.58415179],"title":"Right adductor magnus","latin":"Adductor magnus","summary":"Adducts the hip; its hamstring part also extends it.","facts":[{"label":"System","value":"Muscular"},{"label":"Region","value":"Right thigh"},{"label":"Nerve","value":"Obturator nerve; Tibial nerve"}],"accession":"Atlas · TA2 2630 · Right side","structureId":105},"peel_70_cavities":{"point":[0.45048439,0.3828125],"title":"Duodenum","latin":"Duodenum","summary":"The first part of the small intestine, connecting the stomach to the jejunum.","facts":[{"label":"System","value":"Visceral"},{"label":"Region","value":"Abdomen"}],"accession":"Atlas · TA2 2944","structureId":848},"peel_85_deepest":{"point":[0.48600646,0.32209821],"title":"Inferior vena cava","latin":"Vena cava inferior (pars abdominis)","summary":"Returns blood from the lower body toward the right atrium.","facts":[{"label":"System","value":"Cardiovascular"},{"label":"Region","value":"Abdomen"}],"accession":"Atlas · TA2 4991","structureId":1400}};
   var peel = (function () {
     var STOPS = [
-      { lv: 0.00, name: 'Skin surface',        plate: 'peel_00_skin',        shown: false, note: 'Under the skin at this depth. Peel one layer to see it.' },
-      { lv: 0.08, name: 'Superficial fascia',  plate: 'hero_sel_',           shown: true },
-      { lv: 0.16, name: 'Deep fascia',         plate: 'peel_16_fascia',      shown: true, over: 'hero_sel_' },
-      { lv: 0.26, name: 'Superficial muscles', plate: 'hero26_sel_',         shown: true },
-      { lv: 0.40, name: 'Deep muscles',        plate: 'peel_40_deep',        shown: false },
-      { lv: 0.55, name: 'Skeleton & joints',   plate: 'peel_55_skeleton',    shown: false },
-      { lv: 0.70, name: 'Body cavities',       plate: 'peel_70_cavities',    shown: false },
-      { lv: 0.85, name: 'Deepest structures',  plate: 'peel_85_deepest',     shown: false }
+      { lv: 0.00, name: 'Intact anatomy',        plate: 'peel_00_skin' },
+      { lv: 0.08, name: 'Superficial fascia',  plate: 'peel_08_supfascia' },
+      { lv: 0.16, name: 'Deep fascia',         plate: 'peel_16_fascia' },
+      { lv: 0.26, name: 'Superficial muscles', plate: 'peel_26_superficial' },
+      { lv: 0.40, name: 'Deep muscles',        plate: 'peel_40_deep' },
+      { lv: 0.55, name: 'Skeleton & joints',   plate: 'peel_55_skeleton' },
+      { lv: 0.70, name: 'Body cavities',       plate: 'peel_70_cavities' },
+      { lv: 0.85, name: 'Deepest structures',  plate: 'peel_85_deepest' }
     ];
-    var GONE = 'Peeled away at this depth.';
-    var DESC = ['the skin surface, nothing removed', 'the superficial fascia taken off, both biceps brachii selected',
-      'down to the deep fascia, both biceps brachii selected', 'the superficial muscles exposed, both biceps brachii selected',
+    var DESC = ['the intact anatomy, nothing removed', 'the superficial fascia taken off',
+      'down to the deep fascia', 'the superficial muscles exposed',
       'the deep muscles, ribcage and abdominal organs', 'the bones and joints, with the organs in place',
       'the heart, the great vessels and the kidneys', 'the deepest structures'];
     var stage = $('#peel-stage'), spec = $('#hero-spec'), gauge = $('#gauge'), track = $('#g-track'), knob = $('#g-knob');
-    var pct = $('.g-pct', gauge), stopList = $('.g-stops', gauge), label = $('#hero-label'), note = $('#hl-note');
-    var now = $('.g-now', gauge), fine = $('#g-fine');
-    /* A longer mark every 10 % and, where they fall 12 px apart or more, a mark every 2 %, as in the app. The stops'
-       ticks are the main marks: a fine mark on a stop or within 10 px of one is left out, so nothing doubles up. */
+    var pct = $('.g-pct', gauge), stopList = $('.g-stops', gauge), label = $('#hero-label');
+    var now = $('.g-now', gauge), selected = $('.g-sel', gauge), fine = $('#g-fine');
+    /* One ruler at every size: minor marks every 2%, longer marks every 10%,
+       and the longest marks at named layers. Only exact overlaps are omitted. */
     var fineL = 0;
     function drawFine() {
       var L = track.offsetHeight; if (!L || L === fineL) return;
       fineL = L; fine.textContent = '';
-      for (var f = 0, step = L * .02 >= 12 ? 2 : 10; f <= 100; f += step) {
-        if (STOPS.some(function (st) { return Math.abs(st.lv * 100 - f) * L / 100 < 10; })) continue;
+      for (var f = 0; f <= 100; f += 2) {
+        if (STOPS.some(function (st) { return Math.abs(st.lv * 100 - f) < .001; })) continue;
         var m = document.createElement('i'); m.style.top = f + '%'; if (f % 10 === 0) m.className = 'ten'; fine.appendChild(m);
       }
     }
@@ -1819,7 +1369,7 @@ html:not(.js) .edge-labels .n { display: none; }
     }
     window.addEventListener('scroll', function () { if (window.scrollY < window.innerHeight * 1.5) halo(); }, { passive: true });
     window.addEventListener('resize', function () { drawFine(); halo(); });
-    var hex = 'ffffff', depth = 0, shownIdx = -1, dragging = false, tween = 0, loading = false;
+    var hex = 'ffffff', depth = 0.08, shownIdx = -1, dragging = false, tween = 0, loading = false;
     var SKIN = BOXES.peel_00_skin || { box: [1135, 64, 2064, 2304] };
     var S0 = SKIN.box, SW = S0[2] - S0[0], SH = S0[3] - S0[1];
     function key(st) { return st.plate.slice(-1) === '_' ? st.plate + hex : st.plate; }
@@ -1839,17 +1389,12 @@ html:not(.js) .edge-labels .n { display: none; }
     }
     function dims(img, name) { var b = boxOf(name); if (b) { img.width = b[2] - b[0]; img.height = b[3] - b[1]; } }
     function used() { gauge.classList.add('is-used'); }
-    /* plate elements: the skin is in the page; the rest are made now and fetched once the page is idle */
+    /* Superficial fascia is the first paint; the remaining plates load when idle. */
     STOPS.forEach(function (st, i) {
-      var img = i === 0 ? $('#hero-img') : document.createElement('img');
+      var img = i === 1 ? $('#hero-img') : document.createElement('img');
       img.alt = ''; img.decoding = 'async';
-      st.img = img; st.ready = i === 0;
-      if (i > 0) { img.className = 'plate'; img.style.opacity = 0; img.style.zIndex = 20 - 2 * i; dims(img, key(st)); place(img, key(st)); stage.appendChild(img); }
-      if (st.over) {
-        var o = document.createElement('img');
-        o.className = 'plate'; o.alt = ''; o.style.opacity = 0; o.style.zIndex = 21 - 2 * i; o.style.clipPath = 'url(#clip-biceps)';
-        dims(o, st.over + hex); place(o, st.over + hex); stage.appendChild(o); st.overImg = o;
-      }
+      st.img = img; st.ready = i === 1;
+      if (i !== 1) { img.className = i === 0 ? 'plate lift' : 'plate'; img.style.opacity = 0; img.style.zIndex = 20 - 2 * i; dims(img, key(st)); place(img, key(st)); stage.appendChild(img); }
       img.addEventListener('load', function () { st.ready = true; render(); });
       var li = document.createElement('li');
       li.className = 'g-stop'; li.style.top = (st.lv * 100) + '%';
@@ -1861,9 +1406,8 @@ html:not(.js) .edge-labels .n { display: none; }
     function load() {
       if (loading) return; loading = true;
       STOPS.forEach(function (st, i) {
-        if (i === 0) return;
+        if (i === 1) return;
         st.img.src = src(key(st));
-        if (st.overImg) st.overImg.src = src(st.over + hex);
       });
     }
     function setSelect(h) {
@@ -1871,7 +1415,6 @@ html:not(.js) .edge-labels .n { display: none; }
       hex = h;
       STOPS.forEach(function (st) {
         if (st.plate.slice(-1) === '_') { place(st.img, key(st)); if (loading) { st.ready = false; st.img.src = src(key(st)); } }
-        if (st.overImg && loading) st.overImg.src = src(st.over + hex);
       });
     }
     function floorIdx(d) { var i = 0; STOPS.forEach(function (st, k) { if (d >= st.lv - 1e-6) i = k; }); return i; }
@@ -1889,7 +1432,6 @@ html:not(.js) .edge-labels .n { display: none; }
       STOPS.forEach(function (st, k) {
         var op = k === top ? 1 - t : k === base ? Math.min(1, t * 4) : 0;
         st.img.style.opacity = op;
-        if (st.overImg) st.overImg.style.opacity = op;
       });
       gauge.style.setProperty('--d', d.toFixed(4));
       pct.textContent = Math.round(d * 100) + '%';
@@ -1898,15 +1440,29 @@ html:not(.js) .edge-labels .n { display: none; }
       now.textContent = STOPS[cur].name;
       gauge.classList.toggle('is-low', d > 0.6);   /* deep down, the riding words go above the knob, clear of "Deep" */
       halo();
-      var n = nearest(d), st = STOPS[n];
+      // Keep identifying the foreground layer while it fades. A deeper target must not be named through it.
+      // `top` also remains on the last available foreground image while the next requested plate loads.
+      var n = top, st = STOPS[n], target = HERO_LABELS[st.plate];
       knob.setAttribute('aria-valuenow', Math.round(d * 100));
-      knob.setAttribute('aria-valuetext', STOPS[cur].name + ', ' + Math.round(d * 100) + '% deep');
+      knob.setAttribute('aria-valuetext', STOPS[cur].name + ', ' + Math.round(d * 100) + '% deep; ' + target.title + ' identified');
       if (n !== shownIdx) {
         shownIdx = n;
-        label.classList.toggle('is-hidden', !st.shown);
-        gauge.classList.toggle('is-sel', st.shown);
-        if (!st.shown) note.textContent = st.note || GONE;
-        spec.setAttribute('aria-label', 'The whole body from the front at ' + Math.round(st.lv * 100) + '% dissection depth: ' + DESC[n]);
+        label.dataset.plate = st.plate;
+        label.dataset.structureId = target.structureId;
+        $('.wl-title', label).textContent = target.title;
+        $('.wl-latin', label).textContent = target.latin;
+        $('.wl-detail', label).textContent = target.summary;
+        $('.wl-acc', label).textContent = target.accession;
+        var facts = $('.hero-facts', label);
+        facts.textContent = '';
+        target.facts.forEach(function (fact) {
+          var row = document.createElement('div'), term = document.createElement('dt'), value = document.createElement('dd');
+          term.textContent = fact.label; value.textContent = fact.value;
+          row.appendChild(term); row.appendChild(value); facts.appendChild(row);
+        });
+        selected.textContent = target.title + ', selected';
+        gauge.classList.add('is-sel');
+        spec.setAttribute('aria-label', 'The whole body from the front at ' + Math.round(st.lv * 100) + '% dissection depth: ' + DESC[n] + '; ' + target.title + ' identified');
         layoutHero();
       }
     }
@@ -1950,7 +1506,7 @@ html:not(.js) .edge-labels .n { display: none; }
     knob.addEventListener('focus', load);
     document.addEventListener('keydown', function () { gauge.classList.add('is-kb'); }, true);
     document.addEventListener('pointerdown', function () { gauge.classList.remove('is-kb'); }, true);
-    /* the deeper plates come once the page is idle, so the first paint is only the skin */
+    /* Fetch the other depths after the initial superficial-fascia image. */
     function idle() {
       if (window.requestIdleCallback) requestIdleCallback(load, { timeout: 2500 }); else setTimeout(load, 800);
     }
@@ -1960,18 +1516,10 @@ html:not(.js) .edge-labels .n { display: none; }
     return {
       setSelect: setSelect,
       set: function (d) { load(); used(); cancelAnimationFrame(tween); setDepth(d); },
-      /* where the selected biceps sit on the stage, as fractions of the skin plate, or null when they are not visible */
+      /* Anatomical right is on the viewer's left in this anterior view. */
       anchor: function () {
         var st = STOPS[shownIdx < 0 ? 0 : shownIdx];
-        if (!st.shown) return null;
-        var name = st.plate === 'hero26_sel_' ? 'hero26_sel_7cc8da' : 'hero_sel_7cc8da';
-        var A = ANCHORS[name], b = boxOf(name), out = {};
-        if (!A || !b) return null;
-        ['vl', 'vr'].forEach(function (s) {
-          var p = A['biceps.' + s];
-          if (p) out[s] = [(b[0] + p.x - S0[0]) / SW, (b[1] + p.y - S0[1]) / SH];
-        });
-        return out;
+        return HERO_LABELS[st.plate] || null;
       }
     };
   })();
@@ -1995,119 +1543,49 @@ html:not(.js) .edge-labels .n { display: none; }
   function layoutHero() {
     var svg = $('#hero-leaders'), hero = $('.hero'), card = $('#hero-label');
     clear(svg);
-    if (!peel) return;   /* still being set up */
-    var a = peel.anchor(), stage = $('#hero-img');
-    /* no leader where the label is kept for screen readers only (phones, and tablets held sideways) */
-    if (!a || card.offsetWidth < 40 || !stage.offsetWidth) return;
-    var hr = hero.getBoundingClientRect(), sr = stage.getBoundingClientRect(), cr = card.getBoundingClientRect();
-    var tr = card.querySelector('.wl-title').getBoundingClientRect(), cy = tr.top - hr.top + tr.height / 2;
-    /* the label is right of the figure on wide screens and left of it below 1100 px: lead to the nearer arm */
-    var right = cr.left > sr.left + sr.width / 2, p = right ? a.vr : a.vl;
-    if (!p) return;
-    var ax = sr.left - hr.left + p[0] * sr.width, ay = sr.top - hr.top + p[1] * sr.height;
-    /* on the bare wall, stop short of the lettering */
-    var cx = right ? cr.left - hr.left - 14 : cr.right - hr.left + 14, kx = right ? cx - 26 : cx + 26;
-    leader(svg, [[cx, cy], [kx, cy], [ax + (right ? 6 : -6), ay + 4]], ax, ay);
+    if (!peel) return;
+    var stage = $('#hero-frame');
+    if (!stage.offsetWidth) return;
+    var compact = window.innerWidth < 1100, phone = window.innerWidth < 900;
+    var hr = hero.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    if (compact) {
+      card.style.left = ''; card.style.top = '';
+    } else {
+      var copy = $('.hero-copy').getBoundingClientRect();
+      card.style.left = (sr.left - hr.left + sr.width * .09 - card.offsetWidth - 18) + 'px';
+      card.style.top = Math.max(sr.top - hr.top + sr.height * .57 + 24, copy.bottom - hr.top + 28) + 'px';
+    }
+    var a = peel.anchor();
+    if (!a) return;
+    function project(p) { return [sr.left - hr.left + p[0] * sr.width, sr.top - hr.top + p[1] * sr.height]; }
+    var p = project(a.point), ax = p[0], ay = p[1];
+    if (phone) {
+      var gutter = Math.max(4, parseFloat(getComputedStyle(hero).paddingLeft) - 12);
+      var titleHeight = card.querySelector('.wl-title').offsetHeight;
+      // Fit the caption beside the actual leg, rather than the image's empty margin.
+      var besideThigh = sr.left - hr.left + sr.width * .29 - 12 - card.offsetWidth;
+      var needsLowerPosition = besideThigh < gutter;
+      card.style.left = Math.max(gutter, besideThigh) + 'px';
+      card.style.top = (sr.top - hr.top + sr.height * (needsLowerPosition ? .64 : .58) + 18 - titleHeight / 2) + 'px';
+      // Let all of the caption take space before the headline; keep the body and gauge still.
+      var cardBottom = card.getBoundingClientRect().bottom - hr.top;
+      var contentTop = parseFloat(getComputedStyle(hero).paddingTop);
+      hero.style.setProperty('--hero-visual-height', Math.ceil(Math.max(sr.bottom - hr.top, cardBottom) - contentTop) + 'px');
+    } else {
+      hero.style.removeProperty('--hero-visual-height');
+    }
+    if (!compact || phone) {
+      var title = card.querySelector('.wl-title'), range = document.createRange();
+      range.selectNodeContents(title);
+      var tr = range.getBoundingClientRect();
+      var cx = tr.right - hr.left + (phone ? 8 : 12), cy = tr.top - hr.top + tr.height / 2;
+      leader(svg, [[ax, ay], [cx, cy]], ax, ay);
+    }
+    svg.appendChild(el('circle', {cx:ax, cy:ay, r:phone ? 6 : 9, 'class':'hero-caption-pin'}));
+    svg.appendChild(el('text', {x:ax, y:ay+0.5, 'class':'hero-caption-number'}, '1'));
   }
 
-  function layoutSection() {
-    var stage = $('#section-stage'), img = $('#section-img'), svg = $('#section-leaders');
-    var A = ANCHORS.section_inferior || {};
-    clear(svg);
-    if (!img.offsetWidth) return;
-    var wide = window.innerWidth >= 900;
-    stage.classList.toggle('is-wide', wide);
-    var sr = stage.getBoundingClientRect(), ir = img.getBoundingClientRect();
-    var s = ir.width / 2030, ox = ir.left - sr.left, oy = ir.top - sr.top;
-    var items = $$('#edge-labels li').map(function (li, i) {
-      var a = A[li.getAttribute('data-a')] || { x: 0, y: 0 };
-      return { li: li, side: li.getAttribute('data-side'), ax: ox + a.x * s, ay: oy + a.y * s, n: i + 1 };
-    });
-    if (!wide) {
-      items.forEach(function (it) {
-        it.li.removeAttribute('style');
-        svg.appendChild(el('circle', { cx: it.ax, cy: it.ay, r: 10, 'class': 'disc' }));
-        svg.appendChild(el('text', { x: it.ax, y: it.ay + .5, 'class': 'disc-n' }, String(it.n)));
-      });
-      return;
-    }
-    var gap = 26;
-    ['l', 'r'].forEach(function (side) {
-      var g = items.filter(function (it) { return it.side === side; }).sort(function (p, q) { return p.ay - q.ay; });
-      var last = -1e9;
-      g.forEach(function (it) { it.y = Math.max(it.ay, last + 32); last = it.y; });
-      g.forEach(function (it) {
-        var h = it.li.offsetHeight;
-        it.li.style.top = (it.y - h / 2) + 'px';
-        if (side === 'l') {
-          it.li.style.left = 'auto';
-          it.li.style.right = (sr.width - ox + gap) + 'px';
-          leader(svg, [[ox - gap + 8, it.y], [ox - 6, it.y], [it.ax, it.ay]], it.ax, it.ay);
-        } else {
-          it.li.style.right = 'auto';
-          it.li.style.left = (ox + ir.width + gap) + 'px';
-          leader(svg, [[ox + ir.width + gap - 8, it.y], [ox + ir.width + 6, it.y], [it.ax, it.ay]], it.ax, it.ay);
-        }
-      });
-    });
-    items.forEach(function (it) {
-      if (it.side !== 't' && it.side !== 'b') return;
-      var w = it.li.offsetWidth, h = it.li.offsetHeight;
-      it.li.style.right = 'auto';
-      it.li.style.left = (it.ax - w / 2) + 'px';
-      if (it.side === 't') {
-        var ty = oy - 22;
-        it.li.style.top = (ty - h - 6) + 'px';
-        leader(svg, [[it.ax, ty], [it.ax, it.ay]], it.ax, it.ay);
-      } else {
-        var by = oy + ir.height + 18;
-        it.li.style.top = (by + 6) + 'px';
-        leader(svg, [[it.ax, by], [it.ax, it.ay]], it.ax, it.ay);
-      }
-    });
-  }
-
-  function layoutAll() { layoutHero(); layoutSection(); }
-
-  /* ---------- Numbered pins: film and model share numbers ---------- */
-  var filmStage = $('#film-stage'), modelStage = $('#model-stage');
-  var CXR = ANCHORS.cxr_model || {};
-  $$('#film-key li').forEach(function (li) {
-    var n = li.getAttribute('data-n');
-    var f = li.getAttribute('data-film').split(',');
-    var p1 = document.createElement('span');
-    p1.className = 'pin'; p1.setAttribute('data-n', n); p1.setAttribute('aria-hidden', 'true'); p1.textContent = n;
-    p1.style.left = (parseFloat(f[0]) * 100) + '%'; p1.style.top = (parseFloat(f[1]) * 100) + '%';
-    filmStage.appendChild(p1);
-    var a = CXR[li.getAttribute('data-a')];
-    if (a) {
-      var p2 = p1.cloneNode(true);
-      p2.style.left = (a.x / 1852 * 100) + '%'; p2.style.top = (a.y / 2322 * 100) + '%';
-      modelStage.appendChild(p2);
-    }
-  });
-  function linkKey(keySel, scopeSel) {
-    var scope = $(scopeSel);
-    function hot(n, on) {
-      /* one number lit at a time: the pointer wins over a key item that has focus, which lights again when it leaves */
-      if (on) $$('.is-hot', scope).forEach(function (x) { x.classList.remove('is-hot'); });
-      $$('[data-n="' + n + '"]', scope).forEach(function (x) { x.classList.toggle('is-hot', on); });
-      var f = document.activeElement;
-      if (!on && f && scope.contains(f) && f.matches(keySel + ' li')) hot(f.getAttribute('data-n'), true);
-    }
-    $$(keySel + ' li').forEach(function (li) {
-      var n = li.getAttribute('data-n');
-      ['mouseenter', 'focus'].forEach(function (ev) { li.addEventListener(ev, function () { hot(n, true); }); });
-      ['mouseleave', 'blur'].forEach(function (ev) { li.addEventListener(ev, function () { hot(n, false); }); });
-    });
-    $$('.pin', scope).forEach(function (p) {
-      p.addEventListener('mouseenter', function () { hot(p.getAttribute('data-n'), true); });
-      p.addEventListener('mouseleave', function () { hot(p.getAttribute('data-n'), false); });
-    });
-  }
-  linkKey('#film-key', '#film-pair');
-  linkKey('#micro-key', '#microscope');
-  linkKey('#heart-key', '#scene');
+  function layoutAll() { layoutHero(); }
 
   /* ---------- Mobile gallery cue ---------- */
   var gallery = $('#gallery'), cueCount = $('.cue-count');
@@ -2145,41 +1623,35 @@ html:not(.js) .edge-labels .n { display: none; }
       }, 60);
     });
   });
-  if (/Win/i.test(navigator.platform || navigator.userAgent)) {
+  var device = root.dataset.device;
+  if (device === 'windows' || device === 'mac') {
+    var actions = $('.hero .actions');
+    var preferred = $('[data-desk="' + device + '"]', actions);
+    actions.insertBefore(preferred, actions.firstChild);
+    $$('[data-desk]', actions).forEach(function (a) {
+      a.classList.toggle('btn-primary', a === preferred);
+      a.classList.toggle('btn-quiet', a !== preferred);
+    });
+  } else if (device === 'mobile') {
+    $('.device-download-info').textContent = 'Choose a subject';
+    $('#download-h').textContent = 'Install on your computer';
+    // Remove file destinations as well as hiding the controls on unsupported devices.
+    $$('[data-installer]').forEach(function (a) { a.removeAttribute('href'); });
+  }
+  if (device === 'windows') {
     var cards = $('#desk-cards');
     cards.insertBefore($('#windows'), $('#mac'));
   }
 
-  /* ---------- Copy the PowerShell fallback ---------- */
-  $$('[data-copy]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var code = document.getElementById(btn.getAttribute('data-copy'));
-      var text = code.textContent;
-      function done(ok) {
-        btn.textContent = ok ? 'Copied' : 'Select and copy';
-        setTimeout(function () { btn.textContent = 'Copy'; }, 2200);
-      }
-      function fallback() {
-        var r = document.createRange(); r.selectNodeContents(code);
-        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-        var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-        done(ok);
-      }
-      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
-      else fallback();
-    });
-  });
-
   /* ---------- Start ---------- */
-  applyScheme(root.getAttribute('data-scheme') || 'slate', false);
   var rt;
   window.addEventListener('resize', function () { cancelAnimationFrame(rt); rt = requestAnimationFrame(layoutAll); });
   $('#hero-img').addEventListener('load', layoutAll);
-  $('#section-img').addEventListener('load', layoutAll);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutAll);
   window.addEventListener('load', layoutAll);
-  if ('ResizeObserver' in window) new ResizeObserver(function () { layoutSection(); }).observe($('#section-stage'));
 })();
 </script>
+<script src="anatomy-demos.js" defer></script>
+<script src="histology-demo.js" defer></script>
 </body>
 </html>

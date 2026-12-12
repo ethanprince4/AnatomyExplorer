@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "layeredhuman-preview",
+  "account_id": "63951a6d44c8000a94f081af5733ba9f",
+  "compatibility_date": "2026-10-20",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist-preview",
+    "not_found_handling": "404-page"
+  }
+}

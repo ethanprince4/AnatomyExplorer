@@ -1,0 +1,306 @@
+/* Shared typography, navigation and wall palette. */
+/* ---------- Base ---------- */
+:root {
+  /* vw counts the window's scrollbar, which the page does not get: where one shows (most of Windows, a Mac with a mouse)
+     the script at the top of the body sets --sbw to its width, so --pw is the page's own width. The gutter, the
+     headline and the hero's figure, which is fitted between the headline and the label, are measured by it: a scrollbar
+     then lays the hero out as a window that much narrower would. */
+  --sbw: 0px;
+  --pw: calc(100vw - var(--sbw));
+  --gutter: clamp(16px, .044 * var(--pw), 64px);
+  --h1: clamp(42px, .049 * var(--pw), 72px);
+  --maxw: 1312px;
+  --head-h: 72px;
+  --serif: 'Literata', Georgia, serif;
+  --sans: 'Fira Sans', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --slow: 1.1s;
+  --shadow-card: 0 1px 1px color-mix(in srgb, var(--stage-bottom) 70%, transparent),
+                 0 18px 36px -12px color-mix(in srgb, var(--stage-bottom) 95%, transparent);
+  --shadow-print: 0 2px 4px color-mix(in srgb, var(--stage-bottom) 60%, transparent),
+                  0 30px 60px -24px color-mix(in srgb, var(--stage-bottom) 100%, transparent);
+  --edge: color-mix(in srgb, var(--text) 41%, transparent);       /* ghost button outline: at least 3:1 on the wall */
+}
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  background: var(--stage-bottom);
+  scrollbar-color: var(--line-2) var(--stage-bottom);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font: 400 17px/1.6 var(--sans);
+  color: var(--text-2);
+  caret-color: var(--accent);
+  font-variant-numeric: lining-nums;
+}
+/* The wall: one fixed wash of the stage colour, lit from above. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bottom) 100%);
+}
+::selection { background: var(--accent); color: var(--on-accent); }
+::-webkit-scrollbar { width: 12px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--stage-bottom); }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; border: 3px solid var(--stage-bottom); }
+img { display: block; max-width: 100%; }
+a {
+  color: var(--text);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  text-underline-offset: .24em;
+  transition: text-decoration-color .2s, color .2s;
+}
+a:hover { text-decoration-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnum, .num { font-variant-numeric: tabular-nums lining-nums; }
+.nowrap { white-space: nowrap; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.skip {
+  position: absolute; left: max(var(--gutter), (100% - var(--maxw)) / 2); top: -60px; z-index: 100;   /* where the brand starts */
+  background: var(--accent); color: var(--on-accent); padding: 10px 16px; border-radius: 4px;
+  font-weight: 600; text-decoration: none;
+}
+.skip:focus { top: 12px; }
+p { margin: 0 0 1em; text-wrap: pretty; }
+strong { color: var(--text); font-weight: 600; }
+.i {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+section[id], [id="mac"], [id="windows"] { scroll-margin-top: calc(var(--head-h) + 16px); }
+
+/* ---------- Type ---------- */
+h1, h2, .h-serif {
+  font-family: var(--serif);
+  font-optical-sizing: auto;
+  font-variation-settings: "opsz" 72;
+  color: var(--text);
+  text-wrap: balance;
+  margin: 0;
+}
+h1 {
+  font-weight: 340;
+  font-size: var(--h1);
+  line-height: 1.03;
+  letter-spacing: -0.024em;
+}
+h2 {
+  font-weight: 340;
+  font-size: clamp(32px, 3.5vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin-bottom: 24px;
+}
+h3 { font: 600 17px/1.4 var(--sans); color: var(--text); margin: 0 0 10px; }
+.h3-serif {
+  font: 380 clamp(24px, 2.2vw, 30px)/1.15 var(--serif);
+  letter-spacing: -0.012em;
+  color: var(--text);
+  text-wrap: balance;
+  margin: 0 0 14px;
+}
+.prose { max-width: 62ch; }
+.prose p:last-child { margin-bottom: 0; }
+.more {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-weight: 500; text-decoration: none; color: var(--text);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  padding-bottom: 2px;
+}
+.more:hover { border-bottom-color: var(--accent); }
+.more .i { width: 18px; height: 18px; color: var(--accent); transition: transform .3s var(--ease); }
+.more:hover .i { transform: translateX(3px); }
+.small-note { font-size: 14px; color: var(--text-3); }
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 48px; padding: 0 22px 0 18px;
+  border-radius: 4px; border: 1px solid transparent;
+  font: 600 16px/1 var(--sans); letter-spacing: .005em;
+  text-decoration: none; cursor: pointer;
+  transition: background-color .2s, border-color .2s, color .2s, transform .2s var(--ease);
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: var(--accent-2); }
+.btn-quiet { background: transparent; color: var(--text); border-color: var(--line-2); }
+.btn-quiet:hover { border-color: var(--text-3); background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* ---------- Header ---------- */
+.site-head {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+  height: var(--head-h);
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  padding-inline: var(--gutter);
+  transition: background-color .4s, box-shadow .4s;
+}
+.site-head.is-scrolled {
+  background: color-mix(in srgb, var(--stage-top) 96%, transparent);
+  box-shadow: 0 1px 0 var(--line);
+}
+/* The Specimen lockup in live text (identity/README.md, "Lockups with live text"): the mark is the identity's lockup
+   drawing (#lh-mark), skin in the text colour and muscle in the accent; its visible part is 2.2 cap heights, 0.45 cap
+   heights from the word, centred on the caps. */
+.brand {
+  display: inline-block; white-space: nowrap;
+  font: 450 22px/1 var(--serif); font-variation-settings: "opsz" 36; letter-spacing: -0.005em;
+  color: var(--text); text-decoration: none;
+}
+.brand .mark { width: 1.785em; height: 1.785em; margin-right: .149em; vertical-align: -.538em; }
+.site-foot .brand { display: block; line-height: 0; }
+.site-foot .mark { display: block; width: 30px; height: 30px; margin: 0; }
+.head-right { display: flex; align-items: center; gap: 28px; }
+.rooms-nav ul { display: flex; gap: 26px; list-style: none; margin: 0; padding: 0; }
+.rooms-nav a {
+  position: relative; display: block; padding: 8px 0;
+  font-size: 15px; color: var(--text-2); text-decoration: none;
+}
+.rooms-nav a::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px;
+  background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform .45s var(--ease);
+}
+.rooms-nav a:hover { color: var(--text); }
+.head-right > .menu-btn { display: none; }
+/* Pools spill past the edges by design; clip them here (overflow on body would pass to the viewport). Hidden first for
+   Safari before 16, which has no clip. */
+main { overflow-x: hidden; overflow-x: clip; }
+
+/* Scheme switcher */
+.scheme { position: relative; }
+.scheme-btn, .menu-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px 0 10px;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: transparent; color: var(--text-2);
+  font: 400 14px/1 var(--sans); cursor: pointer;
+  transition: border-color .2s, color .2s;
+}
+.scheme-btn:hover, .menu-btn:hover { border-color: var(--line-2); color: var(--text); }
+.swatch {
+  width: 16px; height: 16px; border-radius: 50%; flex: none;
+  background: linear-gradient(135deg, var(--sw-wall, var(--stage-top)) 50%, var(--sw-accent, var(--accent)) 50%);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.scheme-panel {
+  position: absolute; right: 0; top: calc(100% + 10px);
+  width: 248px; padding: 8px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: var(--shadow-card);
+}
+.scheme-panel[hidden] { display: none; }
+.scheme-panel fieldset { border: 0; margin: 0; padding: 0; }
+.scheme-panel legend { padding: 6px 10px 8px; font-size: 13px; color: var(--text-3); }
+.scheme-opt {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 8px 10px; border-radius: 4px; cursor: pointer;
+  font-size: 15px; color: var(--text);
+}
+.scheme-opt:hover { background: var(--surface-2); }
+.scheme-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.scheme-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 0; }
+.scheme-opt .tick { margin-left: auto; width: 16px; height: 16px; color: var(--accent); visibility: hidden; }
+.scheme-opt:has(input:checked) .tick { visibility: visible; }
+
+/* Mobile sheet */
+.sheet {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; flex-direction: column;
+  padding: 0 16px 32px;
+  overflow-y: auto; overscroll-behavior: contain;   /* the page behind is held still; a short screen scrolls the sheet */
+  background: linear-gradient(180deg, var(--stage-top), var(--stage-bottom));
+}
+.sheet[hidden] { display: none; }
+.sheet-top { flex: none; height: 64px; display: flex; align-items: center; justify-content: space-between; }
+.sheet ul { list-style: none; margin: 24px 0 0; padding: 0; }
+.sheet li + li { border-top: 1px solid var(--line); }
+.sheet ul a {
+  display: block; padding: 16px 0;
+  font: 360 30px/1.15 var(--serif); letter-spacing: -0.015em;
+  color: var(--text); text-decoration: none;
+}
+.sheet .sheet-meta { margin-top: auto; padding-top: 16px; font-size: 14px; color: var(--text-3); }
+@media (max-height: 500px) and (min-width: 560px) {
+  .sheet ul { display: grid; grid-template-rows: repeat(4, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 32px; margin-top: 4px; }
+  .sheet li:nth-child(5) { border-top: 0; }
+  .sheet ul a { padding-block: 9px; font-size: 22px; }
+}
+
+/* Layout for the subject rooms and the reading guides. */
+.chapter { padding-top: var(--head-h); min-height: 70svh; }
+.site-head, .sheet-top { padding-inline: max(var(--gutter), (100% - var(--maxw)) / 2); }
+.sheet { padding: 0 0 24px; }
+.sheet ul, .sheet .sheet-meta { margin-inline: var(--gutter); }
+.rooms-nav a[aria-current], .sheet a[aria-current] { color: var(--accent); }
+.rooms-nav a[aria-current]::after, .rooms-nav a:hover::after { transform: scaleX(1); }
+.rooms-nav .get-app { color: var(--accent); font-weight: 500; }
+.rooms-nav .get-app svg { margin-right: 4px; width: 17px; height: 17px; vertical-align: -.17em; }
+.rooms-nav a:focus-visible { outline-offset: 5px; }
+.foot-inner { max-width: 1312px; margin-inline: auto; display: grid; grid-template-columns: minmax(14em, 2.4fr) 1fr 1fr 1fr auto; gap: 36px; }
+.site-foot { padding: 56px var(--gutter) 64px; border-top: 1px solid var(--line); }
+.site-foot .scheme { align-self: start; }
+.site-foot .scheme-panel { top: auto; bottom: calc(100% + 10px); }
+.site-foot .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; }
+.site-foot p { margin: 16px 0 0; max-width: 35ch; font-size: 14px; color: var(--text-3); }
+.site-foot h2 { font: 500 16px/1.5 var(--sans); margin: 4px 0 10px; letter-spacing: 0; }
+.foot-links { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.foot-links a { display: inline-block; padding-block: 4px; text-decoration: none; color: var(--text-2); }
+.foot-links a:hover { color: var(--accent); text-decoration: underline; }
+.foot-links li { margin: 0; }
+#credits { scroll-margin-top: calc(var(--head-h) + 24px); }
+:where(.chapter, .faq) code { font-family: var(--mono); overflow-wrap: anywhere; font-size: .91em; }
+:where(.chapter) input, :where(.chapter) button { font: inherit; accent-color: var(--accent); }
+.chapter button:enabled { cursor: pointer; }
+.chapter [hidden] { display: none !important; }
+.chapter :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 1180px) {
+  .rooms-nav ul { gap: 18px; }
+  .foot-inner { gap: 24px; }
+}
+@media (max-width: 1030px) {
+  .js .rooms-nav { display: none; }
+  .js .head-right > .menu-btn { display: inline-flex; min-height: 44px; }
+  html:not(.js) .head-right { max-width: 56%; overflow: auto; white-space: nowrap; }
+  .foot-inner { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .foot-brand { grid-column: 1 / 3; }
+  .site-foot .scheme { grid-area: 1 / 3; justify-self: end; }
+}
+@media (max-width: 760px) {
+  :root { --head-h: 64px; }
+  body { font-size: 16.5px; }
+  .brand { font-size: 20px; }
+  .site-foot .mark { width: 26px; height: 26px; }
+}
+@media (max-width: 540px) {
+  .site-foot { padding-block: 36px; }
+  .foot-inner { grid-template-columns: 1fr 1fr; gap: 24px 12px; }
+  .foot-brand { grid-column: 1 / -1; }
+  .site-foot .scheme { grid-area: auto; justify-self: start; }
+  .site-foot .scheme-panel { right: auto; left: min(0px, calc(50vw - var(--gutter) - 254px)); }
+  .sheet ul { margin-top: 8px; }
+  .sheet ul a { padding-block: clamp(9px, 2svh, 16px); font-size: 26px; }
+  .site-head { gap: 10px; }
+  .foot-links a { padding-block: 8px; }
+}
+@media (max-width: 360px) { .site-head .brand, .sheet .brand { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+@media (forced-colors: active) {
+  .sheet { background: Canvas; }
+  .rooms-nav a::after { background: LinkText; }
+  .scheme-opt .tick, .more .i { color: inherit; }
+  .swatch { forced-color-adjust: none; }
+}
+html:not(.js) .head-right > .menu-btn, html:not(.js) .scheme { display: none !important; }
