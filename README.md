@@ -8,7 +8,7 @@ A free desktop 3D anatomy atlas for Windows and Apple silicon Mac. Peel back lay
 &nbsp;
 [![Download for Mac](https://img.shields.io/badge/Download-Mac%20%28Apple%20silicon%29-333333?style=for-the-badge&logo=apple&logoColor=white)](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg)
 
-**Already on 4.0.12 or newer?** Choose **Updates → Check for updates**, then **Restart to apply** when the download is ready. Your notes and study progress stay on this computer. [What's new in 4.1.1](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1)
+**Already on 4.0.12 or newer?** Open **Updates → Check for updates**. If the download hasn’t started, choose **Check and download now**. When it’s ready, choose **Restart to apply**. Your notes and study progress stay on this computer. [What's new in 4.1.1](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1)
 
 - **Windows (x64):** open `Install-Layered-Human-Windows.exe`. The signed installer downloads and verifies the current app and adds it to the Start menu. If Windows shows a reputation warning, check that **More info** names **Ethan Prince** as the publisher before proceeding.
 - **Mac (M1 or newer, macOS 13 or later):** open `Install-Layered-Human-Mac.dmg` and double-click **Install Layered Human**. The installer is not notarized. If macOS blocks it, confirm you downloaded it from this project before using **System Settings → Privacy & Security → Open Anyway**. The installer puts the 4.0.12 base in Applications. Open the app, check for updates and restart to finish installing 4.1.1.
@@ -18,15 +18,13 @@ A free desktop 3D anatomy atlas for Windows and Apple silicon Mac. Peel back lay
 ### Updating from 3.1.1 through 4.0.11
 
 1. Quit the app. Run the one-time **Update to 4.0.12** utility for [Windows](https://downloads.layeredhuman.com/installers/upgrade-to-4.0.12/v1/Update-to-4.0.12-Windows.exe) or [Apple silicon Mac](https://downloads.layeredhuman.com/installers/upgrade-to-4.0.12/v1/Update-to-4.0.12-Mac.dmg). Confirm the installation, then reopen your usual copy. The utility stages 4.0.12 alongside your existing files.
-2. In 4.0.12 choose **Updates → Check for updates** and **Restart to apply**. This second update comes directly from Cloudflare. Future updates use the same channel.
+2. In 4.0.12, open **Updates → Check for updates**. If needed, choose **Check and download now**. When the download finishes, choose **Restart to apply**. This second update and all future updates come from Cloudflare.
 
-The original updater in older copies only knows GitHub's “Latest” endpoint. The one-time utility requests the exact 4.0.12 files from Cloudflare instead. [Upgrade and recovery details](docs/updates.md)
+The original updater in these copies only knows GitHub's “Latest” address. The one-time utility requests the exact 4.0.12 files from Cloudflare instead. For versions older than 3.1.1, use the full installer above. [Upgrade and recovery details](docs/updates.md)
 
 ## What's in it
 
-**Updates (Windows and Apple silicon Mac):** install this updater-enabled version once if you have an older copy.
-After that, changed parts download automatically in the background and open on your next launch. Your study
-session keeps running and your progress/settings are kept. **Updates → Check for updates** (installed app) opens a dialog with manual checks, the automatic-download option and rollback to the previous version. Some releases change large models or runtimes and still need a substantial
+**Updates (Windows and Apple silicon Mac):** by default, changed files download in the background and take effect the next time you open the app. You can keep studying during the download. Open **Updates → Check for updates** to check manually, change automatic downloads or roll back to the previous version. Some releases change large models or runtimes and still need a substantial
 download. [How updates work and their limits](docs/updates.md).
 
 - 303 lessons in 1,614 steps, filed by body system, region and level, with 1,525 recall questions built into them. 109 of them make up a lab course: bite-sized mini lessons for Labs 1–9 and two lab-practical reviews, with 1,824 graded practice items and practice exams.

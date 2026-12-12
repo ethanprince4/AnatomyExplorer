@@ -14,8 +14,10 @@ moving “Latest” address. Instead of using that menu for the first step:
 1. Quit the app. Run **Update to 4.0.12** from the [update page](https://layeredhuman.com/download/#update).
    Confirm the installed copy. For a custom installation, select its folder on
    Windows or its `.app` bundle on Mac. Open the same app again to activate 4.0.12.
-2. Choose **Updates → Check for updates**, then **Restart to apply**. From
-   4.0.12 on, updates come from `https://downloads.layeredhuman.com` alone.
+2. In 4.0.12, open **Updates → Check for updates**. If the download hasn’t
+   started, choose **Check and download now**. When it’s ready, choose
+   **Restart to apply**. This update and all subsequent updates come from
+   `https://downloads.layeredhuman.com`.
 
 The utility reads a fixed 4.0.12 catalog for each platform from Cloudflare,
 reuses verified files and stages the update for the original launcher's
@@ -164,9 +166,9 @@ Routine releases publish complete snapshots to Cloudflare while reusing
 unchanged files and packs. Model-only changes also need a new numeric patch
 version. They require neither a GitHub release nor a rebuilt installer. The
 full-installer workflow is manual-only; pushing a version tag starts no build.
-The one-time GitHub bridge includes both platform manifests and every referenced
-pack for old clients. [Cloudflare publication](CLOUDFLARE-UPDATES.md) documents
-the current workflow and rollback procedure.
+Keep the fixed 4.0.12 catalogs and their packs available on Cloudflare for
+older installations. The historical GitHub assets are not an update channel.
+[Cloudflare publication](CLOUDFLARE-UPDATES.md) documents publication and rollback.
 
 The 4.0.12 bridge passed frozen runtime, historical-launcher activation, healthy
 UI, repeat-update, rollback, saved-data preservation and Cloudflare HTTPS checks
