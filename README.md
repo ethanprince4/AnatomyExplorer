@@ -8,14 +8,19 @@ A free desktop 3D anatomy atlas for Windows and Apple silicon Mac. Peel back lay
 &nbsp;
 [![Download for Mac](https://img.shields.io/badge/Download-Mac%20%28Apple%20silicon%29-333333?style=for-the-badge&logo=apple&logoColor=white)](https://downloads.layeredhuman.com/releases/v4.0.12/installers/cf-only-1/Install-Layered-Human-Mac.dmg)
 
-**Already installed?** Choose **Updates → Check for updates**, then **Restart to apply** when the download is ready. Your notes and study progress stay on this computer. [What's new in 4.1.1](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1)
+**Already on 4.0.12 or newer?** Choose **Updates → Check for updates**, then **Restart to apply** when the download is ready. Your notes and study progress stay on this computer. [What's new in 4.1.1](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1)
 
 - **Windows (x64):** open `Install-Layered-Human-Windows.exe`. The signed installer downloads and verifies the current app and adds it to the Start menu. If Windows shows a reputation warning, check that **More info** names **Ethan Prince** as the publisher before proceeding.
 - **Mac (M1 or newer, macOS 13 or later):** open `Install-Layered-Human-Mac.dmg` and double-click **Install Layered Human**. The installer is not notarized. If macOS blocks it, confirm you downloaded it from this project before using **System Settings → Privacy & Security → Open Anyway**. The installer puts the 4.0.12 base in Applications. Open the app, check for updates and restart to finish installing 4.1.1.
 - **Storage:** the active 4.1.1 files occupy about **1.17 GB on Windows** or **1.11 GB on Mac**. Allow additional space for installation, the original app, the previous version and cached data. The first Mac download includes an older, larger base.
 - **Study files and logs:** `%LOCALAPPDATA%\AnatomyExplorer` on Windows or `~/Library/Application Support/AnatomyExplorer` on Mac. Back up this folder to keep a separate copy of your work.
 
-GitHub marks **4.0.12** as “Latest” so older installations can still find the one-time transition to Cloudflare. If your copy predates that release, check for updates again after the first restart. Subsequent releases, including **4.1.1**, come from `downloads.layeredhuman.com`. [How upgrades work](docs/branding.md)
+### Updating from 3.1.1 through 4.0.11
+
+1. Quit the app. Run the one-time **Update to 4.0.12** utility for [Windows](https://github.com/ethanprince4/AnatomyExplorer/releases/download/v4.1.1/Update-to-4.0.12-Windows.exe) or [Apple silicon Mac](https://github.com/ethanprince4/AnatomyExplorer/releases/download/v4.1.1/Update-to-4.0.12-Mac.dmg). Confirm the installation, then reopen your usual copy. The utility stages 4.0.12 alongside your existing files.
+2. In 4.0.12 choose **Updates → Check for updates** and **Restart to apply**. This second update comes directly from Cloudflare. Future updates use the same channel.
+
+The original updater in older copies only knows GitHub's “Latest” endpoint. The one-time utility requests the exact 4.0.12 files from Cloudflare instead. [Upgrade and recovery details](docs/updates.md)
 
 ## What's in it
 

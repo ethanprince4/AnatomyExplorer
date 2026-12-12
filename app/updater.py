@@ -24,12 +24,12 @@ import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
-# Keep this feed address until existing installations have received the bridge
-# updater. Their immutable launchers reject assets from a renamed repository.
+# Historic protocol-1 releases stay addressable independently of the release
+# marked Latest. Ordinary checks use CloudflareSource, never GitHubSource.
 LEGACY_REPO = "ethanprince4/AnatomyExplorer"
 REPO = LEGACY_REPO
 TRUSTED_REPOS = (LEGACY_REPO, "ethanprince4/LayeredHuman")
-API = f"https://api.github.com/repos/{REPO}/releases/latest"
+API = f"https://api.github.com/repos/{REPO}/releases/tags/v4.0.12"
 RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 CHANNELS = {"stable", "experimental"}
 # Reserved numeric cores keep protocol-1 immutable launchers compatible. They
@@ -737,7 +737,11 @@ class CloudflareSource(_RangeSource):
 
     def latest(self):
         self._reset_release()
-        channel = _update_json(self.read(self.channel_url, MAX_CHANNEL))
+        return self.from_channel(_update_json(self.read(self.channel_url, MAX_CHANNEL)))
+
+    def from_channel(self, channel):
+        """Resolve a live or pinned channel through the same catalog and pack checks."""
+        self._reset_release()
         if (not isinstance(channel, dict) or type(channel.get("schema")) is not int or
                 channel["schema"] != 1 or channel.get("channel") != self.channel or
                 not isinstance(channel.get("platforms"), dict)):

@@ -6,12 +6,23 @@ Windows installer keeps its AppId and usual install locations; Mac users drag
 the new app into Applications once. That original installation stays available
 as a fallback. Mac Intel builds are not distributed by this project.
 
-The public product and new installers are named **Layered Human**. The current
-GitHub feed delivers the one-time 4.0.12 bridge to older installations. From
-4.0.12 onward, the active app obtains updates only from
-`https://downloads.layeredhuman.com` on Cloudflare, without a GitHub fallback.
-Protocol-1 compatibility assets remain available for original launchers; see
-[branding and upgrade compatibility](branding.md).
+### Moving an older installation to Cloudflare
+
+On versions **3.1.1 through 4.0.11** the original updater checks GitHub's
+moving “Latest” address. Instead of using that menu for the first step:
+
+1. Quit the app. Run **Update to 4.0.12** from the [4.1.1 downloads](https://github.com/ethanprince4/AnatomyExplorer/releases/tag/v4.1.1).
+   Confirm the installed copy. For a custom installation, select its folder on
+   Windows or its `.app` bundle on Mac. Open the same app again to activate 4.0.12.
+2. Choose **Updates → Check for updates**, then **Restart to apply**. From
+   4.0.12 on, updates come from `https://downloads.layeredhuman.com` alone.
+
+The utility reads a fixed 4.0.12 catalog for each platform from Cloudflare,
+reuses verified files and stages the update for the original launcher's
+normal activation and rollback. If interrupted, run it again. It does not
+replace the base app or change study files. Already on **4.0.12 or later**?
+Skip the utility and use the app's Updates menu.
+See [branding and upgrade compatibility](branding.md).
 
 The app checks and downloads quietly on every launch while you study, unless
 you disable automatic updates. Recent checks from an earlier launch do not skip
@@ -103,11 +114,11 @@ and bounded decompression. Paths reject traversal, Windows aliases, duplicate
 case-folded names, mutable/personal folders and conflicting directory entries.
 This is trusted distribution-account delivery, not a separate publisher
 signature: compromise of the Cloudflare account/origin or local user account
-remains a trust limit. Only the legacy bridge downloader uses GitHub's release
-API, authenticated asset digests and allowed release CDN redirects.
+remains a trust limit. Neither the one-time migration utility nor the active
+updater uses GitHub to locate or retrieve application data.
 
-The project currently has no Windows certificate or Apple Developer ID and is
-not notarized. Existing initial-install confirmation requirements remain. Mac
+The Windows installer and current app are signed by Ethan Prince. The Mac
+build is not notarized. Mac
 packs are generated *after* the existing build-time ad-hoc signing. Symlinks,
 executable permissions and signed bytes are reconstructed exactly, and the
 client requires `codesign --verify --deep --strict` before activation. It does

@@ -240,7 +240,7 @@ class ReleaseFeedTests(unittest.TestCase):
             self.assertEqual(source.latest(), manifest)
         self.assertEqual(read.call_args_list[0].args[0], u.RELEASES_API)
 
-    def test_stable_default_uses_latest_endpoint_and_rejects_preview(self):
+    def test_stable_transition_rejects_preview(self):
         stable, raw, manifest = self.fixture("v3.1.2", "stable", False)
         source = u.GitHubSource("windows-x64")
         with patch.object(source, "read", side_effect=[json.dumps(stable).encode(), raw]) as read:

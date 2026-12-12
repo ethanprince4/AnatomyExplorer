@@ -10,13 +10,11 @@ Preview builds use **Layered Human Experimental**. Source setup creates a
 The PyInstaller specification is `packaging/LayeredHuman.spec`.
 
 ## Intentional compatibility names
-
-- The repository stays at `ethanprince4/AnatomyExplorer` for now, by the owner's
-  choice. Installed v4.0.10 and older clients require that exact repository
-  prefix in GitHub asset metadata. A GitHub redirect alone cannot satisfy their
-  check after a rename. The retained legacy transport binds all packs to their
-  manifest's exact repository and release. The active 4.0.12 client instead uses
-  the fixed Cloudflare origin and needs no GitHub access for subsequent updates.
+- The repository stays at `ethanprince4/AnatomyExplorer`. Versions through
+  4.0.11 checked GitHub's “Latest” address and bound pack URLs to the same
+  release. The [one-time utility](updates.md) can stage 4.0.12 directly from
+  Cloudflare for those launchers. It does not require GitHub to designate
+  an old release as current. From 4.0.12 the app itself uses Cloudflare.
 - Both stable and experimental Inno Setup AppIds are unchanged. Upgrades find
   their existing installation directory; fresh installations use the new name.
   The installer replaces the old named shortcuts with Layered Human shortcuts.
@@ -48,11 +46,9 @@ The PyInstaller specification is `packaging/LayeredHuman.spec`.
 
 ## Future repository rename
 
-Keep the GitHub bridge available at the current address for older clients.
-Clients that receive 4.0.12 use Cloudflare independently of the repository name.
-Clients that miss the bridge still need a manual
-installation after a rename unless an old-address compatibility feed is kept.
-Do not promise uninterrupted updates for those clients based on redirects.
+The one-time utility and the active updater use the fixed Cloudflare
+origin. Keep the immutable 4.0.12 catalogs, manifests and referenced packs
+available there. The old GitHub release remains a historical archive.
 Keep the old protocol manifests, executable aliases, pack names and install/data
 identities for as long as supported immutable launchers need them.
 
